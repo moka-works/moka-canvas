@@ -183,6 +183,9 @@ pub struct ClipExportRequest {
     /// "high" (CRF 18) or "web" (CRF 23); absent is high.
     #[serde(default)]
     pub quality: Option<String>,
+    /// Normalise the mix to this LUFS target (−14, −16 or −23); absent as mixed.
+    #[serde(default)]
+    pub audio_loudness: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]

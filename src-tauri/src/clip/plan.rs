@@ -125,11 +125,28 @@ impl InputPlan {
 }
 
 /// Reads a timeline into the exact render it asks for.
+/// What a caller asks of one render beyond the document itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PlanOptions {
+    /// Normalise the finished mix to this loudness target, in LUFS.
+    pub loudness_lufs: Option<f64>,
+}
+
 pub fn build_plan(
     sources: &PlanSources,
     timeline: &TimelineDocument,
     moka: &MokaFile,
     caps: &ClipCapabilities,
+) -> Result<RenderPlan, PlanError> {
+    build_plan_with(sources, timeline, moka, caps, &PlanOptions::default())
+}
+
+pub fn build_plan_with(
+    sources: &PlanSources,
+    timeline: &TimelineDocument,
+    moka: &MokaFile,
+    caps: &ClipCapabilities,
+    options: &PlanOptions,
 ) -> Result<RenderPlan, PlanError> {
     // The document's own collecting validator first: a timeline that is wrong
     // anywhere is refused before any of its blocks are read as material.
@@ -582,6 +599,15 @@ aresample=48000[aout]",
                 end = num(range_end as f64 / 1000.0),
             ));
         }
+    }
+
+    if let (Some(lufs), Some(held)) = (options.loudness_lufs, audio_label.clone()) {
+        let normalised = labels.fresh();
+        lines.push(format!(
+            "[{held}]loudnorm=I={lufs}:TP=-1.5:LRA=11[{normalised}]",
+            lufs = num(lufs)
+        ));
+        audio_label = Some(normalised);
     }
 
     Ok(RenderPlan {
@@ -1130,6 +1156,29 @@ mod tests {
         assert!(
             plan.graph
                 .contains("[vout]trim=start=1:end=3,setpts=PTS-STARTPTS[vout_range]"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
+    fn a_loudness_target_normalises_the_finished_mix() {
+        let world = world(&[sound()]);
+        let track = fixtures::track("t1", TrackKind::Audio);
+        let clip = fixtures::material("c1", "t1", TrackKind::Audio, "a2", 0, 2_000);
+        let timeline = fixtures::timeline("Cut", vec![track], vec![clip], Vec::new());
+        let plan = build_plan_with(
+            &world.sources,
+            &timeline,
+            &world.project,
+            &fixtures::caps(&["fade"], true),
+            &PlanOptions {
+                loudness_lufs: Some(-16.0),
+            },
+        )
+        .expect("the plan is built");
+        assert!(
+            plan.graph.contains("[aout]loudnorm=I=-16:TP=-1.5:LRA=11["),
             "{}",
             plan.graph
         );

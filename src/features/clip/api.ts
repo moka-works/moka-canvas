@@ -56,11 +56,12 @@ export const clipApi = {
     timelineId: TimelineId,
     destination: string,
     quality: "high" | "web" = "high",
+    loudness?: -14 | -16 | -23,
     signal?: AbortSignal,
   ): Promise<ClipExportTask> {
     return http.request<ClipExportTask>("/api/v1/clip/export", {
       method: "POST",
-      body: { timelineId, destination, quality },
+      body: { timelineId, destination, quality, audioLoudness: loudness },
       signal,
     });
   },

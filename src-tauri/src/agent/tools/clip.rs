@@ -2323,8 +2323,25 @@ async fn export(
         .ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?;
     let timeline = super::timeline_of(&opened.moka, &timeline_id)?.clone();
     let sources = crate::clip::sources_for(&opened.root, &opened.moka, &timeline);
-    let plan = crate::clip::plan::build_plan(&sources, &timeline, &opened.moka, &capabilities)
-        .map_err(|error| ToolError::new("CLIP_EXPORT_FAILED", error.to_string()))?;
+    let loudness = match args.opt_i64("loudness") {
+        None => None,
+        Some(value) if [-14, -16, -23].contains(&value) => Some(value as f64),
+        Some(other) => {
+            return Err(ToolError::validation(format!(
+                "Unknown loudness target {other}; use -14, -16 or -23 LUFS"
+            )))
+        }
+    };
+    let plan = crate::clip::plan::build_plan_with(
+        &sources,
+        &timeline,
+        &opened.moka,
+        &capabilities,
+        &crate::clip::plan::PlanOptions {
+            loudness_lufs: loudness,
+        },
+    )
+    .map_err(|error| ToolError::new("CLIP_EXPORT_FAILED", error.to_string()))?;
     let Some(program) = capabilities.path.clone() else {
         return Err(ToolError::new(
             "FFMPEG_UNAVAILABLE",

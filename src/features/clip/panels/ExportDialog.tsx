@@ -40,6 +40,7 @@ export function ExportDialog() {
   );
   const [busy, setBusy] = useState(false);
   const [quality, setQuality] = useState<"high" | "web">("high");
+  const [loudness, setLoudness] = useState<-14 | -16 | -23 | null>(null);
 
   const timeline =
     (moka?.timelines ?? []).find((held) => held.id === activeTimelineId) ??
@@ -147,7 +148,10 @@ export function ExportDialog() {
         if (destination === null) return;
         useExportStore.getState().setDestination(destination);
       }
-      const started = await clipApi.start(timeline.id, destination, quality);
+      const started =
+        loudness === null
+          ? await clipApi.start(timeline.id, destination, quality)
+          : await clipApi.start(timeline.id, destination, quality, loudness);
       useExportStore.getState().setTask(started);
     } catch (problem) {
       useExportStore
@@ -248,6 +252,25 @@ export function ExportDialog() {
           >
             <option value="high">{t("clip:exportDialog.qualityHigh")}</option>
             <option value="web">{t("clip:exportDialog.qualityWeb")}</option>
+          </select>
+        </label>
+        <label className="clip-export-quality">
+          <span>{t("clip:exportDialog.loudness")}</span>
+          <select
+            aria-label={t("clip:exportDialog.loudness")}
+            disabled={live}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              setLoudness(
+                value === -14 || value === -16 || value === -23 ? value : null,
+              );
+            }}
+            value={loudness ?? ""}
+          >
+            <option value="">{t("clip:exportDialog.loudnessMix")}</option>
+            <option value="-14">-14 LUFS</option>
+            <option value="-16">-16 LUFS</option>
+            <option value="-23">-23 LUFS</option>
           </select>
         </label>
         <div className="dialog-actions">

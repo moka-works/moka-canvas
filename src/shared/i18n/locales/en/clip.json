@@ -321,6 +321,8 @@
     "nothingToRender": "This timeline has nothing to render",
     "progress": "Export progress",
     "quality": "Quality",
+    "loudness": "Audio level",
+    "loudnessMix": "As mixed",
     "qualityHigh": "High",
     "qualityWeb": "Web",
     "reveal": "Reveal in folder",

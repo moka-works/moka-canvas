@@ -16,7 +16,7 @@ use super::{filesystem, ApiState, ProjectSession};
 use crate::assets::frames::FrameEdge;
 use crate::clip::jobs::{drive, ExportRun, ExportTask};
 use crate::clip::locate::ClipCapabilities;
-use crate::clip::plan::build_plan;
+use crate::clip::plan::build_plan_with;
 use crate::config::RuntimeMode;
 use crate::domain::{
     now_iso, DocumentCommand, ResourceRegistry, RunRecord, RunStatus, ValidationIssue,
@@ -2675,6 +2675,17 @@ pub async fn start_clip_export(
     // Checked before the machine is asked for anything: a destination nobody
     // could write to costs no render.
     let destination = render_destination(&request.destination)?;
+    let loudness = match request.audio_loudness {
+        None => None,
+        Some(value) if [-14, -16, -23].contains(&value) => Some(value as f64),
+        Some(other) => {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                format!("Unknown loudness target {other}; use -14, -16 or -23 LUFS"),
+            ))
+        }
+    };
     let crf = match request.quality.as_deref() {
         None | Some("high") => 18,
         Some("web") => 23,
@@ -2713,7 +2724,15 @@ pub async fn start_clip_export(
         })?;
 
     let sources = crate::clip::sources_for(&opened.root, &opened.moka, &timeline);
-    let plan = build_plan(&sources, &timeline, &opened.moka, &capabilities)?;
+    let plan = build_plan_with(
+        &sources,
+        &timeline,
+        &opened.moka,
+        &capabilities,
+        &crate::clip::plan::PlanOptions {
+            loudness_lufs: loudness,
+        },
+    )?;
     let reservation = state.exports.begin(&timeline_id)?;
     let Some(program) = capabilities.path.clone() else {
         // An available capability always names its program; this keeps the

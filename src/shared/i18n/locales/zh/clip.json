@@ -321,6 +321,8 @@
     "nothingToRender": "这条时间线没有可渲染的内容",
     "progress": "导出进度",
     "quality": "画质",
+    "loudness": "音量标准",
+    "loudnessMix": "按混音",
     "qualityHigh": "高",
     "qualityWeb": "网络",
     "reveal": "在文件夹中显示",
