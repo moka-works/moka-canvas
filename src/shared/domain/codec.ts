@@ -1478,11 +1478,9 @@ function decodeTextStyle(value: unknown): TextClipStyle {
     "Text position",
   );
   const x = unwrapNumber(doc.x);
+  if (x !== undefined) style.x = x;
   const y = unwrapNumber(doc.y);
-  if (x !== undefined && y !== undefined) {
-    style.x = x;
-    style.y = y;
-  }
+  if (y !== undefined) style.y = y;
   const rotation = unwrapNumber(doc.rotation);
   if (rotation !== undefined) style.rotation = rotation;
   const letterSpacing = unwrapNumber(doc.letterSpacing);
