@@ -182,6 +182,7 @@
     "materialClipCarriesText": "素材片段不应带有文本",
     "materialClipNoAsset": "素材片段没有指定资源",
     "overlap": "轨道「{{track}}」上的两个片段时间重叠：「{{a}}」占 {{aStart}}–{{aEnd}}ms，「{{b}}」占 {{bStart}}–{{bEnd}}ms",
+    "linkedGroupBroken": "已链接的片段必须同时开始并保持同样长度",
     "seamNotButted": "转场只能落在首尾相接的接缝上；后一个片段并未紧贴前一个片段",
     "seamTaken": "该接缝已有转场",
     "storedSeamBroken": "已存储的转场不再保持其接缝：{{message}}",

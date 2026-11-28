@@ -861,6 +861,14 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("mode", "string", "start, end, or playhead"),
             ("anchorMs", "integer", "Playhead position for mode playhead"),
         ])),
+        command("clip.link", "clip", ToolRisk::Write, "Link clips so a move or ripple carries them together.", schema(&["timelineId", "clipIds"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipIds", "array", "Clips to link"),
+        ])),
+        command("clip.unlink", "clip", ToolRisk::Write, "Break the link on the named clips.", schema(&["timelineId", "clipIds"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipIds", "array", "Clips to unlink"),
+        ])),
         command("clip.add_text", "clip", ToolRisk::Write, "Add a text clip with optional style.", schema(&["timelineId", "startMs", "durationMs", "content"], &[
             ("timelineId", "string", "Timeline id"),
             ("trackId", "string", "Text track; chosen when omitted"),

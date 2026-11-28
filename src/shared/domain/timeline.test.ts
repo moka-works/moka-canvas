@@ -374,6 +374,30 @@ describe("track commands", () => {
     expect(undone.timelines![0].tracks[from].id).toBe(ids.videoTrack);
   });
 
+  it("refuses to break a linked group by moving one side", () => {
+    const moka = buildCutMokaFile();
+    const ids = cutFixtureIds();
+    const timeline = moka.timelines!.find((each) => each.id === ids.timeline)!;
+    const video = timeline.clips.find((clip) => clip.id === ids.clipA)!;
+    const audio = timeline.clips.find((clip) => clip.id === ids.clipC)!;
+    audio.startMs = video.startMs;
+    audio.durationMs = video.durationMs;
+    audio.inPointMs = 0;
+    audio.outPointMs = video.durationMs;
+    audio.speed = 1;
+    video.linkId = "link-1";
+    audio.linkId = "link-1";
+    expect(
+      codeOf(() =>
+        apply(moka, {
+          type: "moveClips",
+          timelineId: ids.timeline,
+          moves: [{ clipId: video.id, startMs: video.startMs + 500 }],
+        }),
+      ),
+    ).toBe("VALIDATION_FAILED");
+  });
+
   it("locks a track and the undo unlocks it", () => {
     const moka = buildTimelineMokaFile();
     const ids = timelineIds();

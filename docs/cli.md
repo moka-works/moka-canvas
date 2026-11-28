@@ -80,6 +80,11 @@ moka --project ./lake tools call clip.reverse --input '{"timelineId":"tl_1","cli
 moka --project ./lake tools call clip.freeze --input '{"timelineId":"tl_1","clipId":"cl_1","atMs":12000,"durationMs":2000}'
 moka --project ./lake tools call clip.slip --input '{"timelineId":"tl_1","edits":[{"clipId":"cl_1","byMs":500}]}'
 # 速度斜坡：把一段换成 6 个常速切片（可视化分段，预览/导出即精确）
+# 链接片段：之后移动/波纹操作必须整组，否则命令拒绝
+moka --project ./lake tools call clip.link \
+  --input '{"timelineId":"tl_1","clipIds":["cl_video","cl_audio"]}'
+moka --project ./lake tools call clip.unlink \
+  --input '{"timelineId":"tl_1","clipIds":["cl_video","cl_audio"]}'
 moka --project ./lake tools call clip.speed_ramp \
   --input '{"timelineId":"tl_1","clipId":"cl_1","fromSpeed":0.5,"toSpeed":2,"segments":6}'
 # 轨道排序：index 0 在堆栈底部

@@ -961,6 +961,27 @@ pub fn check_timeline(moka: &MokaFile, timeline: &TimelineDocument) -> Result<()
     for clip in &timeline.clips {
         check_clip(moka, timeline, clip)?;
     }
+    let mut linked: std::collections::HashMap<&str, Vec<&TimelineClip>> =
+        std::collections::HashMap::new();
+    for clip in &timeline.clips {
+        if let Some(link) = clip.link_id.as_deref() {
+            linked.entry(link).or_default().push(clip);
+        }
+    }
+    for group in linked.values() {
+        if group.len() < 2 {
+            continue;
+        }
+        let first = group[0];
+        if group.iter().any(|clip| {
+            clip.start_ms != first.start_ms || clip.duration_ms != first.duration_ms
+        }) {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "Linked clips must start and run together",
+            ));
+        }
+    }
     for transition in &timeline.transitions {
         check_existing_transition(timeline, transition)?;
     }

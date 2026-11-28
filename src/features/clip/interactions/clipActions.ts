@@ -204,11 +204,23 @@ export function clickSelection(
     return { clipIds: [], transitionId: null };
   }
   const clip = hit.clip;
+  const linked = (id: ClipId): ClipId[] => {
+    const held = timeline.clips.find((each) => each.id === id);
+    if (held?.linkId === undefined) return [id];
+    return timeline.clips
+      .filter((each) => each.linkId === held.linkId)
+      .map((each) => each.id);
+  };
   if (mode === "add" && anchorId) {
     const range = rangeBetween(timeline, anchorId, clip.id);
     if (range) {
       return {
-        clipIds: [...new Set([...selection.clipIds, ...range])],
+        clipIds: [
+          ...new Set([
+            ...selection.clipIds,
+            ...range.flatMap((id) => linked(id)),
+          ]),
+        ],
         transitionId: null,
       };
     }
@@ -217,12 +229,12 @@ export function clickSelection(
     const held = selection.clipIds.includes(clip.id);
     return {
       clipIds: held
-        ? selection.clipIds.filter((id) => id !== clip.id)
-        : [...selection.clipIds, clip.id],
+        ? selection.clipIds.filter((id) => !linked(clip.id).includes(id))
+        : [...new Set([...selection.clipIds, ...linked(clip.id)])],
       transitionId: null,
     };
   }
-  return { clipIds: [clip.id], transitionId: null };
+  return { clipIds: linked(clip.id), transitionId: null };
 }
 
 /** Everything on the cut, across its rows. */
@@ -290,6 +302,45 @@ let gradeClipboard: ClipGrade | null = null;
 
 export function gradeClipboardHasContent(): boolean {
   return gradeClipboard !== null;
+}
+
+/** Links the chosen clips so a move or ripple carries them together. */
+export function linkSelection(): void {
+  const timeline = activeTimeline();
+  if (!timeline) return;
+  const clips = selectedClips(timeline, useClipStore.getState().selection);
+  if (clips.length < 2) return;
+  execute(i18n.t("clip:history.linkClips"), [
+    {
+      type: "updateClips",
+      timelineId: timeline.id,
+      patches: clips.map((clip) => ({
+        clipId: clip.id,
+        patch: { linkId: newId() },
+      })),
+    },
+  ]);
+}
+
+/** Breaks the link on the chosen clips without moving anything. */
+export function unlinkSelection(): void {
+  const timeline = activeTimeline();
+  if (!timeline) return;
+  const clips = selectedClips(
+    timeline,
+    useClipStore.getState().selection,
+  ).filter((clip) => clip.linkId !== undefined);
+  if (clips.length === 0) return;
+  execute(i18n.t("clip:history.unlinkClips"), [
+    {
+      type: "updateClips",
+      timelineId: timeline.id,
+      patches: clips.map((clip) => ({
+        clipId: clip.id,
+        patch: { linkId: null },
+      })),
+    },
+  ]);
 }
 
 /** Takes the grade of the first chosen picture; false when none is chosen. */
@@ -1483,11 +1534,21 @@ export function detachAudio(): void {
   if (!held) {
     commands.push({ type: "addTrack", timelineId: timeline.id, track: target });
   }
+  const links = new Map(clips.map((clip) => [clip.id, newId()]));
   const sound = clips.map((clip) => ({
     ...clip,
     id: newId(),
     trackId: target.id,
     kind: "audio" as const,
+    linkId: links.get(clip.id),
+    transform: undefined,
+    freeze: undefined,
+    adjust: undefined,
+    filter: undefined,
+    look: undefined,
+    lookIntensity: undefined,
+    gradeEnabled: undefined,
+    opacity: 1,
   }));
   for (const batch of inBatches(sound)) {
     commands.push({ type: "addClips", timelineId: timeline.id, clips: batch });
@@ -1498,7 +1559,7 @@ export function detachAudio(): void {
       timelineId: timeline.id,
       patches: batch.map((clip) => ({
         clipId: clip.id,
-        patch: { muted: true },
+        patch: { muted: true, linkId: links.get(clip.id) },
       })),
     });
   }

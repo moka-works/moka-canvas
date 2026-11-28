@@ -371,6 +371,8 @@ export interface TimelineClip {
   freeze?: boolean;
   /** Plays the material backwards. */
   reversed?: boolean;
+  /** Clips that move, ripple and duplicate together share this mark. */
+  linkId?: string;
   /** Present exactly on text clips. */
   text?: TextClipData;
   createdAt: IsoTimestamp;
@@ -1655,7 +1657,7 @@ export interface NodePatch {
 export type ClipPatch = Partial<
   Omit<
     TimelineClip,
-    "adjust" | "filter" | "look" | "lookIntensity" | "gradeEnabled"
+    "adjust" | "filter" | "look" | "lookIntensity" | "gradeEnabled" | "linkId"
   >
 > & {
   adjust?: ClipAdjust | null;
@@ -1663,6 +1665,7 @@ export type ClipPatch = Partial<
   look?: string | null;
   lookIntensity?: number | null;
   gradeEnabled?: boolean | null;
+  linkId?: string | null;
 };
 
 /** A change to one clip, named by id, for `updateClips`. */

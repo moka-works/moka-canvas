@@ -389,6 +389,7 @@ function encodeClip(clip: TimelineClip): Record<string, unknown> {
   if (clip.adjust !== undefined) doc.adjust = encodeAdjust(clip.adjust);
   if (clip.freeze === true) doc.freeze = true;
   if (clip.reversed === true) doc.reversed = true;
+  if (clip.linkId !== undefined) doc.linkId = clip.linkId;
   if (clip.transform !== undefined)
     doc.transform = {
       scale: asDouble(clip.transform.scale),
@@ -1556,6 +1557,8 @@ function decodeClip(value: unknown): TimelineClip {
   if (doc.adjust !== undefined) clip.adjust = decodeAdjust(doc.adjust);
   if (doc.freeze === true) clip.freeze = true;
   if (doc.reversed === true) clip.reversed = true;
+  if (doc.linkId !== undefined)
+    clip.linkId = asString(doc.linkId, "clips[].linkId");
   if (doc.transform !== undefined) {
     const transform = asRecord(doc.transform, "clips[].transform");
     const crop =

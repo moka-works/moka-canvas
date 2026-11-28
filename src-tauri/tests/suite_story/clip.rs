@@ -97,6 +97,7 @@ fn material(
         transform: None,
         freeze: None,
         reversed: None,
+        link_id: None,
         created_at: NOW.to_string(),
         updated_at: NOW.to_string(),
         asset_id: Some(asset_id.to_string()),

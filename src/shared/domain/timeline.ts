@@ -701,6 +701,28 @@ export function checkTimeline(
   timeline: TimelineDocument,
 ): void {
   for (const clip of timeline.clips) checkClip(moka, timeline, clip);
+  const linked = new Map<string, TimelineClip[]>();
+  for (const clip of timeline.clips) {
+    if (clip.linkId === undefined) continue;
+    const held = linked.get(clip.linkId) ?? [];
+    held.push(clip);
+    linked.set(clip.linkId, held);
+  }
+  for (const group of linked.values()) {
+    if (group.length < 2) continue;
+    const first = group[0];
+    if (
+      group.some(
+        (clip) =>
+          clip.startMs !== first.startMs ||
+          clip.durationMs !== first.durationMs,
+      )
+    )
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.linkedGroupBroken"),
+      );
+  }
   for (const transition of timeline.transitions)
     checkExistingTransition(timeline, transition);
   const overlap = firstOverlap(timeline.clips, timeline.transitions);

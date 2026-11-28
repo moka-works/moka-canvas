@@ -1181,6 +1181,9 @@ pub struct TimelineClip {
     /// Plays the material backwards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reversed: Option<bool>,
+    /// Clips that move and ripple together share this mark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<String>,
     pub created_at: IsoTimestamp,
     pub updated_at: IsoTimestamp,
     /// The material the clip reads; a text clip names none.
@@ -1526,6 +1529,13 @@ pub struct ClipPatch {
     pub freeze: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reversed: Option<bool>,
+    /// Absent leaves the link, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub link_id: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_freeze: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

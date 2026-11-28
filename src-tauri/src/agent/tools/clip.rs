@@ -279,6 +279,8 @@ pub async fn command(
         "clip.remove" => clip_remove(moka, &args),
         "clip.duplicate" => clip_duplicate(moka, &args),
         "clip.align" => clip_align(moka, &args),
+        "clip.link" => clip_link(moka, &args, true),
+        "clip.unlink" => clip_link(moka, &args, false),
         "clip.add_text" => clip_add_text(moka, &args),
         "clip.import_srt" => clip_import_srt(moka, &args),
         "clip.apply_transcript" => {
@@ -602,6 +604,7 @@ fn clip_add(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
         transform: None,
         freeze: None,
         reversed: None,
+        link_id: None,
         created_at: now.clone(),
         updated_at: now,
         asset_id,
@@ -998,6 +1001,7 @@ fn clip_freeze(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolErro
         transform: clip.transform.clone(),
         freeze: Some(true),
         reversed: None,
+        link_id: None,
         created_at: now.clone(),
         updated_at: now,
         asset_id: clip.asset_id.clone(),
@@ -1449,6 +1453,39 @@ fn clip_speed_ramp(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, Tool
     ))
 }
 
+fn clip_link(moka: &MokaFile, args: &Args<'_>, link: bool) -> Result<ToolOutcome, ToolError> {
+    let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
+    let clip_ids = args.req_strings("clipIds")?;
+    if clip_ids.len() < 2 && link {
+        return Err(ToolError::validation("link at least two clips"));
+    }
+    let made = crate::domain::new_id();
+    let mut patches = Vec::new();
+    for id in &clip_ids {
+        let clip = clip_of(timeline, id)?;
+        ensure_unlocked(timeline, &clip.track_id)?;
+        patches.push(ClipPatchEntry {
+            clip_id: id.clone(),
+            patch: ClipPatch {
+                link_id: Some(if link { Some(made.clone()) } else { None }),
+                ..Default::default()
+            },
+        });
+    }
+    Ok(ToolOutcome::write(
+        format!(
+            "{} {} clips",
+            if link { "Linked" } else { "Unlinked" },
+            clip_ids.len()
+        ),
+        json!({"clipIds": clip_ids}),
+        vec![DocumentCommand::UpdateClips {
+            timeline_id: timeline.id.clone(),
+            patches,
+        }],
+    ))
+}
+
 fn clip_remove(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
     args.confirmed()?;
     let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
@@ -1645,6 +1682,7 @@ fn clip_add_text(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolEr
         transform: None,
         freeze: None,
         reversed: None,
+        link_id: None,
         created_at: now.clone(),
         updated_at: now,
         asset_id: None,
@@ -1807,6 +1845,7 @@ fn clip_import_srt(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, Tool
             transform: None,
             freeze: None,
             reversed: None,
+            link_id: None,
             created_at: now.clone(),
             updated_at: now.clone(),
             asset_id: None,
@@ -1927,6 +1966,7 @@ async fn clip_apply_transcript(
             transform: None,
             freeze: None,
             reversed: None,
+            link_id: None,
             created_at: now.clone(),
             updated_at: now.clone(),
             asset_id: None,
@@ -2104,6 +2144,7 @@ fn clip_detach_audio(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, To
         transform: None,
         freeze: None,
         reversed: None,
+        link_id: None,
         created_at: now.clone(),
         updated_at: now,
         asset_id: Some(asset_id),

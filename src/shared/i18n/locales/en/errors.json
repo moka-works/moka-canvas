@@ -182,6 +182,7 @@
     "materialClipCarriesText": "A material clip carries no text",
     "materialClipNoAsset": "A material clip names no asset",
     "overlap": "Two clips overlap in time on the “{{track}}” track: “{{a}}” holds {{aStart}}–{{aEnd}}ms and “{{b}}” holds {{bStart}}–{{bEnd}}ms",
+    "linkedGroupBroken": "Linked clips must start and run together",
     "seamNotButted": "A transition lands on a butted seam; the clip behind is not against the one it follows",
     "seamTaken": "That seam already carries a transition",
     "storedSeamBroken": "A stored transition no longer holds its seam: {{message}}",

@@ -24,6 +24,7 @@ import {
   freezeAtPlayhead,
   moveTrack,
   gradeClipboardHasContent,
+  linkSelection,
   pasteGrade,
   removeTrack,
   renameTrack,
@@ -33,6 +34,7 @@ import {
   rippleDeleteSelection,
   selectedClips,
   splitSelectionAtPlayhead,
+  unlinkSelection,
 } from "../interactions/clipActions";
 import { openLevelsDialog } from "../panels/LevelsDialog";
 import { useClipStore } from "../stores/clipStore";
@@ -172,6 +174,22 @@ export function TimelineMenu({
             onSelect={() => {
               onClose();
               copyGrade();
+            }}
+          />
+          <MenuItem
+            disabled={chosen.length < 2}
+            label={t("clip:common.linkClips")}
+            onSelect={() => {
+              onClose();
+              linkSelection();
+            }}
+          />
+          <MenuItem
+            disabled={!chosen.some((clip) => clip.linkId !== undefined)}
+            label={t("clip:common.unlinkClips")}
+            onSelect={() => {
+              onClose();
+              unlinkSelection();
             }}
           />
           <MenuItem
