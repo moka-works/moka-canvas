@@ -216,6 +216,9 @@ fn clip_of(moka: &MokaFile, asset_id: &str, track_id: &str, start_ms: i64) -> Ti
         asset_id: Some(asset.id.clone()),
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: None,
     }
 }
@@ -269,6 +272,9 @@ fn text_clip(content: &str, track_id: &str, start_ms: i64) -> TimelineClip {
         asset_id: None,
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: Some(TextClipData {
             content: content.into(),
             style: default_text_style(),
@@ -347,6 +353,9 @@ fn timeline_fixture() -> MokaFile {
             asset_id: Some(VIDEO_ASSET.into()),
             adjust: None,
             filter: None,
+            look: None,
+            look_intensity: None,
+            grade_enabled: None,
             text: None,
         }],
         transitions: Vec::new(),
@@ -1180,6 +1189,9 @@ fn brings_a_filter_in_and_the_undo_takes_it_back_out() {
                 clip_id: VIDEO_CLIP.into(),
                 patch: ClipPatch {
                     filter: Some(Some("cool".into())),
+                    look: None,
+                    look_intensity: None,
+                    grade_enabled: None,
                     ..Default::default()
                 },
             }],

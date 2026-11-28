@@ -101,6 +101,9 @@ fn material(
         asset_id: Some(asset_id.to_string()),
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: None,
     }
 }
@@ -298,6 +301,7 @@ fn the_real_fixtures_read_into_a_plan_of_the_shape_the_cut_asks_for() {
             video_encoder: Some("libx264".to_string()),
             transitions: vec!["fade".to_string(), "zoomin".to_string()],
             ass: true,
+            lut3d: true,
             reason: None,
         },
     };

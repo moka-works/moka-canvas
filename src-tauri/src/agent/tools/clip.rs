@@ -588,6 +588,9 @@ fn clip_add(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
         asset_id,
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text,
     };
     let ripple_scope = match args.opt_str("rippleScope") {
@@ -981,6 +984,9 @@ fn clip_freeze(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolErro
         asset_id: clip.asset_id.clone(),
         adjust: clip.adjust,
         filter: clip.filter.clone(),
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: None,
     };
     Ok(ToolOutcome::write(
@@ -1624,6 +1630,9 @@ fn clip_add_text(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolEr
         asset_id: None,
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: Some(text),
     };
     Ok(ToolOutcome::write(
@@ -1783,6 +1792,9 @@ fn clip_import_srt(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, Tool
             asset_id: None,
             adjust: None,
             filter: None,
+            look: None,
+            look_intensity: None,
+            grade_enabled: None,
             text: Some(TextClipData {
                 content: cue.text,
                 style: default_text_style(),
@@ -1900,6 +1912,9 @@ async fn clip_apply_transcript(
             asset_id: None,
             adjust: None,
             filter: None,
+            look: None,
+            look_intensity: None,
+            grade_enabled: None,
             text: Some(TextClipData {
                 content: cue.text,
                 style: default_text_style(),
@@ -2074,6 +2089,9 @@ fn clip_detach_audio(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, To
         asset_id: Some(asset_id),
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: None,
     };
     let audio_id = audio.id.clone();

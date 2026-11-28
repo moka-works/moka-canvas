@@ -312,6 +312,37 @@ pub fn check_clip(
             ));
         }
     }
+    if let Some(look) = &clip.look {
+        if clip.kind != TrackKind::Video {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "Only a picture can wear a LUT",
+            ));
+        }
+        let asset = find_asset(moka, look).ok_or_else(|| {
+            CommandError::new("ASSET_MISSING", "The LUT asset is not in the project")
+        })?;
+        if !asset.path.to_ascii_lowercase().ends_with(".cube") {
+            return Err(CommandError::new(
+                "ASSET_MISSING",
+                "The look must name a .cube asset",
+            ));
+        }
+        if asset.bytes.unwrap_or(0) > 2_000_000 {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "A LUT asset is at most 2 MB",
+            ));
+        }
+    }
+    if let Some(intensity) = clip.look_intensity {
+        if !intensity.is_finite() || !(0.0..=1.0).contains(&intensity) {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "LUT intensity is outside 0–1",
+            ));
+        }
+    }
     if clip.kind == TrackKind::Text {
         let Some(text) = &clip.text else {
             return Err(CommandError::new(
@@ -1070,6 +1101,15 @@ pub fn merge_clip_patch(clip: &TimelineClip, patch: &ClipPatch) -> TimelineClip 
     if let Some(filter) = &patch.filter {
         merged.filter = filter.clone();
     }
+    if let Some(look) = &patch.look {
+        merged.look = look.clone();
+    }
+    if let Some(intensity) = patch.look_intensity {
+        merged.look_intensity = intensity;
+    }
+    if let Some(enabled) = patch.grade_enabled {
+        merged.grade_enabled = enabled;
+    }
     if let Some(text) = &patch.text {
         merged.text = Some(text.clone());
     }
@@ -1157,6 +1197,27 @@ pub fn invert_clip_patch(clip: &TimelineClip, patch: &ClipPatch) -> ClipPatch {
     if let Some(filter) = &patch.filter {
         inverse.filter = if filter.is_some() || clip.filter.is_some() {
             Some(clip.filter.clone())
+        } else {
+            None
+        };
+    }
+    if let Some(look) = &patch.look {
+        inverse.look = if look.is_some() || clip.look.is_some() {
+            Some(clip.look.clone())
+        } else {
+            None
+        };
+    }
+    if let Some(intensity) = patch.look_intensity {
+        inverse.look_intensity = if intensity.is_some() || clip.look_intensity.is_some() {
+            Some(clip.look_intensity)
+        } else {
+            None
+        };
+    }
+    if let Some(enabled) = patch.grade_enabled {
+        inverse.grade_enabled = if enabled.is_some() || clip.grade_enabled.is_some() {
+            Some(clip.grade_enabled)
         } else {
             None
         };

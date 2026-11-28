@@ -344,6 +344,12 @@ export interface TimelineClip {
   adjust?: ClipAdjust;
   /** Preset look; absent and "none" mean the same untouched thing. */
   filter?: ClipFilterPreset;
+  /** A project LUT asset (`.cube`); absent leaves the grade to `adjust`. */
+  look?: string;
+  /** 0..1, how much of the LUT is mixed over the picture; default 1. */
+  lookIntensity?: number;
+  /** False keeps the grade parameters without applying them. */
+  gradeEnabled?: boolean;
   /** 0..1, for a clip on an upper video track drawing over the one below. */
   opacity: number;
   /** Position, scale, rotation and crop of a picture; absent means fitted. */
@@ -1633,8 +1639,13 @@ export interface NodePatch {
  * the undo rule are one rule: what a patch carries moves, what a patch
  * carries as null goes.
  */
-export type ClipPatch = Partial<Omit<TimelineClip, "adjust">> & {
+export type ClipPatch = Partial<
+  Omit<TimelineClip, "adjust" | "look" | "lookIntensity" | "gradeEnabled">
+> & {
   adjust?: ClipAdjust | null;
+  look?: string | null;
+  lookIntensity?: number | null;
+  gradeEnabled?: boolean | null;
 };
 
 /** A change to one clip, named by id, for `updateClips`. */

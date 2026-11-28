@@ -10,6 +10,7 @@ import { i18n } from "../../../shared/i18n";
 import { drawTransition, seamAt, type SeamMoment } from "./blend";
 import { clipLook } from "./looks";
 import { drawTextClip } from "./text";
+import { LutRenderer, type CubeLut } from "./lut";
 
 /**
  * The frame the playhead is standing on, drawn.
@@ -87,6 +88,8 @@ export interface ComposeFrameOptions {
    * reading of what it is handed.
    */
   textDraft?: { clipIds: readonly ClipId[]; text: TextClipData } | null;
+  /** The LUT tables the chosen clips name, already read from the project. */
+  luts?: ReadonlyMap<string, CubeLut>;
   /**
    * Asked once the pictures are in hand and before anything is drawn: a frame
    * the reader has already moved past is dropped rather than painted.
@@ -99,6 +102,8 @@ export interface FrameReport {
   clips: TimelineClip[];
   /** Whether an ungraded picture was drawn because the canvas cannot filter. */
   coloursSkipped: boolean;
+  /** Whether a LUT clip was drawn ungraded because no lookup could run. */
+  lutSkipped: boolean;
   /**
    * The material moment of the last video picture drawn, or null when the
    * frame drew none.
@@ -177,6 +182,8 @@ export function containRect(
   };
 }
 
+const lutRenderer = new LutRenderer();
+
 function drawPictureClip(
   ctx: CanvasRenderingContext2D,
   clip: TimelineClip,
@@ -186,12 +193,21 @@ function drawPictureClip(
   frameHeight: number,
   filterEnabled: boolean,
   draftedAdjust: ClipAdjust | undefined,
-): { coloursSkipped: boolean; drew: boolean } {
+  lut: CubeLut | undefined,
+): { coloursSkipped: boolean; lutSkipped: boolean; drew: boolean } {
   const alpha = Math.max(0, Math.min(1, clip.opacity)) * fadeFactor(clip, atMs);
-  if (alpha <= 0) return { coloursSkipped: false, drew: false };
+  if (alpha <= 0)
+    return { coloursSkipped: false, lutSkipped: false, drew: false };
+  const grade = clip.gradeEnabled !== false;
+  const lutWanted = grade && clip.look !== undefined;
+  const painted =
+    lutWanted && lut
+      ? lutRenderer.apply(picture.source, lut, clip.lookIntensity ?? 1)
+      : null;
+  const source = painted ?? picture.source;
   const look = clipLook({
-    adjust: draftedAdjust ?? clip.adjust,
-    filter: clip.filter,
+    adjust: grade ? (draftedAdjust ?? clip.adjust) : undefined,
+    filter: grade ? clip.filter : undefined,
   });
   // Without a filter on the canvas the grade is dropped, and the caller is
   // told: a picture shown ungraded is a fact to put on the badge.
@@ -242,14 +258,14 @@ function drawPictureClip(
       ctx.translate(box.x + box.width / 2, box.y + box.height / 2);
       ctx.rotate((picture.rotationDeg * Math.PI) / 180);
       ctx.drawImage(
-        picture.source,
+        source,
         -box.width / 2,
         -box.height / 2,
         box.width,
         box.height,
       );
     } else {
-      ctx.drawImage(picture.source, box.x, box.y, box.width, box.height);
+      ctx.drawImage(source, box.x, box.y, box.width, box.height);
     }
     if (filter) ctx.filter = "none";
     for (const veil of veils) {
@@ -262,7 +278,7 @@ function drawPictureClip(
     ctx.translate(destX + destWidth / 2, destY + destHeight / 2);
     if (totalRotation !== 0) ctx.rotate((totalRotation * Math.PI) / 180);
     ctx.drawImage(
-      picture.source,
+      source,
       sourceX,
       sourceY,
       sourceWidth,
@@ -281,7 +297,11 @@ function drawPictureClip(
     }
   }
   ctx.restore();
-  return { coloursSkipped, drew: true };
+  return {
+    coloursSkipped,
+    lutSkipped: lutWanted && painted === null,
+    drew: true,
+  };
 }
 
 /** What a clip with no picture yet shows: a place being read rather than a black frame. */
@@ -322,6 +342,7 @@ function drawWaiting(
 /** What one drawn clip contributed to the frame's report. */
 interface DrawReport {
   coloursSkipped: boolean;
+  lutSkipped: boolean;
   /** The material moment of the picture it drew, or null when it drew none. */
   materialMs: number | null;
   /** Whether it drew the loading placeholder. */
@@ -391,6 +412,7 @@ export async function composeFrame(
   ctx.fillRect(0, 0, width, height);
 
   let coloursSkipped = false;
+  let lutSkipped = false;
   // The draft's named clips, looked up once per frame rather than per draw.
   const drafted =
     options.adjustDraft && options.adjustDraft.clipIds.length > 0
@@ -439,7 +461,12 @@ export async function composeFrame(
             fadeAlpha,
         );
       }
-      return { coloursSkipped: false, materialMs: null, waiting: false };
+      return {
+        coloursSkipped: false,
+        lutSkipped: false,
+        materialMs: null,
+        waiting: false,
+      };
     }
     if (picture?.kind === "picture") {
       const drawn = drawPictureClip(
@@ -451,11 +478,13 @@ export async function composeFrame(
         height,
         options.filter,
         drafted?.ids.has(clip.id) ? drafted.adjust : undefined,
+        clip.look === undefined ? undefined : options.luts?.get(clip.look),
       );
       // A picture that was drawn is the moment the eye is really on; one the
       // fades left out is nothing drawn at all.
       return {
         coloursSkipped: drawn.coloursSkipped,
+        lutSkipped: drawn.lutSkipped,
         materialMs: drawn.drew ? materialMoment(clip, atMs) : null,
         waiting: false,
       };
@@ -463,16 +492,23 @@ export async function composeFrame(
     if (picture?.kind === "waiting")
       return {
         coloursSkipped: false,
+        lutSkipped: false,
         materialMs: null,
         waiting: drawWaiting(target, clip, atMs, width, height),
       };
-    return { coloursSkipped: false, materialMs: null, waiting: false };
+    return {
+      coloursSkipped: false,
+      lutSkipped: false,
+      materialMs: null,
+      waiting: false,
+    };
   };
   /** Folds one drawn clip's report into the frame's own. */
   let materialMs: number | null = null;
   let waiting = false;
   const fold = (report: DrawReport): void => {
     coloursSkipped = report.coloursSkipped || coloursSkipped;
+    lutSkipped = report.lutSkipped || lutSkipped;
     // The last picture folded in is the topmost drawn — the one the eye is on.
     if (report.materialMs !== null) materialMs = report.materialMs;
     waiting = report.waiting || waiting;
@@ -512,6 +548,7 @@ export async function composeFrame(
         : [layer.seam.leader, layer.seam.follower],
     ),
     coloursSkipped,
+    lutSkipped,
     materialMs,
     waiting,
   };

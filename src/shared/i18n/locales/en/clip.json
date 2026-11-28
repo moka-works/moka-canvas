@@ -215,6 +215,11 @@
     "cut": "This cut holds no material yet — import files, or take them from the project"
   },
   "filters": {
+    "lut": "LUT",
+    "noLut": "No LUT",
+    "lutIntensity": "LUT strength",
+    "gradeOff": "Turn grade off",
+    "gradeOn": "Turn grade on",
     "cool": "Cool",
     "fade": "Fade",
     "mono": "Mono",
@@ -298,6 +303,7 @@
     "label": "Preview",
     "loading": "Loading",
     "noColourFilters": "This canvas cannot apply colour filters, so grades and preset looks are not shown",
+    "noLut": "This preview cannot read the LUT, so it is shown without that grade; the export still applies it",
     "noWebCodecs": "This browser has no WebCodecs, so pictures come from a seeked video element and can be a frame or two out",
     "silent": "Playback is silent: audio could not start"
   },

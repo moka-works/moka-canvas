@@ -73,6 +73,9 @@ moka --project ./lake tools call clip.update \
   --input '{"timelineId":"tl_1","clipId":"cl_text","patch":{"text":{"content":"标题","style":{"fontFamily":"Inter","fontSize":48,"color":"#ffffff","bold":true,"italic":false,"align":"center","position":"center","background":null,"strokeWidth":0,"strokeColor":"#000000","x":0.5,"y":0.35,"rotation":-8,"letterSpacing":2,"fadeMs":300}}}}'
 moka --project ./lake tools call clip.update \
   --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"adjust":null}}'
+# LUT：先导入 .cube 素材（32³/33³，≤2 MB），再用素材 id 当 look；强度 0..1
+moka --project ./lake tools call clip.update \
+  --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"look":"a_lut","lookIntensity":0.6,"gradeEnabled":true}}'
 moka --project ./lake tools call clip.reverse --input '{"timelineId":"tl_1","clipIds":["cl_1"]}'
 moka --project ./lake tools call clip.freeze --input '{"timelineId":"tl_1","clipId":"cl_1","atMs":12000,"durationMs":2000}'
 moka --project ./lake tools call clip.slip --input '{"timelineId":"tl_1","edits":[{"clipId":"cl_1","byMs":500}]}'

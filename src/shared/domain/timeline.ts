@@ -271,6 +271,34 @@ export function checkClip(
       "VALIDATION_FAILED",
       i18n.t("errors:timeline.clipFilterUnknown"),
     );
+  if (clip.look !== undefined) {
+    if (clip.kind !== "video")
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.lookNeedsPicture"),
+      );
+    const asset = findAsset(moka, clip.look);
+    if (!asset || !asset.path.toLowerCase().endsWith(".cube"))
+      throw new CommandError(
+        "ASSET_MISSING",
+        i18n.t("errors:timeline.lookNotCube"),
+      );
+    if ((asset.bytes ?? 0) > 2_000_000)
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.lookTooLarge"),
+      );
+  }
+  if (
+    clip.lookIntensity !== undefined &&
+    (!Number.isFinite(clip.lookIntensity) ||
+      clip.lookIntensity < 0 ||
+      clip.lookIntensity > 1)
+  )
+    throw new CommandError(
+      "VALIDATION_FAILED",
+      i18n.t("errors:timeline.lookIntensityInvalid"),
+    );
   if (clip.kind === "text") {
     if (!clip.text) {
       // A text clip without its text is read as one that always had it: older

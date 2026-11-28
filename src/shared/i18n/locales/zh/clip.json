@@ -215,6 +215,11 @@
     "cut": "此剪辑还没有素材——导入文件，或从项目中添加"
   },
   "filters": {
+    "lut": "LUT",
+    "noLut": "无 LUT",
+    "lutIntensity": "LUT 强度",
+    "gradeOff": "关闭调色",
+    "gradeOn": "开启调色",
     "cool": "冷色",
     "fade": "褪色",
     "mono": "黑白",
@@ -298,6 +303,7 @@
     "label": "预览",
     "loading": "加载中",
     "noColourFilters": "此画布无法应用颜色滤镜，因此不显示调色与预设观感",
+    "noLut": "此预览无法读取 LUT，因此未显示该调色；导出仍会应用",
     "noWebCodecs": "此浏览器没有 WebCodecs，画面来自定位后的视频元素，可能相差一两帧",
     "silent": "播放没有声音：音频无法启动"
   },

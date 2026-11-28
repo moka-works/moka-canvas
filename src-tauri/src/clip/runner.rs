@@ -42,6 +42,8 @@ pub struct RunSpec {
     /// The graph's final picture and sound pads, after any work-range trim.
     pub video_label: String,
     pub audio_label: Option<String>,
+    /// LUT files copied into the scratch directory before the renderer runs.
+    pub luts: Vec<super::plan::PlanLut>,
     /// The scratch directory: created here, and removed when the artifact goes.
     pub temp_dir: PathBuf,
     pub timeout: Duration,
@@ -148,6 +150,10 @@ pub async fn run(
     std::fs::create_dir_all(&spec.temp_dir)
         .map_err(|error| RunError::Unstartable(error.to_string()))?;
     let scratch = Scratch(spec.temp_dir.clone());
+    for lut in &spec.luts {
+        std::fs::copy(&lut.source, spec.temp_dir.join(&lut.name))
+            .map_err(|error| RunError::Unstartable(format!("Could not stage a LUT: {error}")))?;
+    }
     if let Some(ass) = &spec.ass {
         std::fs::write(spec.temp_dir.join(ASS_FILE), ass.as_bytes())
             .map_err(|error| RunError::Unstartable(error.to_string()))?;
@@ -553,6 +559,7 @@ mod tests {
             audio,
             video_label: "vout".to_string(),
             audio_label: audio.then(|| "aout".to_string()),
+            luts: Vec::new(),
             temp_dir,
             timeout: Duration::from_secs(10),
         }

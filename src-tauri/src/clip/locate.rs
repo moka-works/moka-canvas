@@ -27,6 +27,9 @@ pub const UNAVAILABLE_REASON: &str =
 /// the program, because the program is there and the build is what is short.
 pub const ASS_MISSING_REASON: &str =
     "This ffmpeg build has no ass filter, so text cannot be burned into the export.";
+/// The message when a LUT cannot be applied.
+pub const LUT_MISSING_REASON: &str =
+    "This ffmpeg build has no lut3d filter, so a LUT cannot be applied to the export.";
 
 /// What the machine's ffmpeg can do, as the one place that says so.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -48,6 +51,9 @@ pub struct ClipCapabilities {
     /// Whether text can be burned in, which is whether `ass` is there.
     #[serde(default)]
     pub ass: bool,
+    /// Whether a `.cube` LUT can be applied, which is whether `lut3d` is there.
+    #[serde(default)]
+    pub lut3d: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -62,6 +68,7 @@ impl ClipCapabilities {
             video_encoder: None,
             transitions: Vec::new(),
             ass: false,
+            lut3d: false,
             reason: Some(UNAVAILABLE_REASON.to_string()),
         }
     }
@@ -193,6 +200,16 @@ pub fn parse_ass(output: &str) -> bool {
         || output.lines().any(|line| line.trim() == "ass")
 }
 
+/// Whether `ffmpeg -h filter=lut3d` describes the 3D lookup filter.
+pub fn parse_lut3d(output: &str) -> bool {
+    if output.contains("Unknown filter") {
+        return false;
+    }
+    output.contains("Apply a 3D LUT")
+        || output.contains("Filter lut3d")
+        || output.lines().any(|line| line.trim() == "lut3d")
+}
+
 /// The H.264 encoder an export would use, by name: `libx264` first, then the
 /// two hardware encoders that are asked for a bitrate rather than a quality.
 pub fn parse_encoder(output: &str) -> Option<String> {
@@ -226,6 +243,9 @@ pub fn probe(program: &Path) -> ClipCapabilities {
     let ass = output_of(program, &["-h", "filter=ass"])
         .map(|output| parse_ass(&output))
         .unwrap_or(false);
+    let lut3d = output_of(program, &["-h", "filter=lut3d"])
+        .map(|output| parse_lut3d(&output))
+        .unwrap_or(false);
     let encoder = output_of(program, &["-encoders"]).and_then(|output| parse_encoder(&output));
     let Some(encoder) = encoder else {
         let mut caps = ClipCapabilities::unavailable();
@@ -243,6 +263,7 @@ pub fn probe(program: &Path) -> ClipCapabilities {
         video_encoder: Some(encoder),
         transitions,
         ass,
+        lut3d,
         reason: None,
     }
 }

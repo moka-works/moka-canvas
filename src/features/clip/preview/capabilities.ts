@@ -79,6 +79,7 @@ export function approximateReason(
   capabilities: PreviewCapabilities,
   engine: PreviewEngine,
   coloursSkipped: boolean,
+  lutSkipped = false,
 ): string | null {
   const reasons: string[] = [];
   if (engine === "element") {
@@ -90,6 +91,9 @@ export function approximateReason(
   }
   if (coloursSkipped) {
     reasons.push(i18n.t("clip:preview.noColourFilters"));
+  }
+  if (lutSkipped) {
+    reasons.push(i18n.t("clip:preview.noLut"));
   }
   return reasons.length > 0 ? reasons.join(" ") : null;
 }

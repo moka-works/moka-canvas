@@ -245,6 +245,7 @@ pub async fn drive(registry: Arc<ExportRegistry>, run: ExportRun, cancel: onesho
         audio: run.plan.audio,
         video_label: run.plan.video_label.clone(),
         audio_label: run.plan.audio_label.clone(),
+        luts: run.plan.luts.clone(),
         temp_dir: run.temp_root.join(format!("export-{}", run.id)),
         timeout: run.timeout,
     };
@@ -324,6 +325,7 @@ mod tests {
             audio: false,
             video_label: "vout".to_string(),
             audio_label: None,
+            luts: Vec::new(),
         }
     }
 

@@ -2646,6 +2646,9 @@ fn assemble(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
                 asset_id: Some(unit.asset_id),
                 adjust: None,
                 filter: None,
+                look: None,
+                look_intensity: None,
+                grade_enabled: None,
                 text: None,
             });
             cursor = cursor.max(unit.start_ms + unit.duration_ms);
@@ -3185,6 +3188,9 @@ fn audio_clip(
         asset_id: Some(asset_id.to_string()),
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: None,
     }
 }
@@ -3224,6 +3230,9 @@ fn text_clip(
         asset_id: None,
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: Some(crate::domain::TextClipData {
             content: content.to_string(),
             style: crate::domain::TextClipStyle {

@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
 import type { ClipFilterPreset } from "../../../shared/domain";
+import { allResources } from "../../../shared/domain/validate";
 import { execute } from "../../editor/commands/execute";
 import { useProjectStore } from "../../editor/stores/projectStore";
 import { useClipStore } from "../stores/clipStore";
-import { patchCommands } from "../inspector/clipFieldMath";
+import { patchCommands, sharedValue } from "../inspector/clipFieldMath";
 
 /**
  * The six looks a clip can be poured through, and nothing else.
@@ -55,6 +57,64 @@ export function FiltersPanel() {
 
   const onNone = clips.every((clip) => (clip.filter ?? "none") === "none");
 
+  const luts = moka
+    ? allResources(moka).filter((entry) =>
+        entry.path.toLowerCase().endsWith(".cube"),
+      )
+    : [];
+  const look = sharedValue(clips.map((clip) => clip.look ?? ""));
+  const gradeOn = clips.every((clip) => clip.gradeEnabled !== false);
+  const [heldIntensity, setHeldIntensity] = useState<number | null>(null);
+  const intensity =
+    heldIntensity ??
+    sharedValue(
+      clips.map((clip) => Math.round((clip.lookIntensity ?? 1) * 100)),
+    ) ??
+    100;
+  const setLut = (assetId: string) => {
+    if (!timeline || clips.length === 0) return;
+    const next = assetId.length === 0 ? null : assetId;
+    execute(
+      t(next === null ? "clip:history.clearLook" : "clip:history.applyLook"),
+      patchCommands(
+        timeline.id,
+        clips.map((clip) => ({
+          clipId: clip.id,
+          patch: { look: next },
+        })),
+      ),
+    );
+  };
+
+  const setIntensity = (value: number) => {
+    setHeldIntensity(null);
+    if (!timeline || clips.length === 0) return;
+    execute(
+      t("clip:history.applyLook"),
+      patchCommands(
+        timeline.id,
+        clips.map((clip) => ({
+          clipId: clip.id,
+          patch: { lookIntensity: value / 100 },
+        })),
+      ),
+    );
+  };
+
+  const toggleGrade = () => {
+    if (!timeline || clips.length === 0) return;
+    execute(
+      t("clip:history.applyLook"),
+      patchCommands(
+        timeline.id,
+        clips.map((clip) => ({
+          clipId: clip.id,
+          patch: { gradeEnabled: !gradeOn },
+        })),
+      ),
+    );
+  };
+
   return (
     <div className="clip-filter-page" data-testid="clip-filters-panel">
       <div className="clip-filter-grid">
@@ -78,6 +138,50 @@ export function FiltersPanel() {
             <span>{t(label)}</span>
           </button>
         ))}
+      </div>
+      <div className="clip-lut-row" data-testid="clip-lut-row">
+        <label className="clip-lut-field">
+          <span>{t("clip:filters.lut")}</span>
+          <select
+            aria-label={t("clip:filters.lut")}
+            disabled={clips.length === 0}
+            onChange={(event) => setLut(event.target.value)}
+            value={look ?? ""}
+          >
+            <option value="">{t("clip:filters.noLut")}</option>
+            {luts.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="clip-lut-field">
+          <span>{t("clip:filters.lutIntensity")}</span>
+          <input
+            aria-label={t("clip:filters.lutIntensity")}
+            disabled={clips.length === 0 || look === null || look.length === 0}
+            max={100}
+            min={0}
+            onBlur={() => {
+              if (heldIntensity !== null) setIntensity(heldIntensity);
+            }}
+            onChange={(event) => {
+              setHeldIntensity(Number(event.target.value));
+            }}
+            type="range"
+            value={intensity}
+          />
+          <span>{intensity}%</span>
+        </label>
+        <button
+          aria-pressed={!gradeOn}
+          disabled={clips.length === 0}
+          onClick={toggleGrade}
+          type="button"
+        >
+          {t(gradeOn ? "clip:filters.gradeOff" : "clip:filters.gradeOn")}
+        </button>
       </div>
       {clips.length === 0 ? (
         <p className="clip-filter-hint">{t("clip:filters.selectHint")}</p>

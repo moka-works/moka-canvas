@@ -621,6 +621,23 @@ describe("the grade a clip wears", () => {
     expect(report?.coloursSkipped).toBe(false);
   });
 
+  it("says a LUT was skipped when its table is not in hand", async () => {
+    const timeline = cut(
+      [track("v1", "video")],
+      [clip({ id: "graded", trackId: "v1", look: "lut-asset" })],
+    );
+    const { ctx } = recordingContext();
+    const report = await composeFrame(ctx, {
+      width: 1000,
+      height: 1000,
+      timeline,
+      atMs: 100,
+      sources: sourcesFor(() => picture(LOWER, 400, 200)),
+      filter: true,
+    });
+    expect(report?.lutSkipped).toBe(true);
+  });
+
   it("leaves an untouched clip unfiltered, and says nothing was skipped", async () => {
     const timeline = cut(
       [track("v1", "video")],

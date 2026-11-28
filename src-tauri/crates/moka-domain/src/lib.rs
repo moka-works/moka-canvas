@@ -1177,6 +1177,15 @@ pub struct TimelineClip {
     /// Preset look; absent and "none" mean the same untouched thing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
+    /// A project LUT asset (`.cube`); absent leaves the grade to `adjust`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
+    /// 0..1, how much of the LUT is mixed over the picture; absent means all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look_intensity: Option<f64>,
+    /// False keeps the grade parameters without applying them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade_enabled: Option<bool>,
     /// Present exactly on text clips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextClipData>,
@@ -1516,6 +1525,27 @@ pub struct ClipPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub filter: Option<Option<String>>,
+    /// Absent leaves the LUT, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub look: Option<Option<String>>,
+    /// Absent leaves the mix, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub look_intensity: Option<Option<f64>>,
+    /// Absent leaves the switch, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub grade_enabled: Option<Option<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextClipData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

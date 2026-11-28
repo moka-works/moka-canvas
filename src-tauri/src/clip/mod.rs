@@ -120,28 +120,30 @@ pub fn sources_for(root: &Path, moka: &MokaFile, timeline: &TimelineDocument) ->
         assets: HashMap::new(),
     };
     for clip in &timeline.clips {
-        let Some(asset_id) = named_asset(clip) else {
-            continue;
-        };
-        if sources.assets.contains_key(asset_id) {
-            continue;
+        for asset_id in [named_asset(clip), clip.look.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if sources.assets.contains_key(asset_id) {
+                continue;
+            }
+            let Some(entry) = moka.resources.find(asset_id) else {
+                continue;
+            };
+            let path = root.join(&entry.path);
+            let mime = entry.mime.clone().unwrap_or_default();
+            let category = moka.resources.category_of(asset_id).map(str::to_string);
+            let has_audio = carries_audio(&path, &mime, category.as_deref());
+            sources.assets.insert(
+                asset_id.to_string(),
+                PlanAsset {
+                    path,
+                    mime,
+                    category,
+                    has_audio,
+                },
+            );
         }
-        let Some(entry) = moka.resources.find(asset_id) else {
-            continue;
-        };
-        let path = root.join(&entry.path);
-        let mime = entry.mime.clone().unwrap_or_default();
-        let category = moka.resources.category_of(asset_id).map(str::to_string);
-        let has_audio = carries_audio(&path, &mime, category.as_deref());
-        sources.assets.insert(
-            asset_id.to_string(),
-            PlanAsset {
-                path,
-                mime,
-                category,
-                has_audio,
-            },
-        );
     }
     sources
 }

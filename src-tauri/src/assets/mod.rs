@@ -127,6 +127,70 @@ fn parse_glb(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Reads a 3D `.cube` LUT and returns its edge size.
+///
+/// Only the 32³ and 33³ tables the renderer's `lut3d` reads are accepted:
+/// a smaller table loses too much colour and a 1D table is a curve, not the
+/// three-axis lookup the grade promises. Every data row must hold three
+/// finite components, which is what tells a LUT apart from a text file that
+/// happens to be named `.cube`.
+fn parse_cube(size: usize, text: &str) -> Result<u32, String> {
+    let mut edge: Option<u32> = None;
+    let mut rows = 0usize;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("LUT_3D_SIZE") {
+            let value = rest
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| "the LUT_3D_SIZE is not a whole number".to_string())?;
+            if value != 32 && value != 33 {
+                return Err(format!(
+                    "the LUT is {value}³; only 32³ and 33³ tables are read"
+                ));
+            }
+            edge = Some(value);
+            continue;
+        }
+        if line.starts_with("LUT_1D_SIZE") {
+            return Err("a 1D LUT is a curve; this build reads 3D tables".into());
+        }
+        if line.starts_with("TITLE")
+            || line.starts_with("DOMAIN_MIN")
+            || line.starts_with("DOMAIN_MAX")
+        {
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 3 {
+            return Err("the LUT has a row that is not three numbers".into());
+        }
+        for part in &parts[..3] {
+            let value = part
+                .parse::<f64>()
+                .map_err(|_| format!("\"{part}\" is not a LUT component"))?;
+            if !value.is_finite() {
+                return Err("the LUT has a component that is not a number".into());
+            }
+        }
+        rows += 1;
+    }
+    let edge = edge.ok_or_else(|| "the LUT has no LUT_3D_SIZE line".to_string())?;
+    let wanted = (edge * edge * edge) as usize;
+    if rows != wanted {
+        return Err(format!(
+            "the LUT says {edge}³ but holds {rows} rows, not {wanted}"
+        ));
+    }
+    if size > 2_000_000 {
+        return Err("a LUT is at most 2 MB".into());
+    }
+    Ok(edge)
+}
+
 fn rejected_model_extension(path: &Path) -> Option<String> {
     let extension = path
         .extension()
@@ -169,12 +233,30 @@ pub fn analyze_staged(path: &Path) -> Result<StagedAnalysis, ProjectError> {
     // infer does not recognise GLB, and a GLTF would otherwise be filed as
     // text. Both are checked before the generic sniff, by the bytes rather
     // than only by the extension: a model renamed to .bin is still a model.
+    let is_cube = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("cube"));
+    let cube_edge = if is_cube {
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| ProjectError::domain("ASSET_INVALID", "The LUT is not text"))?;
+        Some(parse_cube(bytes.len(), text).map_err(|problem| {
+            ProjectError::domain(
+                "ASSET_INVALID",
+                format!("The LUT cannot be read: {problem}"),
+            )
+        })?)
+    } else {
+        None
+    };
     let is_glb = bytes.len() >= 4 && &bytes[0..4] == b"glTF";
     let looks_gltf = path
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("gltf"));
-    let mime = if is_glb {
+    let mime = if is_cube {
+        "text/plain".to_string()
+    } else if is_glb {
         parse_glb(&bytes).map_err(|problem| ProjectError::domain("ASSET_INVALID", problem))?;
         "model/gltf-binary".to_string()
     } else if looks_gltf {
@@ -207,7 +289,7 @@ pub fn analyze_staged(path: &Path) -> Result<StagedAnalysis, ProjectError> {
         duration_ms: None,
         sample_rate: None,
         channels: None,
-        codec_summary: None,
+        codec_summary: cube_edge.map(|edge| format!("LUT {edge}³")),
         poster_asset_id: None,
     };
     if mime.starts_with("image/") {
@@ -390,7 +472,7 @@ pub fn new_tmp_path(project_root: &Path) -> std::io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{analyze_staged, asset_filename, promote, slugify};
+    use super::{analyze_staged, asset_filename, parse_cube, promote, slugify};
 
     #[test]
     fn a_name_already_taken_is_stepped_aside_from() {
@@ -492,5 +574,24 @@ mod tests {
         let path = dir.path().join("manuscript.md");
         std::fs::write(&path, text.as_bytes()).unwrap();
         assert_eq!(analyze_staged(&path).unwrap().mime, "text/plain");
+    }
+
+    #[test]
+    fn a_cube_lut_is_read_by_its_size_and_refuses_other_tables() {
+        let mut valid = String::from("TITLE \"test\"\nLUT_3D_SIZE 2\n");
+        assert_eq!(
+            parse_cube(valid.len(), &valid).unwrap_err(),
+            "the LUT is 2³; only 32³ and 33³ tables are read"
+        );
+        valid = String::from("LUT_3D_SIZE 32\n");
+        for _ in 0..32 * 32 * 32 {
+            valid.push_str("0.5 0.5 0.5\n");
+        }
+        assert_eq!(parse_cube(valid.len(), &valid).unwrap(), 32);
+        let short = valid.replacen("0.5 0.5 0.5\n", "", 1);
+        assert!(parse_cube(short.len(), &short)
+            .unwrap_err()
+            .contains("rows"));
+        assert!(parse_cube(10, "LUT_1D_SIZE 32\n").is_err());
     }
 }

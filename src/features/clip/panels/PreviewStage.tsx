@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { TimelineDocument } from "../../../shared/domain";
+import { assetUrl } from "../../../api";
 import {
   approximateReason,
   previewCapabilities,
@@ -14,6 +15,7 @@ import {
 } from "../preview/capabilities";
 import { composeFrame, type FrameReport } from "../preview/compositor";
 import { frameEngine, previewFrames } from "../preview/frames";
+import { parseCubeLut, type CubeLut } from "../preview/lut";
 import { useClipStore, type PreviewQuality } from "../stores/clipStore";
 import { formatTimecode } from "../timeline/timecode";
 import { ClipTransport } from "./ClipTransport";
@@ -109,6 +111,15 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
   // Words being edited reach it the same way, through the same kind of draft.
   const textDraft = useClipStore((state) => state.textDraft);
   const [note, publishNote] = usePublished<string | null>(null);
+  const [luts, setLuts] = useState<Map<string, CubeLut>>(() => new Map());
+  const lutIds = [
+    ...new Set(
+      (timeline?.clips ?? [])
+        .map((clip) => clip.look)
+        .filter((id): id is string => id !== undefined),
+    ),
+  ];
+  const lutKey = lutIds.join(",");
   const fps = timeline?.settings.fps ?? 30;
 
   /**
@@ -180,6 +191,7 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
         filter: capabilities.filter,
         adjustDraft,
         textDraft,
+        luts,
         isCurrent: () => generation === generationRef.current,
       });
     } catch {
@@ -192,7 +204,14 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
       sources.engineOf(assetId),
     );
     writeReadings(drawn, report, atMs);
-    publishNote(approximateReason(capabilities, drawn, report.coloursSkipped));
+    publishNote(
+      approximateReason(
+        capabilities,
+        drawn,
+        report.coloursSkipped,
+        report.lutSkipped,
+      ),
+    );
   }, [
     timeline,
     sources,
@@ -200,6 +219,7 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
     quality,
     adjustDraft,
     textDraft,
+    luts,
     writeReadings,
     publishNote,
   ]);
@@ -224,6 +244,43 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
   );
 
   useEffect(() => sources.onArrive(schedule), [sources, schedule]);
+
+  // LUT tables are read when the cut starts naming them; a table that cannot
+  // be read stays out of the map, and the frame badge says the LUT was skipped.
+  useEffect(() => {
+    const ids = lutKey.length === 0 ? [] : lutKey.split(",");
+    if (ids.length === 0) return;
+    let cancelled = false;
+    const load = async () => {
+      const entries = await Promise.all(
+        ids.map(async (id) => {
+          try {
+            const response = await fetch(assetUrl(id));
+            if (!response.ok) return null;
+            const lut = parseCubeLut(await response.text());
+            return lut === null ? null : ([id, lut] as const);
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (cancelled) return;
+      setLuts((held) => {
+        const next = new Map(held);
+        let changed = false;
+        for (const entry of entries) {
+          if (entry === null || next.has(entry[0])) continue;
+          next.set(entry[0], entry[1]);
+          changed = true;
+        }
+        return changed ? next : held;
+      });
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [lutKey]);
 
   useEffect(() => {
     schedule();

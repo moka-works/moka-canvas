@@ -5,6 +5,7 @@ import {
   forgetHome,
   forgetProjects,
   newTimeline,
+  openAssetsRoom,
   openClipRoom,
   projectHome,
 } from "./helpers";
@@ -14,6 +15,18 @@ const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
+
+/** A valid 32³ identity LUT, enough for the import to accept it. */
+function cubeLut(): Buffer {
+  const lines = ['TITLE "identity"', "LUT_3D_SIZE 32"];
+  for (let index = 0; index < 32 * 32 * 32; index += 1) {
+    const red = (index % 32) / 31;
+    const green = (Math.floor(index / 32) % 32) / 31;
+    const blue = Math.floor(index / (32 * 32)) / 31;
+    lines.push(`${red} ${green} ${blue}`);
+  }
+  return Buffer.from(lines.join("\n"));
+}
 
 const ASSET_DRAG_MIME = "application/x-moka-asset";
 /** Where a dropped clip's head lands and where a press lands inside its body. */
@@ -312,6 +325,44 @@ test("a look is applied by its tile, taken off by pressing it again, and undone"
   // One undo takes the clearing back, and the look is worn again.
   await page.keyboard.press("Control+z");
   await expect(mono).toHaveAttribute("aria-pressed", "true");
+
+  forgetHome(home);
+});
+
+test("a project LUT is chosen for a clip, mixed down, and undone", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const home = await clipRoom(page, "Inspector LUT");
+  await openAssetsRoom(page);
+  await page.getByLabel("Import files", { exact: true }).setInputFiles({
+    name: "grade.cube",
+    mimeType: "text/plain",
+    buffer: cubeLut(),
+  });
+  await page.getByTestId("asset-kind-text").click();
+  await expect(page.getByRole("button", { name: /^grade\.cube / })).toBeVisible(
+    { timeout: 15_000 },
+  );
+  await openClipRoom(page);
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "look.png", "image/png", TINY_PNG, "Video 1");
+  await chooseTheClip(page, "Video 1");
+
+  await page.getByTestId("clip-face-filters").click();
+  const lut = page.getByLabel("LUT", { exact: true });
+  await expect(lut).toBeEnabled();
+  await lut.selectOption({ label: "grade.cube" });
+  await expect(lut).not.toHaveValue("");
+  const strength = page.getByLabel("LUT strength");
+  await expect(strength).toBeEnabled();
+  await strength.fill("40");
+  await strength.blur();
+  await expect(strength).toHaveValue("40");
+
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(lut).toHaveValue("");
 
   forgetHome(home);
 });

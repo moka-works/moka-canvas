@@ -954,6 +954,23 @@ describe("moka codec", () => {
     ]).toEqual([0.25, 0.8, 15, 2, 300]);
   });
 
+  it("carries a LUT look and its mix", () => {
+    const cut = buildCutMokaFile();
+    const clip = cut.timelines![0].clips[0];
+    clip.look = "asset-lut";
+    clip.lookIntensity = 0.4;
+    clip.gradeEnabled = false;
+    const decoded = decodeMokaFile(encodeMokaFile(cut));
+    const held = decoded.timelines![0].clips.find(
+      (each) => each.id === clip.id,
+    )!;
+    expect([held.look, held.lookIntensity, held.gradeEnabled]).toEqual([
+      "asset-lut",
+      0.4,
+      false,
+    ]);
+  });
+
   it("keeps the cut timeline byte-canonical on re-save", () => {
     const cut = buildCutMokaFile();
     const first = encodeMokaFile(cut);

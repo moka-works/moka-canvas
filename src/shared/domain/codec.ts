@@ -400,6 +400,10 @@ function encodeClip(clip: TimelineClip): Record<string, unknown> {
         : {}),
     };
   if (clip.filter !== undefined) doc.filter = clip.filter;
+  if (clip.look !== undefined) doc.look = clip.look;
+  if (clip.lookIntensity !== undefined)
+    doc.lookIntensity = asDouble(clip.lookIntensity);
+  if (clip.gradeEnabled !== undefined) doc.gradeEnabled = clip.gradeEnabled;
   if (clip.text !== undefined)
     doc.text = {
       content: clip.text.content,
@@ -1573,6 +1577,14 @@ function decodeClip(value: unknown): TimelineClip {
     const filter = asString(doc.filter, "clips[].filter") as ClipFilterPreset;
     clip.filter = filter;
   }
+  if (doc.look !== undefined) clip.look = asString(doc.look, "clips[].look");
+  if (doc.lookIntensity !== undefined)
+    clip.lookIntensity = requireField(
+      unwrapNumber(doc.lookIntensity),
+      "clips[].lookIntensity",
+    );
+  if (doc.gradeEnabled !== undefined)
+    clip.gradeEnabled = Boolean(doc.gradeEnabled);
   if (doc.text !== undefined) {
     const textDoc = asRecord(doc.text, "clips[].text");
     clip.text = {

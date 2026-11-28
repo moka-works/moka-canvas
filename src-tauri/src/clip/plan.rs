@@ -12,7 +12,7 @@
 //! burned in last by the subtitle renderer.
 
 use super::fonts::FONTS_DIR;
-use super::locate::{ClipCapabilities, ASS_MISSING_REASON};
+use super::locate::{ClipCapabilities, ASS_MISSING_REASON, LUT_MISSING_REASON};
 use super::{named_asset, PlanAsset, PlanInput, PlanSources};
 use crate::domain::{
     MokaFile, TimelineClip, TimelineDocument, TimelineTrack, TimelineTransition, TrackKind,
@@ -69,6 +69,15 @@ pub struct RenderPlan {
     pub video_label: String,
     /// The graph's final sound pad, when there is sound to map.
     pub audio_label: Option<String>,
+    /// LUT files the renderer needs beside its working directory.
+    pub luts: Vec<PlanLut>,
+}
+
+/// One LUT copied into the render's scratch directory under a plain name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanLut {
+    pub source: PathBuf,
+    pub name: String,
 }
 
 /// What the planner decided about one file, before it is written down.
@@ -141,6 +150,14 @@ pub fn build_plan(
     if !words.is_empty() && !caps.ass {
         return Err(PlanError::FfmpegUnavailable(ASS_MISSING_REASON.to_string()));
     }
+    if timeline
+        .clips
+        .iter()
+        .any(|clip| clip.look.is_some() && clip.grade_enabled != Some(false))
+        && !caps.lut3d
+    {
+        return Err(PlanError::FfmpegUnavailable(LUT_MISSING_REASON.to_string()));
+    }
     for clip in &timeline.clips {
         if let Some(asset_id) = named_asset(clip) {
             if sources.file_of(asset_id).is_none() {
@@ -149,6 +166,35 @@ pub fn build_plan(
                 )));
             }
         }
+        if clip.grade_enabled != Some(false) {
+            if let Some(look) = &clip.look {
+                if sources.file_of(look).is_none() {
+                    return Err(PlanError::AssetMissing(format!(
+                        "The LUT for asset {look} is not in the project"
+                    )));
+                }
+            }
+        }
+    }
+    let mut lut_names: HashMap<String, String> = HashMap::new();
+    let mut luts: Vec<PlanLut> = Vec::new();
+    for clip in &timeline.clips {
+        if clip.grade_enabled == Some(false) {
+            continue;
+        }
+        let Some(look) = &clip.look else { continue };
+        if lut_names.contains_key(look) {
+            continue;
+        }
+        let Some(asset) = sources.asset(look) else {
+            continue;
+        };
+        let name = format!("lut_{}.cube", luts.len());
+        lut_names.insert(look.clone(), name.clone());
+        luts.push(PlanLut {
+            source: asset.path.clone(),
+            name,
+        });
     }
 
     let settings = &timeline.settings;
@@ -314,13 +360,52 @@ pub fn build_plan(
                 let composed = picture_filters(
                     clip,
                     &inputs[input_index],
-                    width,
-                    height,
-                    background,
-                    fps,
-                    group.len() > 1,
+                    &PictureFrame {
+                        width,
+                        height,
+                        background,
+                        fps,
+                        in_chain: group.len() > 1,
+                        grade_enabled: clip.grade_enabled != Some(false),
+                    },
                 );
-                lines.push(format!("[{source}]{composed}[{label}]"));
+                // The LUT is the first colour step, before the clip's own
+                // grade; a mix below all of it is two branches blended back
+                // together. Grade-off clips take neither.
+                let intensity = clip.look_intensity.unwrap_or(1.0).clamp(0.0, 1.0);
+                let lut = clip
+                    .look
+                    .as_ref()
+                    .filter(|_| clip.grade_enabled != Some(false))
+                    .and_then(|id| lut_names.get(id));
+                if let Some(file) = lut {
+                    if intensity >= 0.999 {
+                        let graded = labels.fresh();
+                        lines.push(format!(
+                            "[{source}]lut3d=file={file}:interp=tetrahedral[{graded}]"
+                        ));
+                        lines.push(format!("[{graded}]{composed}[{label}]"));
+                    } else if intensity > 0.001 {
+                        let plain = labels.fresh();
+                        let applied = labels.fresh();
+                        let mixed = labels.fresh();
+                        lines.push(format!("[{source}]split=2[{plain}][{applied}]"));
+                        let graded = labels.fresh();
+                        lines.push(format!(
+                            "[{applied}]lut3d=file={file}:interp=tetrahedral[{graded}]"
+                        ));
+                        lines.push(format!(
+                            "[{plain}][{graded}]blend=all_mode=normal:all_opacity={}[\
+{mixed}]",
+                            num(intensity)
+                        ));
+                        lines.push(format!("[{mixed}]{composed}[{label}]"));
+                    } else {
+                        lines.push(format!("[{source}]{composed}[{label}]"));
+                    }
+                } else {
+                    lines.push(format!("[{source}]{composed}[{label}]"));
+                }
                 members.push((label, clip));
             }
 
@@ -471,6 +556,7 @@ aresample=48000[aout]",
         audio,
         video_label,
         audio_label,
+        luts,
     })
 }
 
@@ -603,15 +689,23 @@ pub fn xfade_name(kind: TransitionKind, caps: &ClipCapabilities) -> &'static str
 }
 
 /// One picture's filters, from the material's own window to a composed frame.
-fn picture_filters(
-    clip: &TimelineClip,
-    input: &InputPlan,
+/// The frame a picture is composed into, and how the graph must treat it.
+struct PictureFrame<'a> {
     width: i32,
     height: i32,
-    background: &str,
+    background: &'a str,
     fps: i32,
     in_chain: bool,
-) -> String {
+    grade_enabled: bool,
+}
+
+fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<'_>) -> String {
+    let width = frame.width;
+    let height = frame.height;
+    let background = frame.background;
+    let fps = frame.fps;
+    let in_chain = frame.in_chain;
+    let grade_enabled = frame.grade_enabled;
     let mut parts: Vec<String> = Vec::new();
     if clip.freeze == Some(true) {
         let frame_s = 1.0 / fps as f64;
@@ -694,32 +788,34 @@ fn picture_filters(
 pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background}"
         ));
     }
-    if let Some(adjust) = &clip.adjust {
-        parts.push(format!(
-            "eq=brightness={brightness}:contrast={contrast}:saturation={saturation}",
-            brightness = num(adjust.brightness.clamp(-1.0, 1.0)),
-            // A contrast of zero is a grey frame; ffmpeg's own floor is what
-            // the preset curve is clipped to.
-            contrast = num((1.0 + adjust.contrast).clamp(0.0, 2.0)),
-            saturation = num((1.0 + adjust.saturation).clamp(0.0, 2.0)),
-        ));
-        // White balance is a channel push: warm lifts red and drops blue, and
-        // tint moves green against magenta. Half the axis range is enough to
-        // read as a cast without turning the picture into a filter.
-        let temperature = adjust.temperature.unwrap_or(0.0).clamp(-1.0, 1.0);
-        let tint = adjust.tint.unwrap_or(0.0).clamp(-1.0, 1.0);
-        if temperature.abs() > 0.005 || tint.abs() > 0.005 {
+    if grade_enabled {
+        if let Some(adjust) = &clip.adjust {
             parts.push(format!(
-                "colorbalance=rs={red}:gm={green}:bs={blue}",
-                red = num(temperature * 0.2),
-                green = num(-tint * 0.2),
-                blue = num(-temperature * 0.2),
+                "eq=brightness={brightness}:contrast={contrast}:saturation={saturation}",
+                brightness = num(adjust.brightness.clamp(-1.0, 1.0)),
+                // A contrast of zero is a grey frame; ffmpeg's own floor is what
+                // the preset curve is clipped to.
+                contrast = num((1.0 + adjust.contrast).clamp(0.0, 2.0)),
+                saturation = num((1.0 + adjust.saturation).clamp(0.0, 2.0)),
             ));
+            // White balance is a channel push: warm lifts red and drops blue, and
+            // tint moves green against magenta. Half the axis range is enough to
+            // read as a cast without turning the picture into a filter.
+            let temperature = adjust.temperature.unwrap_or(0.0).clamp(-1.0, 1.0);
+            let tint = adjust.tint.unwrap_or(0.0).clamp(-1.0, 1.0);
+            if temperature.abs() > 0.005 || tint.abs() > 0.005 {
+                parts.push(format!(
+                    "colorbalance=rs={red}:gm={green}:bs={blue}",
+                    red = num(temperature * 0.2),
+                    green = num(-tint * 0.2),
+                    blue = num(-temperature * 0.2),
+                ));
+            }
         }
-    }
-    if let Some(preset) = clip.filter.as_deref() {
-        if let Some(filters) = preset_filters(preset) {
-            parts.push(filters.to_string());
+        if let Some(preset) = clip.filter.as_deref() {
+            if let Some(filters) = preset_filters(preset) {
+                parts.push(filters.to_string());
+            }
         }
     }
     if clip.opacity < 1.0 {
@@ -979,6 +1075,43 @@ mod tests {
         assert!(
             plan.graph
                 .contains("[vout]trim=start=1:end=3,setpts=PTS-STARTPTS[vout_range]"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
+    fn a_lut_is_staged_and_mixed_before_the_grade() {
+        let world = world(&[
+            video(),
+            fixtures::FakeAsset {
+                id: "lut",
+                relative: "assets/texts/grade.cube",
+                mime: "text/plain",
+                has_audio: false,
+            },
+        ]);
+        let mut clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 2_000);
+        clip.look = Some("lut".to_string());
+        clip.look_intensity = Some(0.5);
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Video)],
+            vec![clip],
+            Vec::new(),
+        );
+
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert_eq!(plan.luts.len(), 1);
+        assert_eq!(plan.luts[0].name, "lut_0.cube");
+        assert!(
+            plan.graph
+                .contains("lut3d=file=lut_0.cube:interp=tetrahedral"),
+            "{}",
+            plan.graph
+        );
+        assert!(
+            plan.graph.contains("blend=all_mode=normal:all_opacity=0.5"),
             "{}",
             plan.graph
         );

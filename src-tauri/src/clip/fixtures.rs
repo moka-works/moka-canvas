@@ -71,6 +71,9 @@ pub fn clip(
         asset_id: None,
         adjust: None,
         filter: None,
+        look: None,
+        look_intensity: None,
+        grade_enabled: None,
         text: None,
     }
 }
@@ -295,6 +298,7 @@ pub fn caps(transitions: &[&str], ass: bool) -> ClipCapabilities {
         video_encoder: Some("libx264".to_string()),
         transitions: transitions.iter().map(|name| name.to_string()).collect(),
         ass,
+        lut3d: true,
         reason: None,
     }
 }
