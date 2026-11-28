@@ -444,46 +444,45 @@ export function reverseSelection(): void {
 const RAMP_SLICES = 6;
 
 /**
- * The commands that replace one clip with constant-speed slices whose speeds
- * run from `from` to `to`. The slice speeds are scaled so their source spans
- * add up to the clip's own window, which keeps every slice's timing identity
- * and lets the preview and the exporter read them as ordinary clips.
+ * The constant-speed slices a ramp of `clip` becomes. Speeds run from `from`
+ * to `to` and are scaled so their source spans add up to the clip's own
+ * window; null when the clip cannot take a ramp.
  */
-function rampCommandsFor(
-  timeline: TimelineDocument,
+export function speedRampSegments(
   clip: TimelineClip,
   from: number,
   to: number,
-): DocumentCommand[] {
+  slices = RAMP_SLICES,
+): TimelineClip[] | null {
   const duration = clip.durationMs;
   const source = clip.outPointMs - clip.inPointMs;
-  if (duration <= 0 || source <= 0 || clip.kind === "text") return [];
+  if (duration <= 0 || source <= 0 || clip.kind === "text") return null;
   const raw = Array.from(
-    { length: RAMP_SLICES },
-    (_, index) => from + ((to - from) * index) / (RAMP_SLICES - 1),
+    { length: slices },
+    (_, index) => from + ((to - from) * index) / (slices - 1),
   );
   const mean = raw.reduce((sum, speed) => sum + speed, 0) / raw.length;
   const shape = raw.map((speed) => (speed * source) / (mean * duration));
   if (shape.some((speed) => speed < MIN_CLIP_SPEED || speed > MAX_CLIP_SPEED))
-    return [];
+    return null;
 
   const now = nowIso();
   const segments: TimelineClip[] = [];
   let at = 0;
   let used = 0;
-  for (let index = 0; index < RAMP_SLICES; index += 1) {
+  for (let index = 0; index < slices; index += 1) {
     const end =
-      index + 1 === RAMP_SLICES
+      index + 1 === slices
         ? duration
-        : Math.round((duration * (index + 1)) / RAMP_SLICES);
+        : Math.round((duration * (index + 1)) / slices);
     const slice = end - at;
     if (slice <= 0) continue;
     const span =
-      index + 1 === RAMP_SLICES
+      index + 1 === slices
         ? source - used
         : Math.max(1, Math.round(shape[index] * slice));
-    if (index + 1 < RAMP_SLICES && used + span >= source) return [];
-    const segment = {
+    if (index + 1 < slices && used + span >= source) return null;
+    segments.push({
       ...clip,
       id: newId(),
       startMs: clip.startMs + at,
@@ -492,15 +491,25 @@ function rampCommandsFor(
       outPointMs: clip.inPointMs + used + span,
       speed: span / slice,
       fadeInMs: index === 0 ? clip.fadeInMs : 0,
-      fadeOutMs: index + 1 === RAMP_SLICES ? clip.fadeOutMs : 0,
+      fadeOutMs: index + 1 === slices ? clip.fadeOutMs : 0,
       updatedAt: now,
-    };
-    segments.push(segment);
+    });
     at = end;
     used += span;
   }
-  if (segments.length < 2) return [];
+  return segments.length < 2 ? null : segments;
+}
 
+/** The commands that replace one clip with a ramp's constant-speed slices. */
+function rampCommandsFor(
+  timeline: TimelineDocument,
+  clip: TimelineClip,
+  from: number,
+  to: number,
+): DocumentCommand[] {
+  const segments = speedRampSegments(clip, from, to);
+  if (segments === null) return [];
+  const now = nowIso();
   const last = segments[segments.length - 1];
   const commands: DocumentCommand[] = [];
   const after = timeline.transitions.filter(

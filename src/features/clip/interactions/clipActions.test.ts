@@ -33,6 +33,7 @@ import {
   clearRange,
   clickSelection,
   clipsCrossingPlayhead,
+  speedRampSegments,
   copySelection,
   cutSelection,
   deleteSelection,
@@ -1234,6 +1235,56 @@ describe("freezing and reversing", () => {
     const frozen = clips.find((clip) => clip.freeze === true)!;
     expect([frozen.startMs, frozen.durationMs]).toEqual([2_000, 2_000]);
     expect(frozen.outPointMs).toBeGreaterThan(frozen.inPointMs);
+  });
+});
+
+describe("speed ramps", () => {
+  function sourceClip(durationMs: number): TimelineClip {
+    const ids = timelineIds();
+    open(buildTimelineMokaFile(), {
+      timelineId: ids.timeline,
+      clipIds: [ids.videoClip],
+    });
+    const original = cut().clips.find((clip) => clip.id === ids.videoClip)!;
+    return {
+      ...original,
+      durationMs,
+      inPointMs: 0,
+      outPointMs: durationMs,
+      speed: 1,
+    };
+  }
+
+  it("rounds slice boundaries without losing a millisecond of time or source", () => {
+    const segments = speedRampSegments(sourceClip(1_001), 0.5, 2)!;
+    expect(segments).toHaveLength(6);
+    expect(segments.reduce((sum, segment) => sum + segment.durationMs, 0)).toBe(
+      1_001,
+    );
+    expect(
+      segments.reduce(
+        (sum, segment) => sum + segment.outPointMs - segment.inPointMs,
+        0,
+      ),
+    ).toBe(1_001);
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index];
+      expect(Math.round(segment.durationMs * segment.speed)).toBe(
+        segment.outPointMs - segment.inPointMs,
+      );
+      if (index > 0)
+        expect(segment.startMs).toBe(
+          segments[index - 1].startMs + segments[index - 1].durationMs,
+        );
+    }
+  });
+
+  it("refuses a clip too short to leave two slices", () => {
+    expect(speedRampSegments(sourceClip(1), 0.5, 2)).toBeNull();
+  });
+
+  it("refuses a shape that would leave the clip speed range", () => {
+    expect(speedRampSegments(sourceClip(1_000), 0.1, 8)).toBeNull();
   });
 });
 
