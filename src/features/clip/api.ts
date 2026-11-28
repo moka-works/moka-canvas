@@ -89,6 +89,8 @@ export const clipApi = {
       width?: number;
       height?: number;
       fps?: 24 | 25 | 30 | 60;
+      reframeX?: number;
+      reframeY?: number;
     } = {},
     signal?: AbortSignal,
   ): Promise<ClipExportTask> {

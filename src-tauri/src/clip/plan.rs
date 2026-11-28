@@ -138,6 +138,9 @@ pub struct PlanOptions {
     pub width: Option<i32>,
     pub height: Option<i32>,
     pub fps: Option<i32>,
+    /// Where the crop window sits in the fitted picture, 0..1 across.
+    pub reframe_x: Option<f64>,
+    pub reframe_y: Option<f64>,
 }
 
 /// What happens to a timeline's words on the way out.
@@ -439,6 +442,8 @@ pub fn build_plan_with(
                         fps,
                         in_chain: group.len() > 1,
                         grade_enabled: clip.grade_enabled != Some(false),
+                        reframe_x: options.reframe_x,
+                        reframe_y: options.reframe_y,
                     },
                 );
                 // The LUT is the first colour step, before the clip's own
@@ -786,6 +791,8 @@ struct PictureFrame<'a> {
     fps: i32,
     in_chain: bool,
     grade_enabled: bool,
+    reframe_x: Option<f64>,
+    reframe_y: Option<f64>,
 }
 
 fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<'_>) -> String {
@@ -795,6 +802,8 @@ fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<
     let fps = frame.fps;
     let in_chain = frame.in_chain;
     let grade_enabled = frame.grade_enabled;
+    let reframe_x = frame.reframe_x;
+    let reframe_y = frame.reframe_y;
     let mut parts: Vec<String> = Vec::new();
     if clip.freeze == Some(true) {
         let frame_s = 1.0 / fps as f64;
@@ -871,6 +880,17 @@ fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<
                 y = num(transform.y),
             ));
         }
+    } else if let (Some(x), Some(y)) = (reframe_x, reframe_y) {
+        // A chosen reframe covers the output and slides the crop window in
+        // the source instead of fitting inside it with bars.
+        parts.push(format!(
+            "scale={width}:{height}:force_original_aspect_ratio=increase"
+        ));
+        parts.push(format!(
+            "crop={width}:{height}:(iw-{width})*{x}:(ih-{height})*{y}",
+            x = num(x.clamp(0.0, 1.0)),
+            y = num(y.clamp(0.0, 1.0)),
+        ));
     } else {
         parts.push(format!(
             "scale={width}:{height}:force_original_aspect_ratio=decrease,\
@@ -1236,12 +1256,25 @@ mod tests {
                 width: Some(720),
                 height: Some(1280),
                 fps: Some(24),
+                reframe_x: Some(0.25),
+                reframe_y: Some(0.75),
                 ..Default::default()
             },
         )
         .expect("the plan is built");
         assert_eq!(plan.fps, 24);
-        assert!(plan.graph.contains("scale=720:1280"), "{}", plan.graph);
+        assert!(
+            plan.graph
+                .contains("scale=720:1280:force_original_aspect_ratio=increase"),
+            "{}",
+            plan.graph
+        );
+        assert!(
+            plan.graph
+                .contains("crop=720:1280:(iw-720)*0.25:(ih-1280)*0.75"),
+            "{}",
+            plan.graph
+        );
     }
 
     #[test]

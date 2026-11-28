@@ -180,6 +180,8 @@
     "quality": "Preview quality",
     "format": "Format",
     "frame": "Frame",
+    "reframeX": "Crop X",
+    "reframeY": "Crop Y",
     "frameRate": "Frame rate",
     "frameSource": "Source",
     "subtitles": "Subtitles",

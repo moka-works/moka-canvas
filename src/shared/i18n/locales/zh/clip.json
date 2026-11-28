@@ -180,6 +180,8 @@
     "quality": "预览画质",
     "format": "格式",
     "frame": "画幅",
+    "reframeX": "取景 X",
+    "reframeY": "取景 Y",
     "frameRate": "帧率",
     "frameSource": "跟随时间线",
     "subtitles": "字幕",

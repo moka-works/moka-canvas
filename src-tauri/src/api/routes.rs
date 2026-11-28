@@ -2790,6 +2790,21 @@ pub async fn start_clip_export(
             ));
         }
     }
+    if let (Some(x), Some(y)) = (request.reframe_x, request.reframe_y) {
+        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                "The reframe runs from 0 to 1 on each axis",
+            ));
+        }
+    } else if request.reframe_x.is_some() || request.reframe_y.is_some() {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "VALIDATION_FAILED",
+            "Reframe x and y are given together",
+        ));
+    }
     let crf = match request.quality.as_deref() {
         None | Some("high") => 18,
         Some("web") => 23,
@@ -2839,6 +2854,8 @@ pub async fn start_clip_export(
             width: request.width,
             height: request.height,
             fps: request.fps,
+            reframe_x: request.reframe_x,
+            reframe_y: request.reframe_y,
         },
     )?;
     if audio_only && !plan.audio {

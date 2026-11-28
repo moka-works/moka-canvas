@@ -2436,6 +2436,17 @@ async fn export(
     if fps.is_some_and(|value| ![24, 25, 30, 60].contains(&value)) {
         return Err(ToolError::validation("Frame rate is 24, 25, 30 or 60"));
     }
+    let reframe_x = args.opt_f64("reframeX");
+    let reframe_y = args.opt_f64("reframeY");
+    if let (Some(x), Some(y)) = (reframe_x, reframe_y) {
+        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+            return Err(ToolError::validation(
+                "The reframe runs from 0 to 1 on each axis",
+            ));
+        }
+    } else if reframe_x.is_some() || reframe_y.is_some() {
+        return Err(ToolError::validation("Reframe x and y are given together"));
+    }
     let plan = crate::clip::plan::build_plan_with(
         &sources,
         &timeline,
@@ -2447,6 +2458,8 @@ async fn export(
             width,
             height,
             fps,
+            reframe_x,
+            reframe_y,
         },
     )
     .map_err(|error| ToolError::new("CLIP_EXPORT_FAILED", error.to_string()))?;

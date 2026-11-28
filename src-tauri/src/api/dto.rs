@@ -207,6 +207,10 @@ pub struct ClipExportRequest {
     pub height: Option<i32>,
     #[serde(default)]
     pub fps: Option<i32>,
+    #[serde(default)]
+    pub reframe_x: Option<f64>,
+    #[serde(default)]
+    pub reframe_y: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]

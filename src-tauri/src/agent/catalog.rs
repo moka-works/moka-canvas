@@ -919,6 +919,8 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("width", "integer", "Output width, even, 144-4320"),
             ("height", "integer", "Output height, even, 144-4320"),
             ("fps", "integer", "Output frame rate: 24, 25, 30 or 60"),
+            ("reframeX", "number", "Crop window centre across, 0..1"),
+            ("reframeY", "number", "Crop window centre down, 0..1"),
         ])),
     ]
 }

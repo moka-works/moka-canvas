@@ -45,6 +45,7 @@ export function ExportDialog() {
   const [subtitles, setSubtitles] = useState<"burn" | "soft" | "none">("burn");
   const [frame, setFrame] = useState("source");
   const [fps, setFps] = useState<"source" | 24 | 25 | 30 | 60>("source");
+  const [reframe, setReframe] = useState({ x: 0.5, y: 0.5 });
   const FRAMES: Record<string, { width?: number; height?: number }> = {
     source: {},
     "1080p": { width: 1920, height: 1080 },
@@ -166,6 +167,9 @@ export function ExportDialog() {
         subtitles,
         ...FRAMES[frame],
         fps: fps === "source" ? undefined : fps,
+        ...(frame === "source"
+          ? {}
+          : { reframeX: reframe.x, reframeY: reframe.y }),
       });
       useExportStore.getState().setTask(started);
     } catch (problem) {
@@ -307,6 +311,44 @@ export function ExportDialog() {
             <option value="60">60 fps</option>
           </select>
         </label>
+        {frame !== "source" && (
+          <div className="clip-export-quality">
+            <label>
+              <span>{t("clip:exportDialog.reframeX")}</span>
+              <input
+                aria-label={t("clip:exportDialog.reframeX")}
+                max={1}
+                min={0}
+                onChange={(event) =>
+                  setReframe((held) => ({
+                    ...held,
+                    x: Number(event.target.value),
+                  }))
+                }
+                step={0.01}
+                type="range"
+                value={reframe.x}
+              />
+            </label>
+            <label>
+              <span>{t("clip:exportDialog.reframeY")}</span>
+              <input
+                aria-label={t("clip:exportDialog.reframeY")}
+                max={1}
+                min={0}
+                onChange={(event) =>
+                  setReframe((held) => ({
+                    ...held,
+                    y: Number(event.target.value),
+                  }))
+                }
+                step={0.01}
+                type="range"
+                value={reframe.y}
+              />
+            </label>
+          </div>
+        )}
         <label className="clip-export-quality">
           <span>{t("clip:exportDialog.subtitles")}</span>
           <select
