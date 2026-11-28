@@ -415,6 +415,7 @@
     "top": "Top"
   },
   "transitionCard": {
+    "audioCrossfade": "Sound seams cross-fade; other transitions are picture-only",
     "between": "Between",
     "goneClip": "A clip that is gone",
     "kind": "Kind",

@@ -165,6 +165,10 @@ export function TransitionCard({ timeline, transition }: TransitionCardProps) {
     timeline.clips.find((clip) => clip.id === transition.afterClipId) ?? null;
   const follower = leader ? followerOf(timeline, leader) : null;
   const seamMs = leader ? leader.startMs + leader.durationMs : null;
+  const onSound =
+    timeline.tracks.find((track) => track.id === leader?.trackId)?.kind ===
+    "audio";
+  const kinds = onSound ? (["crossfade"] as SeamKind[]) : SEAM_KINDS;
   const [heldWindow, setHeldWindow] = useState<number | null>(null);
 
   const upperMs = Math.max(
@@ -216,7 +220,7 @@ export function TransitionCard({ timeline, transition }: TransitionCardProps) {
       <section className="inspector-section">
         <h3>{t("clip:transitionCard.kind")}</h3>
         <div className="clip-seam-tiles">
-          {SEAM_KINDS.map((kind) => (
+          {kinds.map((kind) => (
             <KindTile
               current={kind === transition.kind}
               key={kind}
@@ -225,6 +229,11 @@ export function TransitionCard({ timeline, transition }: TransitionCardProps) {
             />
           ))}
         </div>
+        {onSound && (
+          <p className="inspector-note">
+            {t("clip:transitionCard.audioCrossfade")}
+          </p>
+        )}
       </section>
 
       <section className="inspector-section">

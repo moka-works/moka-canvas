@@ -1188,6 +1188,36 @@ mod tests {
     }
 
     #[test]
+    fn a_sound_seam_crossfades_both_sides() {
+        let world = world(&[sound()]);
+        let track = fixtures::track("t1", TrackKind::Audio);
+        let leader = fixtures::material("c1", "t1", TrackKind::Audio, "a2", 0, 4_000);
+        let follower = fixtures::material("c2", "t1", TrackKind::Audio, "a2", 3_500, 4_000);
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![track],
+            vec![leader, follower],
+            vec![fixtures::transition(
+                "tr1",
+                "c1",
+                TransitionKind::Crossfade,
+                500,
+            )],
+        );
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert!(
+            plan.graph.contains("afade=t=out:st=3.5:d=0.5"),
+            "{}",
+            plan.graph
+        );
+        assert!(
+            plan.graph.contains("afade=t=in:st=0:d=0.5"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
     fn an_export_can_choose_its_own_frame_and_rate() {
         let world = world(&[video()]);
         let clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 2_000);

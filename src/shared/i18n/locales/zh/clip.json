@@ -415,6 +415,7 @@
     "top": "顶部"
   },
   "transitionCard": {
+    "audioCrossfade": "声音接缝只有交叉淡化；其他转场只作用于画面",
     "between": "之间",
     "goneClip": "已删除的片段",
     "kind": "类型",
