@@ -2686,6 +2686,17 @@ pub async fn start_clip_export(
             ))
         }
     };
+    let audio_only = match request.format.as_deref() {
+        None | Some("mp4") => false,
+        Some("wav") => true,
+        Some(other) => {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                format!("Unknown export format \"{other}\""),
+            ))
+        }
+    };
     let crf = match request.quality.as_deref() {
         None | Some("high") => 18,
         Some("web") => 23,
@@ -2733,6 +2744,13 @@ pub async fn start_clip_export(
             loudness_lufs: loudness,
         },
     )?;
+    if audio_only && !plan.audio {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "VALIDATION_FAILED",
+            "This timeline has no sound to export",
+        ));
+    }
     let reservation = state.exports.begin(&timeline_id)?;
     let Some(program) = capabilities.path.clone() else {
         // An available capability always names its program; this keeps the
@@ -2752,6 +2770,7 @@ pub async fn start_clip_export(
             .video_encoder
             .unwrap_or_else(|| "libx264".to_string()),
         crf,
+        audio_only,
         temp_root: opened.root.join("tmp"),
         destination,
         timeout: state.config.clip.timeout(),

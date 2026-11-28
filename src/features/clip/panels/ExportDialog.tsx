@@ -41,6 +41,7 @@ export function ExportDialog() {
   const [busy, setBusy] = useState(false);
   const [quality, setQuality] = useState<"high" | "web">("high");
   const [loudness, setLoudness] = useState<-14 | -16 | -23 | null>(null);
+  const [format, setFormat] = useState<"mp4" | "wav">("mp4");
 
   const timeline =
     (moka?.timelines ?? []).find((held) => held.id === activeTimelineId) ??
@@ -142,16 +143,17 @@ export function ExportDialog() {
       if (destination === null) {
         destination = await askSavePath({
           title: t("clip:exportDialog.saveTitle"),
-          defaultName: `${fileSafeName(timeline.name)}.mp4`,
-          extensions: ["mp4"],
+          defaultName: `${fileSafeName(timeline.name)}.${format}`,
+          extensions: [format],
         });
         if (destination === null) return;
         useExportStore.getState().setDestination(destination);
       }
-      const started =
-        loudness === null
-          ? await clipApi.start(timeline.id, destination, quality)
-          : await clipApi.start(timeline.id, destination, quality, loudness);
+      const started = await clipApi.start(timeline.id, destination, {
+        quality,
+        loudness: loudness ?? undefined,
+        format,
+      });
       useExportStore.getState().setTask(started);
     } catch (problem) {
       useExportStore
@@ -240,6 +242,20 @@ export function ExportDialog() {
           </p>
         ) : null}
 
+        <label className="clip-export-quality">
+          <span>{t("clip:exportDialog.format")}</span>
+          <select
+            aria-label={t("clip:exportDialog.format")}
+            disabled={live}
+            onChange={(event) =>
+              setFormat(event.target.value === "wav" ? "wav" : "mp4")
+            }
+            value={format}
+          >
+            <option value="mp4">MP4</option>
+            <option value="wav">WAV</option>
+          </select>
+        </label>
         <label className="clip-export-quality">
           <span>{t("clip:exportDialog.quality")}</span>
           <select

@@ -2348,6 +2348,20 @@ async fn export(
             crate::clip::locate::UNAVAILABLE_REASON,
         ));
     };
+    let audio_only = match args.opt_str("format") {
+        None | Some("mp4") => false,
+        Some("wav") => true,
+        Some(other) => {
+            return Err(ToolError::validation(format!(
+                "Unknown export format \"{other}\""
+            )))
+        }
+    };
+    if audio_only && !plan.audio {
+        return Err(ToolError::validation(
+            "This timeline has no sound to export",
+        ));
+    }
     let crf = match args.opt_str("quality") {
         None | Some("high") => 18,
         Some("web") => 23,
@@ -2370,6 +2384,7 @@ async fn export(
             .video_encoder
             .unwrap_or_else(|| "libx264".to_string()),
         crf,
+        audio_only,
         temp_root: opened.root.join("tmp"),
         destination: asked.clone(),
         timeout: state.config.clip.timeout(),

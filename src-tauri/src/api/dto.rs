@@ -186,6 +186,9 @@ pub struct ClipExportRequest {
     /// Normalise the mix to this LUFS target (−14, −16 or −23); absent as mixed.
     #[serde(default)]
     pub audio_loudness: Option<i32>,
+    /// "mp4" (default) or "wav" for the mix alone.
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

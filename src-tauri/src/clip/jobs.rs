@@ -225,6 +225,8 @@ pub struct ExportRun {
     pub encoder: String,
     /// The software encoder's quality; ignored by hardware encoders.
     pub crf: u8,
+    /// Write the mix alone, as a WAV.
+    pub audio_only: bool,
     /// The project's scratch directory: `export-<id>/` is made inside it.
     pub temp_root: PathBuf,
     /// Where the reader asked for the finished file.
@@ -245,6 +247,7 @@ pub async fn drive(registry: Arc<ExportRegistry>, run: ExportRun, cancel: onesho
         fps: run.plan.fps,
         encoder: run.encoder.clone(),
         crf: run.crf,
+        audio_only: run.audio_only,
         audio: run.plan.audio,
         video_label: run.plan.video_label.clone(),
         audio_label: run.plan.audio_label.clone(),
@@ -511,6 +514,7 @@ mod tests {
             program: script,
             encoder: "libx264".to_string(),
             crf: 18,
+            audio_only: false,
             temp_root: root.path().join("tmp"),
             destination: destination.clone(),
             timeout: Duration::from_secs(10),
@@ -563,6 +567,7 @@ mod tests {
             program: script,
             encoder: "libx264".to_string(),
             crf: 18,
+            audio_only: false,
             temp_root: root.path().join("tmp"),
             destination,
             timeout: Duration::from_secs(10),
@@ -610,6 +615,7 @@ mod tests {
             program: script,
             encoder: "libx264".to_string(),
             crf: 18,
+            audio_only: false,
             temp_root: root.path().join("tmp"),
             destination: destination.clone(),
             timeout: Duration::from_secs(10),

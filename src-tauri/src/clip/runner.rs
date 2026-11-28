@@ -41,6 +41,8 @@ pub struct RunSpec {
     /// The software encoder's quality, 0–51; ignored by hardware encoders.
     pub crf: u8,
     pub audio: bool,
+    /// Write the mix alone, as a WAV, with no picture track.
+    pub audio_only: bool,
     /// The graph's final picture and sound pads, after any work-range trim.
     pub video_label: String,
     pub audio_label: Option<String>,
@@ -178,7 +180,7 @@ pub async fn run(
     )
     .await?;
 
-    let path = spec.temp_dir.join(OUTPUT_FILE);
+    let path = spec.temp_dir.join(output_name(&spec));
     if !path.is_file() {
         return Err(RunError::Failed(
             "The renderer finished without writing a file.".to_string(),
@@ -399,6 +401,15 @@ pub fn tail_message(text: &str, limit: usize) -> String {
 }
 
 /// The complete argument list one render is placed with, in order.
+/// The file a render writes into its scratch directory.
+fn output_name(spec: &RunSpec) -> &'static str {
+    if spec.audio_only {
+        "out.wav"
+    } else {
+        OUTPUT_FILE
+    }
+}
+
 pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "-nostdin".into(),
@@ -434,8 +445,10 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
     // directory the command is placed in.
     args.push("-filter_complex".into());
     args.push(spec.graph.clone());
-    args.push("-map".into());
-    args.push(format!("[{}]", spec.video_label));
+    if !spec.audio_only {
+        args.push("-map".into());
+        args.push(format!("[{}]", spec.video_label));
+    }
     if spec.audio {
         let label = spec
             .audio_label
@@ -446,22 +459,26 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
     }
     args.push("-t".into());
     args.push(num(spec.duration_ms as f64 / 1000.0));
-    args.push("-r".into());
-    args.push(spec.fps.to_string());
-    args.push("-c:v".into());
-    args.push(spec.encoder.clone());
-    args.extend(encoder_args(&spec.encoder, spec.crf));
-    args.push("-pix_fmt".into());
-    args.push("yuv420p".into());
-    args.push("-movflags".into());
-    args.push("+faststart".into());
+    if !spec.audio_only {
+        args.push("-r".into());
+        args.push(spec.fps.to_string());
+        args.push("-c:v".into());
+        args.push(spec.encoder.clone());
+        args.extend(encoder_args(&spec.encoder, spec.crf));
+        args.push("-pix_fmt".into());
+        args.push("yuv420p".into());
+        args.push("-movflags".into());
+        args.push("+faststart".into());
+    }
     if spec.audio {
         args.push("-c:a".into());
-        args.push("aac".into());
-        args.push("-b:a".into());
-        args.push("192k".into());
+        args.push(if spec.audio_only { "pcm_s24le" } else { "aac" }.into());
+        if !spec.audio_only {
+            args.push("-b:a".into());
+            args.push("192k".into());
+        }
     }
-    args.push(OUTPUT_FILE.into());
+    args.push(output_name(spec).into());
     args
 }
 
@@ -561,6 +578,7 @@ mod tests {
             encoder: "libx264".to_string(),
             crf: 18,
             audio,
+            audio_only: false,
             video_label: "vout".to_string(),
             audio_label: audio.then(|| "aout".to_string()),
             luts: Vec::new(),
@@ -604,6 +622,25 @@ mod tests {
         assert!(joined.contains("-c:v h264_nvenc -b:v 12M"));
         assert!(!joined.contains("-crf"), "{joined}");
         assert!(!joined.contains("[aout]"), "nothing to map: {joined}");
+    }
+
+    #[test]
+    fn a_wav_export_maps_only_the_mix_and_writes_pcm() {
+        let wav = RunSpec {
+            audio_only: true,
+            ..spec(
+                PathBuf::from("/usr/bin/ffmpeg"),
+                PathBuf::from("/tmp"),
+                true,
+            )
+        };
+        let joined = ffmpeg_args(&wav).join(" ");
+        assert!(joined.contains("-map [aout]"), "{joined}");
+        assert!(!joined.contains("-map [vout]"), "{joined}");
+        assert!(joined.contains("-c:a pcm_s24le"), "{joined}");
+        assert!(!joined.contains("-c:v"), "{joined}");
+        assert!(!joined.contains("-pix_fmt"), "{joined}");
+        assert!(joined.ends_with("out.wav"), "{joined}");
     }
 
     /// A stand-in for the renderer: it answers the progress protocol and
