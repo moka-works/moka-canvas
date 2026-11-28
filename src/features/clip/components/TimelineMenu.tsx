@@ -37,6 +37,7 @@ import {
   unlinkSelection,
 } from "../interactions/clipActions";
 import { openLevelsDialog } from "../panels/LevelsDialog";
+import { openSilenceDialog } from "../panels/SilenceDialog";
 import { useClipStore } from "../stores/clipStore";
 import { editCue, newCueAt } from "../interactions/textActions";
 
@@ -313,6 +314,13 @@ export function TimelineMenu({
             onSelect={() => {
               onClose();
               openLevelsDialog();
+            }}
+          />
+          <MenuItem
+            label={t("clip:silence.open")}
+            onSelect={() => {
+              onClose();
+              openSilenceDialog();
             }}
           />
           {blank && blankTrack && (

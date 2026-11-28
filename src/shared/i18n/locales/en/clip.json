@@ -266,6 +266,15 @@
     "applied": "Even out clip levels",
     "open": "Even out levels"
   },
+  "silence": {
+    "title": "Cut silences",
+    "note": "Quiet stretches longer than 0.35s are measured; nothing changes until Apply.",
+    "measuring": "Listening for quiet stretches…",
+    "summary": "{{count}} quiet stretches; {{seconds}}s would be cut",
+    "apply": "Cut these silences",
+    "applied": "Cut silences",
+    "open": "Cut silences"
+  },
   "textPanel": {
     "clipGone": "The clip that was recognized has been deleted, so nothing landed",
     "diarize": "Tell speakers apart",

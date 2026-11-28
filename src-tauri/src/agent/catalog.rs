@@ -808,6 +808,16 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("atMs", "integer", "The frame to hold"),
             ("durationMs", "integer", "How long to hold it, default 2000"),
         ])),
+        command("clip.detect_silence", "clip", ToolRisk::Read, "Find the quiet stretches in the chosen clips.", schema(&["timelineId"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipIds", "array", "Clips to measure; omit for every sound clip"),
+        ])),
+        command("clip.remove_silences", "clip", ToolRisk::Destroy, "Cut the quiet stretches out of the chosen clips. Requires confirm.", schema(&["timelineId", "confirm"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipIds", "array", "Clips to cut; omit for every sound clip"),
+            ("scope", "string", "all (default) or track"),
+            ("confirm", "string", "Must be given"),
+        ])),
         command("clip.balance_levels", "clip", ToolRisk::Write, "Measure the chosen clips' loudness and suggest volume gains; apply writes them.", schema(&["timelineId"], &[
             ("timelineId", "string", "Timeline id"),
             ("clipIds", "array", "Clips to measure; omit for every sound clip"),

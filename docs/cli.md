@@ -81,6 +81,11 @@ moka --project ./lake tools call clip.freeze --input '{"timelineId":"tl_1","clip
 moka --project ./lake tools call clip.slip --input '{"timelineId":"tl_1","edits":[{"clipId":"cl_1","byMs":500}]}'
 # 速度斜坡：把一段换成 6 个常速切片（可视化分段，预览/导出即精确）
 # 链接片段：之后移动/波纹操作必须整组，否则命令拒绝
+# 静音检测/剪除：先读区间，确认后再剪（波纹全轨）
+moka --project ./lake tools call clip.detect_silence \
+  --input '{"timelineId":"tl_1","clipIds":["cl_1"]}'
+moka --project ./lake --yes tools call clip.remove_silences \
+  --input '{"timelineId":"tl_1","clipIds":["cl_1"],"scope":"all","confirm":"remove-silence"}'
 moka --project ./lake tools call clip.link \
   --input '{"timelineId":"tl_1","clipIds":["cl_video","cl_audio"]}'
 moka --project ./lake tools call clip.unlink \

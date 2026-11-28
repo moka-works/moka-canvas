@@ -2316,11 +2316,110 @@ pub async fn effect(
         }
         "timeline.export" => export(state, session, input).await,
         "clip.balance_levels" => balance_levels(state, session, input).await,
+        "clip.detect_silence" => detect_silence(state, session, input, false).await,
+        "clip.remove_silences" => detect_silence(state, session, input, true).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not a cutting-room effect"),
         )),
     }
+}
+
+async fn detect_silence(
+    state: &ApiState,
+    session: &ProjectSession,
+    input: &Value,
+    remove: bool,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new(
+        if remove {
+            "clip.remove_silences"
+        } else {
+            "clip.detect_silence"
+        },
+        input,
+    )?;
+    if remove {
+        args.confirmed()?;
+    }
+    let timeline_id = args.req_str("timelineId")?.to_string();
+    let clip_ids = args.opt_strings("clipIds");
+    let capabilities = state.clip_capabilities();
+    let program = capabilities.path.clone().ok_or_else(|| {
+        ToolError::new(
+            "FFMPEG_UNAVAILABLE",
+            capabilities
+                .reason
+                .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+        )
+    })?;
+    let opened = session
+        .0
+        .current()
+        .await?
+        .ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?;
+    let timeline = super::timeline_of(&opened.moka, &timeline_id)?.clone();
+    let report =
+        crate::clip::silence::detect(&program, &opened.root, &opened.moka, &timeline, &clip_ids)
+            .await;
+    let data = serde_json::to_value(&report)
+        .map_err(|error| ToolError::new("INTERNAL", error.to_string()))?;
+    if !remove {
+        return Ok(ToolOutcome::read(
+            format!(
+                "Found {} quiet stretches saving {}ms",
+                report.ranges.len(),
+                report.saved_ms
+            ),
+            data,
+        ));
+    }
+    let scope = match args.opt_str("scope") {
+        None | Some("all") => RippleScope::All,
+        Some("track") => RippleScope::Track,
+        Some(other) => {
+            return Err(ToolError::validation(format!(
+                "Unknown ripple scope \"{other}\""
+            )))
+        }
+    };
+    let track_id = if scope == RippleScope::Track {
+        let first = clip_ids
+            .first()
+            .and_then(|id| timeline.clips.iter().find(|clip| &clip.id == id))
+            .map(|clip| clip.track_id.clone())
+            .ok_or_else(|| ToolError::validation("a track scope needs one track's clips"))?;
+        if timeline
+            .clips
+            .iter()
+            .filter(|clip| clip_ids.contains(&clip.id))
+            .any(|clip| clip.track_id != first)
+        {
+            return Err(ToolError::validation(
+                "a track-scoped cut cannot span several tracks",
+            ));
+        }
+        Some(first)
+    } else {
+        None
+    };
+    let mut ranges = report.ranges.clone();
+    ranges.sort_by_key(|range| std::cmp::Reverse(range.start_ms));
+    let commands = ranges
+        .into_iter()
+        .map(|range| DocumentCommand::RemoveRange {
+            timeline_id: timeline_id.clone(),
+            start_ms: range.start_ms,
+            end_ms: range.end_ms,
+            scope: Some(scope),
+            track_id: track_id.clone(),
+        })
+        .collect::<Vec<_>>();
+    Ok(ToolOutcome::write(
+        format!("Removed {} quiet stretches", report.ranges.len()),
+        data,
+        commands,
+    ))
 }
 
 async fn balance_levels(

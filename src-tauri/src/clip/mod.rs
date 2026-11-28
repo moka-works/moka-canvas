@@ -20,6 +20,7 @@ pub mod levels;
 pub mod locate;
 pub mod plan;
 pub mod runner;
+pub mod silence;
 
 #[cfg(test)]
 pub(crate) mod fixtures;

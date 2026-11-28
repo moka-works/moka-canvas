@@ -263,6 +263,8 @@ pub async fn run_command(
         | "clip.duplicate"
         | "clip.align"
         | "clip.balance_levels"
+        | "clip.detect_silence"
+        | "clip.remove_silences"
         | "clip.add_text"
         | "clip.link"
         | "clip.unlink"

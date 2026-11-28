@@ -494,6 +494,7 @@ fn clip_router() -> axum::Router<ApiState> {
         .route("/api/v1/clip/capabilities", get(routes::clip_capabilities))
         .route("/api/v1/clip/export", post(routes::start_clip_export))
         .route("/api/v1/clip/levels", post(routes::clip_levels))
+        .route("/api/v1/clip/silence", post(routes::clip_silence))
         .route(
             "/api/v1/clip/export/{id}",
             get(routes::get_clip_export).delete(routes::cancel_clip_export),

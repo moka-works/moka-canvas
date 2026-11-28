@@ -266,6 +266,15 @@
     "applied": "均衡片段响度",
     "open": "响度均衡"
   },
+  "silence": {
+    "title": "剪掉静音",
+    "note": "测量长于 0.35 秒的安静段；应用前不改动文档。",
+    "measuring": "正在检测安静段…",
+    "summary": "{{count}} 段静音；将剪掉 {{seconds}} 秒",
+    "apply": "剪掉这些静音",
+    "applied": "剪掉静音",
+    "open": "剪掉静音"
+  },
   "textPanel": {
     "clipGone": "用来识别的片段已被删除，字幕没有落轨",
     "diarize": "说话人分离",

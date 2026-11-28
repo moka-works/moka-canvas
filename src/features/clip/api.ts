@@ -52,6 +52,17 @@ export interface LevelSuggestion {
   volume: number;
 }
 
+export interface SilenceRange {
+  startMs: number;
+  endMs: number;
+}
+
+export interface SilenceReport {
+  ranges: SilenceRange[];
+  savedMs: number;
+  skipped: { clipId: string; reason: string }[];
+}
+
 export interface LevelReport {
   suggestions: LevelSuggestion[];
   failures: { clipId: string; message: string }[];
@@ -60,6 +71,18 @@ export interface LevelReport {
 export const clipApi = {
   capabilities(signal?: AbortSignal): Promise<ClipCapabilities> {
     return http.request<ClipCapabilities>("/api/v1/clip/capabilities", {
+      signal,
+    });
+  },
+
+  silence(
+    timelineId: TimelineId,
+    clipIds: string[],
+    signal?: AbortSignal,
+  ): Promise<SilenceReport> {
+    return http.request<SilenceReport>("/api/v1/clip/silence", {
+      method: "POST",
+      body: { timelineId, clipIds },
       signal,
     });
   },

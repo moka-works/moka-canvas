@@ -177,6 +177,14 @@ pub struct StartRunRequest {
 /// because it is a reader's own choice and nobody else can make it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ClipSilenceRequest {
+    pub timeline_id: String,
+    #[serde(default)]
+    pub clip_ids: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ClipLevelsRequest {
     pub timeline_id: String,
     #[serde(default)]
