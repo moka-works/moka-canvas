@@ -87,6 +87,11 @@ moka --project ./lake tools call clip.detect_silence \
 moka --project ./lake --yes tools call clip.remove_silences \
   --input '{"timelineId":"tl_1","clipIds":["cl_1"],"scope":"all","confirm":"remove-silence"}'
 # 按台词：先找，再删这句或只保留这句（波纹全轨，一步 undo）
+# 节拍：测量 BPM 与拍点，或直接把拍点写成标记
+moka --project ./lake tools call clip.detect_beats \
+  --input '{"timelineId":"tl_1","clipId":"cl_music"}'
+moka --project ./lake tools call clip.add_beats \
+  --input '{"timelineId":"tl_1","clipId":"cl_music"}'
 moka --project ./lake tools call clip.find_speech \
   --input '{"timelineId":"tl_1","query":"再试一次"}'
 moka --project ./lake --yes tools call clip.cut_by_text \

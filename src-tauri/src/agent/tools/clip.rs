@@ -2407,12 +2407,85 @@ pub async fn effect(
         "timeline.export" => export(state, session, input).await,
         "clip.balance_levels" => balance_levels(state, session, input).await,
         "clip.detect_silence" => detect_silence(state, session, input, false).await,
+        "clip.detect_beats" => detect_beats(state, session, input, false).await,
+        "clip.add_beats" => detect_beats(state, session, input, true).await,
         "clip.remove_silences" => detect_silence(state, session, input, true).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not a cutting-room effect"),
         )),
     }
+}
+
+async fn detect_beats(
+    state: &ApiState,
+    session: &ProjectSession,
+    input: &Value,
+    add: bool,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new(
+        if add {
+            "clip.add_beats"
+        } else {
+            "clip.detect_beats"
+        },
+        input,
+    )?;
+    let timeline_id = args.req_str("timelineId")?.to_string();
+    let clip_id = args.req_str("clipId")?.to_string();
+    let capabilities = state.clip_capabilities();
+    let program = capabilities.path.clone().ok_or_else(|| {
+        ToolError::new(
+            "FFMPEG_UNAVAILABLE",
+            capabilities
+                .reason
+                .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+        )
+    })?;
+    let opened = session
+        .0
+        .current()
+        .await?
+        .ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?;
+    let timeline = super::timeline_of(&opened.moka, &timeline_id)?.clone();
+    let clip = clip_of(&timeline, &clip_id)?;
+    let report = crate::clip::beats::detect(&program, &opened.root, &opened.moka, clip)
+        .await
+        .map_err(|error| ToolError::new("BEAT_METER_FAILED", error))?;
+    let data = serde_json::to_value(&report)
+        .map_err(|error| ToolError::new("INTERNAL", error.to_string()))?;
+    if !add {
+        return Ok(ToolOutcome::read(
+            format!(
+                "Found {} beats at {:.1} BPM",
+                report.beats_ms.len(),
+                report.bpm
+            ),
+            data,
+        ));
+    }
+    let markers = report
+        .beats_ms
+        .iter()
+        .take(
+            crate::domain::timeline::MAX_MARKERS_PER_TIMELINE
+                - timeline.markers.as_ref().map_or(0, Vec::len),
+        )
+        .map(|at| crate::domain::TimelineMarker {
+            id: crate::domain::new_id(),
+            at_ms: *at,
+            label: format!("{:.1} BPM", report.bpm),
+            color: "yellow".to_string(),
+        })
+        .collect::<Vec<_>>();
+    Ok(ToolOutcome::write(
+        format!("Wrote {} beat markers", markers.len()),
+        data,
+        vec![DocumentCommand::AddMarkers {
+            timeline_id: timeline_id.clone(),
+            markers,
+        }],
+    ))
 }
 
 async fn detect_silence(

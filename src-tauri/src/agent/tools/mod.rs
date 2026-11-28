@@ -264,6 +264,8 @@ pub async fn run_command(
         | "clip.align"
         | "clip.balance_levels"
         | "clip.detect_silence"
+        | "clip.detect_beats"
+        | "clip.add_beats"
         | "clip.remove_silences"
         | "clip.add_text"
         | "clip.find_speech"

@@ -808,6 +808,14 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("atMs", "integer", "The frame to hold"),
             ("durationMs", "integer", "How long to hold it, default 2000"),
         ])),
+        command("clip.detect_beats", "clip", ToolRisk::Read, "Find a clip's pulse and the beat moments.", schema(&["timelineId", "clipId"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipId", "string", "Clip whose sound is measured"),
+        ])),
+        command("clip.add_beats", "clip", ToolRisk::Write, "Write a clip's beats onto the timeline as markers.", schema(&["timelineId", "clipId"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipId", "string", "Clip whose sound is measured"),
+        ])),
         command("clip.detect_silence", "clip", ToolRisk::Read, "Find the quiet stretches in the chosen clips.", schema(&["timelineId"], &[
             ("timelineId", "string", "Timeline id"),
             ("clipIds", "array", "Clips to measure; omit for every sound clip"),
