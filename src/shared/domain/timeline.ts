@@ -337,6 +337,21 @@ export function checkClip(
         i18n.t("errors:timeline.textOutlineWidth"),
       );
     checkHexColor(clip.text.style.strokeColor);
+    if (clip.text.style.shadow) {
+      const shadow = clip.text.style.shadow;
+      checkHexColor(shadow.color);
+      if (
+        Math.abs(shadow.offsetX) > 50 ||
+        Math.abs(shadow.offsetY) > 50 ||
+        !Number.isInteger(shadow.blur) ||
+        shadow.blur < 0 ||
+        shadow.blur > 40
+      )
+        throw new CommandError(
+          "VALIDATION_FAILED",
+          i18n.t("errors:timeline.textShadowInvalid"),
+        );
+    }
   } else {
     if (!clip.assetId)
       throw new CommandError(

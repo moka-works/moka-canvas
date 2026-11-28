@@ -356,6 +356,13 @@ function encodeTextStyle(style: TextClipStyle): Record<string, unknown> {
   if (style.letterSpacing !== undefined)
     doc.letterSpacing = asLong(style.letterSpacing);
   if (style.fadeMs !== undefined) doc.fadeMs = asLong(style.fadeMs);
+  if (style.shadow !== undefined)
+    doc.shadow = {
+      color: style.shadow.color,
+      offsetX: asLong(style.shadow.offsetX),
+      offsetY: asLong(style.shadow.offsetY),
+      blur: asLong(style.shadow.blur),
+    };
   return doc;
 }
 
@@ -1492,6 +1499,21 @@ function decodeTextStyle(value: unknown): TextClipStyle {
   if (letterSpacing !== undefined) style.letterSpacing = letterSpacing;
   const fadeMs = unwrapNumber(doc.fadeMs);
   if (fadeMs !== undefined) style.fadeMs = fadeMs;
+  if (doc.shadow !== undefined) {
+    const shadow = asRecord(doc.shadow, "clips[].text.style.shadow");
+    style.shadow = {
+      color: requireField(shadow.color, "text.style.shadow.color"),
+      offsetX: requireField(
+        unwrapNumber(shadow.offsetX),
+        "text.style.shadow.offsetX",
+      ),
+      offsetY: requireField(
+        unwrapNumber(shadow.offsetY),
+        "text.style.shadow.offsetY",
+      ),
+      blur: requireField(unwrapNumber(shadow.blur), "text.style.shadow.blur"),
+    };
+  }
   return style as unknown as TextClipStyle;
 }
 

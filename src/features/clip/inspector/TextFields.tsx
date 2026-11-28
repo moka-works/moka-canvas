@@ -454,6 +454,111 @@ export function TextFields({
       </div>
 
       <div className="clip-text-row">
+        <label className="clip-text-field">
+          <Label mixed={isMixed("shadow")}>
+            {t("clip:textFields.shadowColor")}
+          </Label>
+          <input
+            aria-label={t("clip:textFields.shadowColor")}
+            onChange={(event) =>
+              setStyle(
+                {
+                  shadow: {
+                    ...(style.shadow ?? {
+                      color: "#000000",
+                      offsetX: 2,
+                      offsetY: 2,
+                      blur: 0,
+                    }),
+                    color: event.target.value,
+                  },
+                },
+                true,
+              )
+            }
+            type="color"
+            value={style.shadow?.color ?? "#000000"}
+          />
+        </label>
+        <NumberStepper
+          labelKey="clip:textFields.shadowX"
+          max={50}
+          min={-50}
+          mixed={isMixed("shadow")}
+          onCommit={(value) =>
+            setStyle(
+              {
+                shadow: {
+                  ...(style.shadow ?? {
+                    color: "#000000",
+                    offsetX: 0,
+                    offsetY: 0,
+                    blur: 0,
+                  }),
+                  offsetX: value,
+                },
+              },
+              true,
+            )
+          }
+          value={isMixed("shadow") ? null : (style.shadow?.offsetX ?? 0)}
+        />
+        <NumberStepper
+          labelKey="clip:textFields.shadowY"
+          max={50}
+          min={-50}
+          mixed={isMixed("shadow")}
+          onCommit={(value) =>
+            setStyle(
+              {
+                shadow: {
+                  ...(style.shadow ?? {
+                    color: "#000000",
+                    offsetX: 0,
+                    offsetY: 0,
+                    blur: 0,
+                  }),
+                  offsetY: value,
+                },
+              },
+              true,
+            )
+          }
+          value={isMixed("shadow") ? null : (style.shadow?.offsetY ?? 0)}
+        />
+        <NumberStepper
+          labelKey="clip:textFields.shadowBlur"
+          max={40}
+          min={0}
+          mixed={isMixed("shadow")}
+          onCommit={(value) =>
+            setStyle(
+              {
+                shadow: {
+                  ...(style.shadow ?? {
+                    color: "#000000",
+                    offsetX: 0,
+                    offsetY: 0,
+                    blur: 0,
+                  }),
+                  blur: value,
+                },
+              },
+              true,
+            )
+          }
+          value={isMixed("shadow") ? null : (style.shadow?.blur ?? 0)}
+        />
+        <button
+          disabled={style.shadow === undefined}
+          onClick={() => setStyle({ shadow: undefined }, true)}
+          type="button"
+        >
+          {t("clip:textFields.noShadow")}
+        </button>
+      </div>
+
+      <div className="clip-text-row">
         <div className="clip-text-group">
           <Label mixed={isMixed("background")}>
             {t("clip:textFields.plate")}

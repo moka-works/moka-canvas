@@ -153,6 +153,7 @@ fn same_style(a: &TextClipStyle, b: &TextClipStyle) -> bool {
         && a.rotation == b.rotation
         && a.letter_spacing == b.letter_spacing
         && a.fade_ms == b.fade_ms
+        && a.shadow == b.shadow
 }
 
 /// One `Style:` line, named `S<index>`.
@@ -181,8 +182,13 @@ fn style_line(
         _ => share(height as f64, MARGIN_V_SHARE),
     };
     let margin_h = share(width as f64, MARGIN_H_SHARE);
+    let shadow_colour = style
+        .shadow
+        .as_ref()
+        .map(|shadow| bgr(&shadow.color))
+        .unwrap_or_else(|| "&H00000000".to_string());
     format!(
-        "Style: S{index},{font},{size},{primary},{primary},{outline_colour},&H00000000,\
+        "Style: S{index},{font},{size},{primary},{primary},{outline_colour},{shadow_colour},\
 {bold},{italic},0,0,100,100,{spacing},{angle},{border_style},{outline},0,{alignment},{margin_h},{margin_h},\
 {margin_v},1",
         font = burn_in_font(style, beyond_latin),
@@ -193,6 +199,7 @@ fn style_line(
         spacing = style.letter_spacing.unwrap_or(0).max(0),
         angle = style.rotation.unwrap_or(0).clamp(-180, 180),
         alignment = alignment_number(style.align, style.position),
+        shadow_colour = shadow_colour,
     )
 }
 
@@ -213,6 +220,12 @@ fn dialogue_line(clip: &TimelineClip, style_index: usize, width: i32, height: i3
     }
     if let Some(fade) = data.style.fade_ms.filter(|ms| *ms > 0) {
         overrides.push_str(&format!("\\fad({fade},{fade})"));
+    }
+    if let Some(shadow) = &data.style.shadow {
+        overrides.push_str(&format!(
+            "\\xshad{}\\yshad{}",
+            shadow.offset_x, shadow.offset_y
+        ));
     }
     let content = if overrides.is_empty() {
         content
@@ -568,6 +581,26 @@ mod tests {
             ass.contains(r"{\an5\pos(480,810)\fad(250,250)}Placed"),
             "{ass}"
         );
+    }
+
+    #[test]
+    fn a_shadow_is_written_where_the_style_puts_it() {
+        let mut style = fixtures::text_style();
+        style.shadow = Some(crate::domain::TextShadow {
+            color: "#112233".to_string(),
+            offset_x: 3,
+            offset_y: 4,
+            blur: 2,
+        });
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Text)],
+            vec![fixtures::text("c1", "t1", 0, 1000, "Cast", style)],
+            Vec::new(),
+        );
+        let ass = build_ass(&timeline);
+        assert!(ass.contains("&H00332211"), "{ass}");
+        assert!(ass.contains(r"\xshad3\yshad4"), "{ass}");
     }
 
     #[test]

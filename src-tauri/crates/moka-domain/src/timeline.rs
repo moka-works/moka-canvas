@@ -379,6 +379,18 @@ pub fn check_clip(
             ));
         }
         check_hex_color(&text.style.stroke_color)?;
+        if let Some(shadow) = &text.style.shadow {
+            check_hex_color(&shadow.color)?;
+            if shadow.offset_x.abs() > 50
+                || shadow.offset_y.abs() > 50
+                || !(0..=40).contains(&shadow.blur)
+            {
+                return Err(CommandError::new(
+                    "VALIDATION_FAILED",
+                    "Text shadow is outside its range",
+                ));
+            }
+        }
     } else {
         let Some(asset_id) = &clip.asset_id else {
             return Err(CommandError::new(

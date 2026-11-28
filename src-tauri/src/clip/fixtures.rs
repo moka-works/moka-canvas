@@ -111,6 +111,7 @@ pub fn text_style() -> TextClipStyle {
         rotation: None,
         letter_spacing: None,
         fade_ms: None,
+        shadow: None,
     }
 }
 

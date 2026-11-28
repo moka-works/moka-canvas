@@ -1105,6 +1105,18 @@ pub struct TextClipStyle {
     /// Fade in and out at each end, in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade_ms: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<TextShadow>,
+}
+
+/// How a block's words cast a shadow, in timeline pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextShadow {
+    pub color: String,
+    pub offset_x: i32,
+    pub offset_y: i32,
+    pub blur: i32,
 }
 
 /// What a text clip says and how it is set.

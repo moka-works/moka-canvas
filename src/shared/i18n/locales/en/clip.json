@@ -387,6 +387,11 @@
     "volumeLabel": "Volume"
   },
   "textFields": {
+    "shadowColor": "Shadow color",
+    "shadowX": "Shadow X",
+    "shadowY": "Shadow Y",
+    "shadowBlur": "Shadow softness",
+    "noShadow": "No shadow",
     "autoPlace": "Auto place",
     "x": "X",
     "y": "Y",

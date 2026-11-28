@@ -190,6 +190,7 @@
     "textClipTooLong": "Text clip content is too long",
     "textClipWindow": "A text clip's window is its own duration",
     "textOutlineWidth": "Text outline width is not a whole count of pixels",
+    "textShadowInvalid": "Text shadow is outside its range",
     "trackLocked": "The “{{track}}” track is locked",
     "cropOutside": "Crop sides run 0 to 0.45 and leave a picture between them",
     "transformNeedsPicture": "Only a picture can be scaled or cropped",

@@ -940,6 +940,7 @@ describe("moka codec", () => {
       rotation: 15,
       letterSpacing: 2,
       fadeMs: 300,
+      shadow: { color: "#112233", offsetX: 2, offsetY: 3, blur: 4 },
     };
     const decoded = decodeMokaFile(encodeMokaFile(cut));
     const style = decoded.timelines![0].clips.find(
@@ -951,7 +952,15 @@ describe("moka codec", () => {
       style.rotation,
       style.letterSpacing,
       style.fadeMs,
-    ]).toEqual([0.25, 0.8, 15, 2, 300]);
+      style.shadow,
+    ]).toEqual([
+      0.25,
+      0.8,
+      15,
+      2,
+      300,
+      { color: "#112233", offsetX: 2, offsetY: 3, blur: 4 },
+    ]);
   });
 
   it("carries a LUT look and its mix", () => {

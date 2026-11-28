@@ -387,6 +387,11 @@
     "volumeLabel": "音量"
   },
   "textFields": {
+    "shadowColor": "阴影颜色",
+    "shadowX": "阴影 X",
+    "shadowY": "阴影 Y",
+    "shadowBlur": "阴影柔和度",
+    "noShadow": "无阴影",
     "autoPlace": "自动位置",
     "x": "X",
     "y": "Y",

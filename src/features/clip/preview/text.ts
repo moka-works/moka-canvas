@@ -229,6 +229,14 @@ export function drawTextClip(
     );
     ctx.fill();
   }
+  const scale = timelineWidth > 0 ? frame.width / timelineWidth : 1;
+  const shadow = data.style.shadow;
+  if (shadow) {
+    ctx.shadowColor = shadow.color;
+    ctx.shadowBlur = shadow.blur * scale;
+    ctx.shadowOffsetX = shadow.offsetX * scale;
+    ctx.shadowOffsetY = shadow.offsetY * scale;
+  }
   const x = lineX(layout);
   for (let index = 0; index < layout.lines.length; index += 1) {
     const y = layout.y + index * layout.lineHeightPx;

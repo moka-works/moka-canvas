@@ -288,6 +288,17 @@ export interface TextClipStyle {
   letterSpacing?: number;
   /** Fade in and out at each end, in milliseconds. */
   fadeMs?: number;
+  /** A shadow under the words; absent means none. */
+  shadow?: TextShadow;
+}
+
+/** How a block's words cast a shadow, in timeline pixels. */
+export interface TextShadow {
+  /** #rrggbb. */
+  color: string;
+  offsetX: number;
+  offsetY: number;
+  blur: number;
 }
 
 /** What a text clip says and how it is set. */
