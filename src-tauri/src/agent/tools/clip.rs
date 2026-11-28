@@ -2332,22 +2332,6 @@ async fn export(
             )))
         }
     };
-    let plan = crate::clip::plan::build_plan_with(
-        &sources,
-        &timeline,
-        &opened.moka,
-        &capabilities,
-        &crate::clip::plan::PlanOptions {
-            loudness_lufs: loudness,
-        },
-    )
-    .map_err(|error| ToolError::new("CLIP_EXPORT_FAILED", error.to_string()))?;
-    let Some(program) = capabilities.path.clone() else {
-        return Err(ToolError::new(
-            "FFMPEG_UNAVAILABLE",
-            crate::clip::locate::UNAVAILABLE_REASON,
-        ));
-    };
     let audio_only = match args.opt_str("format") {
         None | Some("mp4") => false,
         Some("wav") => true,
@@ -2356,6 +2340,36 @@ async fn export(
                 "Unknown export format \"{other}\""
             )))
         }
+    };
+    let subtitles = match args.opt_str("subtitles") {
+        None | Some("burn") => crate::clip::plan::SubtitleMode::Burn,
+        Some("soft") => crate::clip::plan::SubtitleMode::Soft,
+        Some("none") => crate::clip::plan::SubtitleMode::None,
+        Some(other) => {
+            return Err(ToolError::validation(format!(
+                "Unknown subtitle mode \"{other}\""
+            )))
+        }
+    };
+    if subtitles == crate::clip::plan::SubtitleMode::Soft && audio_only {
+        return Err(ToolError::validation("A WAV export cannot carry subtitles"));
+    }
+    let plan = crate::clip::plan::build_plan_with(
+        &sources,
+        &timeline,
+        &opened.moka,
+        &capabilities,
+        &crate::clip::plan::PlanOptions {
+            loudness_lufs: loudness,
+            subtitles,
+        },
+    )
+    .map_err(|error| ToolError::new("CLIP_EXPORT_FAILED", error.to_string()))?;
+    let Some(program) = capabilities.path.clone() else {
+        return Err(ToolError::new(
+            "FFMPEG_UNAVAILABLE",
+            crate::clip::locate::UNAVAILABLE_REASON,
+        ));
     };
     if audio_only && !plan.audio {
         return Err(ToolError::validation(

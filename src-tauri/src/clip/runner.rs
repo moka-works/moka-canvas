@@ -23,6 +23,7 @@ use tokio::sync::oneshot;
 
 /// The file the renderer writes inside the scratch directory.
 pub const OUTPUT_FILE: &str = "out.mp4";
+pub const SRT_FILE: &str = "subs.srt";
 /// The burn-in script; the graph names it the same way.
 pub const ASS_FILE: &str = "subs.ass";
 /// How much of a failure's own words are kept for the message.
@@ -35,6 +36,8 @@ pub struct RunSpec {
     pub inputs: Vec<PlanInput>,
     pub graph: String,
     pub ass: Option<String>,
+    /// The sidecar subtitle script when words travel as a soft track.
+    pub srt: Option<String>,
     pub duration_ms: i64,
     pub fps: i32,
     pub encoder: String,
@@ -167,6 +170,10 @@ pub async fn run(
         super::fonts::install(&spec.temp_dir.join(super::fonts::FONTS_DIR)).map_err(|error| {
             RunError::Unstartable(format!("Could not write the burn-in fonts: {error}"))
         })?;
+    }
+    if let Some(srt) = &spec.srt {
+        std::fs::write(spec.temp_dir.join(SRT_FILE), srt.as_bytes())
+            .map_err(|error| RunError::Unstartable(error.to_string()))?;
     }
     let args = ffmpeg_args(&spec);
     run_command(
@@ -443,6 +450,10 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
     // longer read it from a file (`-filter_complex_script` is gone), and it
     // holds nothing but fixed spellings and names relative to the working
     // directory the command is placed in.
+    if spec.srt.is_some() {
+        args.push("-i".into());
+        args.push(SRT_FILE.into());
+    }
     args.push("-filter_complex".into());
     args.push(spec.graph.clone());
     if !spec.audio_only {
@@ -456,6 +467,12 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
             .expect("an audio render names its pad");
         args.push("-map".into());
         args.push(format!("[{label}]"));
+    }
+    if spec.srt.is_some() {
+        args.push("-map".into());
+        args.push(format!("{}:s", spec.inputs.len()));
+        args.push("-c:s".into());
+        args.push("mov_text".into());
     }
     args.push("-t".into());
     args.push(num(spec.duration_ms as f64 / 1000.0));
@@ -573,6 +590,7 @@ mod tests {
             }],
             graph: "color=c=#000000:s=1920x1080:r=30:d=2,format=yuv420p[vout]\n".to_string(),
             ass: None,
+            srt: None,
             duration_ms: 2_000,
             fps: 30,
             encoder: "libx264".to_string(),

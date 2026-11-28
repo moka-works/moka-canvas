@@ -189,6 +189,9 @@ pub struct ClipExportRequest {
     /// "mp4" (default) or "wav" for the mix alone.
     #[serde(default)]
     pub format: Option<String>,
+    /// "burn" (default), "soft" or "none".
+    #[serde(default)]
+    pub subtitles: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -59,6 +59,7 @@ export const clipApi = {
       quality?: "high" | "web";
       loudness?: -14 | -16 | -23;
       format?: "mp4" | "wav";
+      subtitles?: "burn" | "soft" | "none";
     } = {},
     signal?: AbortSignal,
   ): Promise<ClipExportTask> {

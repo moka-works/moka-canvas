@@ -910,6 +910,7 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("quality", "string", "high (CRF 18, default) or web (CRF 23)"),
             ("loudness", "integer", "Normalise the mix to -14, -16 or -23 LUFS"),
             ("format", "string", "mp4 (default) or wav for the mix alone"),
+            ("subtitles", "string", "burn (default), soft or none"),
         ])),
     ]
 }

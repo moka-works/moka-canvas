@@ -45,6 +45,36 @@ pub fn visible_text_clips(timeline: &TimelineDocument) -> Vec<&TimelineClip> {
 
 /// The script for every text clip on a timeline.
 ///
+/// The same words as an SRT sidecar, for a player that turns them off.
+pub fn build_srt(timeline: &TimelineDocument) -> String {
+    let mut clips = visible_text_clips(timeline);
+    clips.sort_by(|a, b| a.start_ms.cmp(&b.start_ms).then_with(|| a.id.cmp(&b.id)));
+    let mut out = String::new();
+    for (index, clip) in clips.iter().enumerate() {
+        let Some(data) = &clip.text else { continue };
+        let content = data.content.replace("\r\n", "\n").replace('\r', "");
+        out.push_str(&format!(
+            "{number}\n{start} --> {end}\n{content}\n\n",
+            number = index + 1,
+            start = time_srt(clip.start_ms),
+            end = time_srt(clip.start_ms + clip.duration_ms),
+        ));
+    }
+    out
+}
+
+/// A moment as `HH:MM:SS,mmm`, the sidecar format's own spelling.
+pub fn time_srt(ms: i64) -> String {
+    let ms = ms.max(0);
+    format!(
+        "{hours:02}:{minutes:02}:{seconds:02},{millis:03}",
+        hours = ms / 3_600_000,
+        minutes = (ms / 60_000) % 60,
+        seconds = (ms / 1_000) % 60,
+        millis = ms % 1_000,
+    )
+}
+
 /// A timeline without words answers with an empty string, which is what the
 /// caller tests before writing a file at all.
 pub fn build_ass(timeline: &TimelineDocument) -> String {

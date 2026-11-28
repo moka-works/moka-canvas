@@ -42,6 +42,7 @@ export function ExportDialog() {
   const [quality, setQuality] = useState<"high" | "web">("high");
   const [loudness, setLoudness] = useState<-14 | -16 | -23 | null>(null);
   const [format, setFormat] = useState<"mp4" | "wav">("mp4");
+  const [subtitles, setSubtitles] = useState<"burn" | "soft" | "none">("burn");
 
   const timeline =
     (moka?.timelines ?? []).find((held) => held.id === activeTimelineId) ??
@@ -153,6 +154,7 @@ export function ExportDialog() {
         quality,
         loudness: loudness ?? undefined,
         format,
+        subtitles,
       });
       useExportStore.getState().setTask(started);
     } catch (problem) {
@@ -247,13 +249,35 @@ export function ExportDialog() {
           <select
             aria-label={t("clip:exportDialog.format")}
             disabled={live}
-            onChange={(event) =>
-              setFormat(event.target.value === "wav" ? "wav" : "mp4")
-            }
+            onChange={(event) => {
+              const next = event.target.value === "wav" ? "wav" : "mp4";
+              setFormat(next);
+              if (next === "wav" && subtitles === "soft") setSubtitles("none");
+            }}
             value={format}
           >
             <option value="mp4">MP4</option>
             <option value="wav">WAV</option>
+          </select>
+        </label>
+        <label className="clip-export-quality">
+          <span>{t("clip:exportDialog.subtitles")}</span>
+          <select
+            aria-label={t("clip:exportDialog.subtitles")}
+            disabled={live}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSubtitles(
+                value === "soft" || value === "none" ? value : "burn",
+              );
+            }}
+            value={subtitles}
+          >
+            <option value="burn">{t("clip:exportDialog.subtitlesBurn")}</option>
+            <option disabled={format === "wav"} value="soft">
+              {t("clip:exportDialog.subtitlesSoft")}
+            </option>
+            <option value="none">{t("clip:exportDialog.subtitlesNone")}</option>
           </select>
         </label>
         <label className="clip-export-quality">

@@ -58,6 +58,8 @@ pub struct RenderPlan {
     pub graph: String,
     /// The burn-in script, when the timeline has words on it.
     pub ass: Option<String>,
+    /// The sidecar script when the words travel as a soft track.
+    pub srt: Option<String>,
     /// How long the render runs: the work range's length, or the last block's
     /// end when no range is set.
     pub duration_ms: i64,
@@ -130,6 +132,20 @@ impl InputPlan {
 pub struct PlanOptions {
     /// Normalise the finished mix to this loudness target, in LUFS.
     pub loudness_lufs: Option<f64>,
+    /// How the timeline's words reach the file.
+    pub subtitles: SubtitleMode,
+}
+
+/// What happens to a timeline's words on the way out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SubtitleMode {
+    /// Burned into the picture by the subtitle renderer.
+    #[default]
+    Burn,
+    /// Carried as a subtitle track the player can turn off.
+    Soft,
+    /// Left out of the file altogether.
+    None,
 }
 
 pub fn build_plan(
@@ -164,7 +180,7 @@ pub fn build_plan_with(
     // Words the preview shows must not disappear on the way out: a build
     // without the subtitle filter is unavailable for this timeline rather
     // than quietly wordless.
-    if !words.is_empty() && !caps.ass {
+    if options.subtitles == SubtitleMode::Burn && !words.is_empty() && !caps.ass {
         return Err(PlanError::FfmpegUnavailable(ASS_MISSING_REASON.to_string()));
     }
     if timeline
@@ -503,10 +519,11 @@ offset={offset}[{merged}]",
         }
     }
 
-    let words_wanted = !words.is_empty();
+    let words_wanted = options.subtitles != SubtitleMode::None && !words.is_empty();
+    let burn_wanted = words_wanted && options.subtitles == SubtitleMode::Burn;
     let mut accum = base;
     if layers.is_empty() {
-        let out = if words_wanted {
+        let out = if burn_wanted {
             labels.fresh()
         } else {
             "vout".to_string()
@@ -516,7 +533,7 @@ offset={offset}[{merged}]",
     } else {
         for (position, layer) in layers.iter().enumerate() {
             let last = position + 1 == layers.len();
-            let out = if last && !words_wanted {
+            let out = if last && !burn_wanted {
                 "vout".to_string()
             } else {
                 labels.fresh()
@@ -527,7 +544,9 @@ offset={offset}[{merged}]",
             accum = out;
         }
     }
-    let ass = words_wanted.then(|| super::ass::build_ass(timeline));
+    let ass = burn_wanted.then(|| super::ass::build_ass(timeline));
+    let srt = (words_wanted && options.subtitles == SubtitleMode::Soft)
+        .then(|| super::ass::build_srt(timeline));
     if ass.is_some() {
         // The faces the script names travel in the scratch directory beside
         // it, and the filter is told where: a renderer left to the machine's
@@ -614,6 +633,7 @@ aresample=48000[aout]",
         inputs: inputs.into_iter().map(InputPlan::into_input).collect(),
         graph: format!("{}\n", lines.join(";\n")),
         ass,
+        srt,
         duration_ms,
         fps,
         audio,
@@ -1162,6 +1182,40 @@ mod tests {
     }
 
     #[test]
+    fn words_can_travel_as_a_sidecar_instead_of_a_burn_in() {
+        let world = world(&[]);
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Text)],
+            vec![fixtures::text(
+                "c1",
+                "t1",
+                0,
+                2_000,
+                "The lake",
+                fixtures::text_style(),
+            )],
+            Vec::new(),
+        );
+        let plan = build_plan_with(
+            &world.sources,
+            &timeline,
+            &world.project,
+            &fixtures::caps(&["fade"], false),
+            &PlanOptions {
+                subtitles: SubtitleMode::Soft,
+                ..Default::default()
+            },
+        )
+        .expect("the plan is built");
+        assert!(plan.ass.is_none());
+        assert!(plan
+            .srt
+            .as_deref()
+            .is_some_and(|srt| srt.contains("00:00:00,000 --> 00:00:02,000")));
+    }
+
+    #[test]
     fn a_loudness_target_normalises_the_finished_mix() {
         let world = world(&[sound()]);
         let track = fixtures::track("t1", TrackKind::Audio);
@@ -1174,6 +1228,7 @@ mod tests {
             &fixtures::caps(&["fade"], true),
             &PlanOptions {
                 loudness_lufs: Some(-16.0),
+                ..Default::default()
             },
         )
         .expect("the plan is built");

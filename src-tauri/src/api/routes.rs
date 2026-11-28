@@ -2697,6 +2697,25 @@ pub async fn start_clip_export(
             ))
         }
     };
+    let subtitles = match request.subtitles.as_deref() {
+        None | Some("burn") => crate::clip::plan::SubtitleMode::Burn,
+        Some("soft") => crate::clip::plan::SubtitleMode::Soft,
+        Some("none") => crate::clip::plan::SubtitleMode::None,
+        Some(other) => {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                format!("Unknown subtitle mode \"{other}\""),
+            ))
+        }
+    };
+    if subtitles == crate::clip::plan::SubtitleMode::Soft && audio_only {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "VALIDATION_FAILED",
+            "A WAV export cannot carry subtitles",
+        ));
+    }
     let crf = match request.quality.as_deref() {
         None | Some("high") => 18,
         Some("web") => 23,
@@ -2742,6 +2761,7 @@ pub async fn start_clip_export(
         &capabilities,
         &crate::clip::plan::PlanOptions {
             loudness_lufs: loudness,
+            subtitles,
         },
     )?;
     if audio_only && !plan.audio {

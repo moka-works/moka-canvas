@@ -113,6 +113,9 @@ moka --project ./lake --yes tools call timeline.export --wait 300 \
 # 响度标准化（LUFS）与画质可同时给
 moka --project ./lake --yes tools call timeline.export --wait 300 \
   --input '{"timelineId":"tl_1","destination":"/home/me/lake.mp4","loudness":-16}'
+# 字幕：burn（默认）/ soft（mov_text 软字幕）/ none
+moka --project ./lake --yes tools call timeline.export --wait 300 \
+  --input '{"timelineId":"tl_1","destination":"/home/me/lake.mp4","subtitles":"soft"}'
 # 时间线设了入/出点时，导出只写这一段（先 timeline.set_range）
 
 # 任务
