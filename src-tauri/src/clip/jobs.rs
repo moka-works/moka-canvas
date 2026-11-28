@@ -243,6 +243,8 @@ pub async fn drive(registry: Arc<ExportRegistry>, run: ExportRun, cancel: onesho
         fps: run.plan.fps,
         encoder: run.encoder.clone(),
         audio: run.plan.audio,
+        video_label: run.plan.video_label.clone(),
+        audio_label: run.plan.audio_label.clone(),
         temp_dir: run.temp_root.join(format!("export-{}", run.id)),
         timeout: run.timeout,
     };
@@ -320,6 +322,8 @@ mod tests {
             duration_ms: 2_000,
             fps: 30,
             audio: false,
+            video_label: "vout".to_string(),
+            audio_label: None,
         }
     }
 

@@ -108,10 +108,16 @@ export function ExportDialog() {
 
   if (!timeline) return null;
   const worded = timeline.clips.some((clip) => clip.kind === "text");
-  const totalMs = timeline.clips.reduce(
+  const cutEndMs = timeline.clips.reduce(
     (end, clip) => Math.max(end, clip.startMs + clip.durationMs),
     0,
   );
+  const totalMs =
+    timeline.inPointMs != null &&
+    timeline.outPointMs != null &&
+    timeline.outPointMs > timeline.inPointMs
+      ? timeline.outPointMs - timeline.inPointMs
+      : cutEndMs;
   // Three ways the one button cannot be pressed, each with its own reason.
   const blocked = !capabilities?.available
     ? (capabilities?.reason ?? t("clip:exportDialog.notAvailable"))

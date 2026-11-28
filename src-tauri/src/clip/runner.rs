@@ -39,6 +39,9 @@ pub struct RunSpec {
     pub fps: i32,
     pub encoder: String,
     pub audio: bool,
+    /// The graph's final picture and sound pads, after any work-range trim.
+    pub video_label: String,
+    pub audio_label: Option<String>,
     /// The scratch directory: created here, and removed when the artifact goes.
     pub temp_dir: PathBuf,
     pub timeout: Duration,
@@ -424,10 +427,14 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
     args.push("-filter_complex".into());
     args.push(spec.graph.clone());
     args.push("-map".into());
-    args.push("[vout]".into());
+    args.push(format!("[{}]", spec.video_label));
     if spec.audio {
+        let label = spec
+            .audio_label
+            .as_deref()
+            .expect("an audio render names its pad");
         args.push("-map".into());
-        args.push("[aout]".into());
+        args.push(format!("[{label}]"));
     }
     args.push("-t".into());
     args.push(num(spec.duration_ms as f64 / 1000.0));
@@ -544,6 +551,8 @@ mod tests {
             fps: 30,
             encoder: "libx264".to_string(),
             audio,
+            video_label: "vout".to_string(),
+            audio_label: audio.then(|| "aout".to_string()),
             temp_dir,
             timeout: Duration::from_secs(10),
         }

@@ -58,12 +58,17 @@ pub struct RenderPlan {
     pub graph: String,
     /// The burn-in script, when the timeline has words on it.
     pub ass: Option<String>,
-    /// How long the render runs: the last block's end on the timeline.
+    /// How long the render runs: the work range's length, or the last block's
+    /// end when no range is set.
     pub duration_ms: i64,
     /// The frame rate the render is written at.
     pub fps: i32,
     /// Whether the graph ends in an audio stream that must be mapped.
     pub audio: bool,
+    /// The graph's final picture pad, after any work-range trim.
+    pub video_label: String,
+    /// The graph's final sound pad, when there is sound to map.
+    pub audio_label: Option<String>,
 }
 
 /// What the planner decided about one file, before it is written down.
@@ -149,12 +154,29 @@ pub fn build_plan(
     let settings = &timeline.settings;
     let (width, height, fps) = (settings.width, settings.height, settings.fps);
     let background = settings.background.as_str();
-    let duration_ms = timeline
+    let cut_end = timeline
         .clips
         .iter()
         .map(|clip| clip.start_ms + clip.duration_ms)
         .max()
         .unwrap_or(0);
+    // The work range limits what reaches the file, not what the graph knows:
+    // the timeline is composed whole and its picture and sound are cut at the
+    // end. A range that is empty or outside the cut falls back to the cut.
+    let (range_start, range_end) = match (timeline.in_point_ms, timeline.out_point_ms) {
+        (Some(start), Some(end)) if end > start => {
+            let start = start.clamp(0, cut_end);
+            let end = end.clamp(start, cut_end);
+            if end > start {
+                (start, end)
+            } else {
+                (0, cut_end)
+            }
+        }
+        _ => (0, cut_end),
+    };
+    let ranged = range_start > 0 || range_end < cut_end;
+    let duration_ms = range_end - range_start;
     let any_solo = timeline.tracks.iter().any(|track| track.solo == Some(true));
 
     // -- the inputs, and how many times each is read --------------------------
@@ -417,6 +439,29 @@ aresample=48000[aout]",
         ));
     }
 
+    // A work range cuts the composed result and moves its first frame to zero.
+    // The graph still holds the whole timeline, so every block before the in
+    // point is decoded and discarded rather than planned away; what matters
+    // is that the file starts where the reader said it does.
+    let mut video_label = "vout".to_string();
+    let mut audio_label = audio.then(|| "aout".to_string());
+    if ranged {
+        video_label = "vout_range".to_string();
+        lines.push(format!(
+            "[vout]trim=start={start}:end={end},setpts=PTS-STARTPTS[{video_label}]",
+            start = num(range_start as f64 / 1000.0),
+            end = num(range_end as f64 / 1000.0),
+        ));
+        if audio {
+            audio_label = Some("aout_range".to_string());
+            lines.push(format!(
+                "[aout]atrim=start={start}:end={end},asetpts=PTS-STARTPTS,apad[aout_range]",
+                start = num(range_start as f64 / 1000.0),
+                end = num(range_end as f64 / 1000.0),
+            ));
+        }
+    }
+
     Ok(RenderPlan {
         inputs: inputs.into_iter().map(InputPlan::into_input).collect(),
         graph: format!("{}\n", lines.join(";\n")),
@@ -424,6 +469,8 @@ aresample=48000[aout]",
         duration_ms,
         fps,
         audio,
+        video_label,
+        audio_label,
     })
 }
 
@@ -911,6 +958,30 @@ mod tests {
 
     fn ok(world: &World, timeline: &TimelineDocument, caps: &ClipCapabilities) -> RenderPlan {
         plan(world, timeline, caps).expect("the plan is built")
+    }
+
+    #[test]
+    fn a_work_range_cuts_the_file_and_moves_it_to_zero() {
+        let world = world(&[video()]);
+        let clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 4_000);
+        let mut timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Video)],
+            vec![clip],
+            Vec::new(),
+        );
+        timeline.in_point_ms = Some(1_000);
+        timeline.out_point_ms = Some(3_000);
+
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert_eq!(plan.duration_ms, 2_000);
+        assert_eq!(plan.video_label, "vout_range");
+        assert!(
+            plan.graph
+                .contains("[vout]trim=start=1:end=3,setpts=PTS-STARTPTS[vout_range]"),
+            "{}",
+            plan.graph
+        );
     }
 
     #[test]
