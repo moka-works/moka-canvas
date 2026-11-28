@@ -879,6 +879,16 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("timelineId", "string", "Timeline id"),
             ("clipIds", "array", "Clips to unlink"),
         ])),
+        command("clip.find_speech", "clip", ToolRisk::Read, "Find timeline words matching a query.", schema(&["timelineId", "query"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("query", "string", "Words to find"),
+        ])),
+        command("clip.cut_by_text", "clip", ToolRisk::Destroy, "Cut matches (or everything but them) out of the timeline. Requires confirm.", schema(&["timelineId", "query", "confirm"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("query", "string", "Words to find"),
+            ("mode", "string", "remove (default) or keep"),
+            ("confirm", "string", "Must be given"),
+        ])),
         command("clip.add_text", "clip", ToolRisk::Write, "Add a text clip with optional style.", schema(&["timelineId", "startMs", "durationMs", "content"], &[
             ("timelineId", "string", "Timeline id"),
             ("trackId", "string", "Text track; chosen when omitted"),

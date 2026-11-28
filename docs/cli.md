@@ -86,6 +86,11 @@ moka --project ./lake tools call clip.detect_silence \
   --input '{"timelineId":"tl_1","clipIds":["cl_1"]}'
 moka --project ./lake --yes tools call clip.remove_silences \
   --input '{"timelineId":"tl_1","clipIds":["cl_1"],"scope":"all","confirm":"remove-silence"}'
+# 按台词：先找，再删这句或只保留这句（波纹全轨，一步 undo）
+moka --project ./lake tools call clip.find_speech \
+  --input '{"timelineId":"tl_1","query":"再试一次"}'
+moka --project ./lake --yes tools call clip.cut_by_text \
+  --input '{"timelineId":"tl_1","query":"再试一次","mode":"remove","confirm":"cut-by-text"}'
 moka --project ./lake tools call clip.link \
   --input '{"timelineId":"tl_1","clipIds":["cl_video","cl_audio"]}'
 moka --project ./lake tools call clip.unlink \

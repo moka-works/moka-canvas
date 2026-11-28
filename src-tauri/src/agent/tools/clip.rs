@@ -281,6 +281,8 @@ pub async fn command(
         "clip.align" => clip_align(moka, &args),
         "clip.link" => clip_link(moka, &args, true),
         "clip.unlink" => clip_link(moka, &args, false),
+        "clip.find_speech" => clip_find_speech(moka, &args, false),
+        "clip.cut_by_text" => clip_find_speech(moka, &args, true),
         "clip.add_text" => clip_add_text(moka, &args),
         "clip.import_srt" => clip_import_srt(moka, &args),
         "clip.apply_transcript" => {
@@ -1485,6 +1487,94 @@ fn clip_link(moka: &MokaFile, args: &Args<'_>, link: bool) -> Result<ToolOutcome
             timeline_id: timeline.id.clone(),
             patches,
         }],
+    ))
+}
+
+fn clip_find_speech(moka: &MokaFile, args: &Args<'_>, cut: bool) -> Result<ToolOutcome, ToolError> {
+    if cut {
+        args.confirmed()?;
+    }
+    let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
+    let query = args.req_str("query")?.trim().to_lowercase();
+    if query.is_empty() {
+        return Err(ToolError::validation("the query is empty"));
+    }
+    let matches: Vec<&TimelineClip> = timeline
+        .clips
+        .iter()
+        .filter(|clip| {
+            clip.kind == TrackKind::Text
+                && clip
+                    .text
+                    .as_ref()
+                    .is_some_and(|text| text.content.to_lowercase().contains(&query))
+        })
+        .collect();
+    let data = json!({
+        "matches": matches.iter().map(|clip| json!({
+            "clipId": clip.id,
+            "startMs": clip.start_ms,
+            "endMs": clip.start_ms + clip.duration_ms,
+            "text": clip.text.as_ref().map(|text| text.content.clone()).unwrap_or_default(),
+        })).collect::<Vec<_>>()
+    });
+    if !cut {
+        return Ok(ToolOutcome::read(
+            format!("Found {} matches", matches.len()),
+            data,
+        ));
+    }
+    if matches.is_empty() {
+        return Err(ToolError::new("NOT_FOUND", "No words match that query"));
+    }
+    let keep = args.opt_str("mode") == Some("keep");
+    let cut_end = timeline
+        .clips
+        .iter()
+        .map(|clip| clip.start_ms + clip.duration_ms)
+        .max()
+        .unwrap_or(0);
+    let ranges: Vec<(i64, i64)> = if keep {
+        let first = matches.iter().map(|clip| clip.start_ms).min().unwrap_or(0);
+        let last = matches
+            .iter()
+            .map(|clip| clip.start_ms + clip.duration_ms)
+            .max()
+            .unwrap_or(0);
+        let mut held = Vec::new();
+        if first > 0 {
+            held.push((0, first));
+        }
+        if last < cut_end {
+            held.push((last, cut_end));
+        }
+        held
+    } else {
+        matches
+            .iter()
+            .map(|clip| (clip.start_ms, clip.start_ms + clip.duration_ms))
+            .collect()
+    };
+    let mut sorted = ranges;
+    sorted.sort_by_key(|(start, _)| std::cmp::Reverse(*start));
+    let commands = sorted
+        .into_iter()
+        .map(|(start_ms, end_ms)| DocumentCommand::RemoveRange {
+            timeline_id: timeline.id.clone(),
+            start_ms,
+            end_ms,
+            scope: Some(RippleScope::All),
+            track_id: None,
+        })
+        .collect::<Vec<_>>();
+    Ok(ToolOutcome::write(
+        format!(
+            "{} {} matched stretch(es)",
+            if keep { "Kept" } else { "Cut" },
+            matches.len()
+        ),
+        data,
+        commands,
     ))
 }
 

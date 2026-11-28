@@ -266,6 +266,8 @@ pub async fn run_command(
         | "clip.detect_silence"
         | "clip.remove_silences"
         | "clip.add_text"
+        | "clip.find_speech"
+        | "clip.cut_by_text"
         | "clip.link"
         | "clip.unlink"
         | "clip.import_srt"
