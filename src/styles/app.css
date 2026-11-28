@@ -6289,6 +6289,17 @@ body.is-dragging-split {
   overflow-wrap: anywhere;
 }
 
+.clip-export-quality {
+  align-items: center;
+  display: flex;
+  font-size: 12px;
+  gap: 8px;
+}
+
+.clip-export-quality select {
+  padding: 4px 6px;
+}
+
 .clip-export-progress {
   display: grid;
   gap: 6px;

@@ -120,6 +120,7 @@ describe("exporting a timeline to a file", () => {
       expect(clipApi.start).toHaveBeenCalledWith(
         TIMELINE,
         "/proj/demo/output/Timeline 1.mp4",
+        "high",
       ),
     );
     expect(useExportStore.getState().destination).toBe(
@@ -168,6 +169,7 @@ describe("exporting a timeline to a file", () => {
       expect(clipApi.start).toHaveBeenCalledWith(
         TIMELINE,
         "/proj/demo/output/Timeline 1.mp4",
+        "high",
       ),
     );
     // The path was chosen once; a retry is not a fresh question.

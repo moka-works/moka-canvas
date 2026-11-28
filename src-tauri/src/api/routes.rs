@@ -2675,6 +2675,17 @@ pub async fn start_clip_export(
     // Checked before the machine is asked for anything: a destination nobody
     // could write to costs no render.
     let destination = render_destination(&request.destination)?;
+    let crf = match request.quality.as_deref() {
+        None | Some("high") => 18,
+        Some("web") => 23,
+        Some(other) => {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                format!("Unknown export quality \"{other}\""),
+            ))
+        }
+    };
 
     let capabilities = state.clip_capabilities();
     if !capabilities.available {
@@ -2721,6 +2732,7 @@ pub async fn start_clip_export(
         encoder: capabilities
             .video_encoder
             .unwrap_or_else(|| "libx264".to_string()),
+        crf,
         temp_root: opened.root.join("tmp"),
         destination,
         timeout: state.config.clip.timeout(),

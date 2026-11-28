@@ -38,6 +38,8 @@ pub struct RunSpec {
     pub duration_ms: i64,
     pub fps: i32,
     pub encoder: String,
+    /// The software encoder's quality, 0–51; ignored by hardware encoders.
+    pub crf: u8,
     pub audio: bool,
     /// The graph's final picture and sound pads, after any work-range trim.
     pub video_label: String,
@@ -448,7 +450,7 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
     args.push(spec.fps.to_string());
     args.push("-c:v".into());
     args.push(spec.encoder.clone());
-    args.extend(encoder_args(&spec.encoder));
+    args.extend(encoder_args(&spec.encoder, spec.crf));
     args.push("-pix_fmt".into());
     args.push("yuv420p".into());
     args.push("-movflags".into());
@@ -466,11 +468,12 @@ pub fn ffmpeg_args(spec: &RunSpec) -> Vec<String> {
 /// The encoder's own parameters, which differ by family: the software encoder
 /// is asked for a quality, and the two hardware ones do not take one — they
 /// are asked for a bitrate instead.
-pub fn encoder_args(encoder: &str) -> Vec<String> {
+pub fn encoder_args(encoder: &str, crf: u8) -> Vec<String> {
     match encoder {
-        "libx264" => ["-preset", "medium", "-crf", "18"]
-            .iter()
-            .map(|value| value.to_string())
+        "libx264" => ["-preset", "medium", "-crf"]
+            .into_iter()
+            .map(str::to_string)
+            .chain(std::iter::once(crf.to_string()))
             .collect(),
         _ => ["-b:v", "12M"]
             .iter()
@@ -531,13 +534,13 @@ mod tests {
     #[test]
     fn the_encoder_branch_asks_for_quality_rather_than_bitrate() {
         assert_eq!(
-            encoder_args("libx264"),
+            encoder_args("libx264", 18),
             vec!["-preset", "medium", "-crf", "18"]
         );
         // The hardware encoders do not take the software encoder's private
         // options; they are asked for a bitrate instead.
-        assert_eq!(encoder_args("h264_videotoolbox"), vec!["-b:v", "12M"]);
-        assert_eq!(encoder_args("h264_nvenc"), vec!["-b:v", "12M"]);
+        assert_eq!(encoder_args("h264_videotoolbox", 18), vec!["-b:v", "12M"]);
+        assert_eq!(encoder_args("h264_nvenc", 18), vec!["-b:v", "12M"]);
     }
 
     fn spec(program: PathBuf, temp_dir: PathBuf, audio: bool) -> RunSpec {
@@ -556,6 +559,7 @@ mod tests {
             duration_ms: 2_000,
             fps: 30,
             encoder: "libx264".to_string(),
+            crf: 18,
             audio,
             video_label: "vout".to_string(),
             audio_label: audio.then(|| "aout".to_string()),

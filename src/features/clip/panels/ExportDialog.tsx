@@ -39,6 +39,7 @@ export function ExportDialog() {
     null,
   );
   const [busy, setBusy] = useState(false);
+  const [quality, setQuality] = useState<"high" | "web">("high");
 
   const timeline =
     (moka?.timelines ?? []).find((held) => held.id === activeTimelineId) ??
@@ -146,7 +147,7 @@ export function ExportDialog() {
         if (destination === null) return;
         useExportStore.getState().setDestination(destination);
       }
-      const started = await clipApi.start(timeline.id, destination);
+      const started = await clipApi.start(timeline.id, destination, quality);
       useExportStore.getState().setTask(started);
     } catch (problem) {
       useExportStore
@@ -235,6 +236,20 @@ export function ExportDialog() {
           </p>
         ) : null}
 
+        <label className="clip-export-quality">
+          <span>{t("clip:exportDialog.quality")}</span>
+          <select
+            aria-label={t("clip:exportDialog.quality")}
+            disabled={live}
+            onChange={(event) =>
+              setQuality(event.target.value === "web" ? "web" : "high")
+            }
+            value={quality}
+          >
+            <option value="high">{t("clip:exportDialog.qualityHigh")}</option>
+            <option value="web">{t("clip:exportDialog.qualityWeb")}</option>
+          </select>
+        </label>
         <div className="dialog-actions">
           {live ? (
             <button disabled={busy} onClick={() => void cancel()} type="button">

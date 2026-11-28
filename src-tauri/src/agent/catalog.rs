@@ -907,6 +907,7 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("timelineId", "string", "Timeline id"),
             ("destination", "string", "Output path chosen by the user"),
             ("overwrite", "boolean", "Allow replacing an existing file"),
+            ("quality", "string", "high (CRF 18, default) or web (CRF 23)"),
         ])),
     ]
 }

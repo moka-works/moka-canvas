@@ -180,6 +180,9 @@ pub struct StartRunRequest {
 pub struct ClipExportRequest {
     pub timeline_id: String,
     pub destination: String,
+    /// "high" (CRF 18) or "web" (CRF 23); absent is high.
+    #[serde(default)]
+    pub quality: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

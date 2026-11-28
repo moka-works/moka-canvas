@@ -2331,6 +2331,15 @@ async fn export(
             crate::clip::locate::UNAVAILABLE_REASON,
         ));
     };
+    let crf = match args.opt_str("quality") {
+        None | Some("high") => 18,
+        Some("web") => 23,
+        Some(other) => {
+            return Err(ToolError::validation(format!(
+                "Unknown export quality \"{other}\""
+            )))
+        }
+    };
     let reservation = state
         .exports
         .begin(&timeline_id)
@@ -2343,6 +2352,7 @@ async fn export(
         encoder: capabilities
             .video_encoder
             .unwrap_or_else(|| "libx264".to_string()),
+        crf,
         temp_root: opened.root.join("tmp"),
         destination: asked.clone(),
         timeout: state.config.clip.timeout(),

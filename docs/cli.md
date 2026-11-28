@@ -109,7 +109,7 @@ moka --project ./lake tools call canvas.add_node --dry-run \
 moka --project ./lake --yes tools call canvas.run \
   --input '{"canvasId":"cv_1","nodeIds":["n_1"]}'
 moka --project ./lake --yes tools call timeline.export --wait 300 \
-  --input '{"timelineId":"tl_1","destination":"/home/me/lake.mp4"}'
+  --input '{"timelineId":"tl_1","destination":"/home/me/lake.mp4","quality":"web"}'
 # 时间线设了入/出点时，导出只写这一段（先 timeline.set_range）
 
 # 任务
