@@ -21,6 +21,8 @@ use tokio::sync::oneshot;
 /// A render ends in minutes and a dialog is answered by a poll that is already
 /// in flight; what this bounds is an entry nobody will ever look at again.
 const TRACKED_FOR: Duration = Duration::from_secs(60 * 60);
+/// How many exports may wait for the one renderer at once.
+const MAX_EXPORT_QUEUE: usize = 4;
 
 /// Where an export has got to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +74,8 @@ struct Tracked {
 #[derive(Debug, Default)]
 pub struct ExportRegistry {
     tasks: RwLock<HashMap<String, Tracked>>,
+    /// One renderer: queued exports wait here for their turn.
+    slot: tokio::sync::Mutex<()>,
 }
 
 /// The place one export takes, and how it hears that it should stop.
@@ -95,7 +99,12 @@ impl ExportRegistry {
         let mut tasks = self.tasks.write().expect("a panic left this unlocked");
         let now = Instant::now();
         tasks.retain(|_, entry| entry.forget_after > now);
-        if tasks.values().any(|entry| !entry.task.status.terminal()) {
+        if tasks
+            .values()
+            .filter(|entry| !entry.task.status.terminal())
+            .count()
+            >= MAX_EXPORT_QUEUE
+        {
             return Err(ClipError::Busy);
         }
         let id = crate::domain::new_id();
@@ -151,6 +160,9 @@ impl ExportRegistry {
         if !entry.task.status.terminal() {
             if let Some(cancel) = entry.cancel.take() {
                 let _ = cancel.send(());
+            }
+            if entry.task.status == ExportStatus::Queued {
+                entry.task.status = ExportStatus::Cancelled;
             }
         }
         Ok(entry.task.clone())
@@ -237,6 +249,15 @@ pub struct ExportRun {
 /// Drives one export from queued to a place it stays, and leaves nothing on
 /// the disk whichever way it ends.
 pub async fn drive(registry: Arc<ExportRegistry>, run: ExportRun, cancel: oneshot::Receiver<()>) {
+    // One renderer, so a queued export waits here for the one ahead of it.
+    let _slot = registry.slot.lock().await;
+    let terminal = registry
+        .snapshot(&run.id)
+        .map(|task| task.status.terminal())
+        .unwrap_or(true);
+    if terminal {
+        return;
+    }
     registry.set_running(&run.id);
     let spec = RunSpec {
         program: run.program,
@@ -364,17 +385,15 @@ mod tests {
     }
 
     #[test]
-    fn one_export_runs_at_a_time() {
+    fn exports_queue_for_the_one_renderer_and_a_queued_one_can_leave() {
         let registry = ExportRegistry::new();
         let first = registry.begin("tl-1").expect("the place is free");
         assert_eq!(first.task.status, ExportStatus::Queued);
-        assert_eq!(first.task.timeline_id, "tl-1");
+        let second = registry.begin("tl-1").expect("a second waits in line");
+        assert_eq!(second.task.status, ExportStatus::Queued);
 
-        let error = registry
-            .begin("tl-1")
-            .expect_err("somebody is in the place");
-        assert_eq!(error.code(), "CONFLICT");
-        assert_eq!(error.to_string(), "An export is already running.");
+        let cancelled = registry.cancel(&second.task.id).expect("cancel");
+        assert_eq!(cancelled.status, ExportStatus::Cancelled);
 
         registry.finish(
             &first.task.id,
@@ -382,7 +401,11 @@ mod tests {
             None,
             Some("/tmp/Cut.mp4".into()),
         );
-        assert!(registry.begin("tl-1").is_ok(), "the place is free again");
+        for _ in 0..MAX_EXPORT_QUEUE {
+            registry.begin("tl-1").expect("the line has room");
+        }
+        let error = registry.begin("tl-1").expect_err("the line is full");
+        assert_eq!(error.code(), "CONFLICT");
     }
 
     #[test]
