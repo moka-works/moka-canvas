@@ -941,6 +941,8 @@ describe("moka codec", () => {
       letterSpacing: 2,
       fadeMs: 300,
       shadow: { color: "#112233", offsetX: 2, offsetY: 3, blur: 4 },
+      enter: "zoom",
+      enterMs: 450,
     };
     const decoded = decodeMokaFile(encodeMokaFile(cut));
     const style = decoded.timelines![0].clips.find(
@@ -953,6 +955,8 @@ describe("moka codec", () => {
       style.letterSpacing,
       style.fadeMs,
       style.shadow,
+      style.enter,
+      style.enterMs,
     ]).toEqual([
       0.25,
       0.8,
@@ -960,6 +964,8 @@ describe("moka codec", () => {
       2,
       300,
       { color: "#112233", offsetX: 2, offsetY: 3, blur: 4 },
+      "zoom",
+      450,
     ]);
   });
 

@@ -391,6 +391,12 @@
     "volumeLabel": "Volume"
   },
   "textFields": {
+    "enter": "Entrance",
+    "enterNone": "None",
+    "enterZoom": "Zoom",
+    "enterSlideUp": "Slide up",
+    "enterSlideDown": "Slide down",
+    "enterMs": "Entrance ms",
     "shadowColor": "Shadow color",
     "shadowX": "Shadow X",
     "shadowY": "Shadow Y",

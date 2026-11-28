@@ -1107,6 +1107,10 @@ pub struct TextClipStyle {
     pub fade_ms: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<TextShadow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter_ms: Option<i32>,
 }
 
 /// How a block's words cast a shadow, in timeline pixels.

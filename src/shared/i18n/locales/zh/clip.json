@@ -391,6 +391,12 @@
     "volumeLabel": "音量"
   },
   "textFields": {
+    "enter": "入场",
+    "enterNone": "无",
+    "enterZoom": "缩放",
+    "enterSlideUp": "上滑",
+    "enterSlideDown": "下滑",
+    "enterMs": "入场时长",
     "shadowColor": "阴影颜色",
     "shadowX": "阴影 X",
     "shadowY": "阴影 Y",

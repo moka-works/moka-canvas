@@ -459,6 +459,15 @@ export async function composeFrame(
           Math.max(0, Math.min(1, clip.opacity)) *
             fadeFactor(clip, atMs) *
             fadeAlpha,
+          data.style.enter === undefined || data.style.enter === "none"
+            ? 1
+            : Math.max(
+                0,
+                Math.min(
+                  1,
+                  (atMs - clip.startMs) / (data.style.enterMs ?? 400),
+                ),
+              ),
         );
       }
       return {

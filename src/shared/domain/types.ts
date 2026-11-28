@@ -290,7 +290,14 @@ export interface TextClipStyle {
   fadeMs?: number;
   /** A shadow under the words; absent means none. */
   shadow?: TextShadow;
+  /** How the block enters the frame. */
+  enter?: TextEnter;
+  /** How long that entrance runs, in milliseconds. */
+  enterMs?: number;
 }
+
+/** The ways a text block can come on screen. */
+export type TextEnter = "none" | "zoom" | "slideUp" | "slideDown";
 
 /** How a block's words cast a shadow, in timeline pixels. */
 export interface TextShadow {

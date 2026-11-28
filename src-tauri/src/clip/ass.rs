@@ -227,6 +227,44 @@ fn dialogue_line(clip: &TimelineClip, style_index: usize, width: i32, height: i3
             shadow.offset_x, shadow.offset_y
         ));
     }
+    let enter_ms = data.style.enter_ms.unwrap_or(400).max(1);
+    match data.style.enter.as_deref() {
+        Some("zoom") => overrides.push_str(&format!(
+            "\\fscx80\\fscy80\\t(0,{enter_ms},\\fscx100\\fscy100)"
+        )),
+        Some("slideUp") | Some("slideDown") => {
+            let (ax, ay) = if let (Some(x), Some(y)) = (data.style.x, data.style.y) {
+                (x * width as f64, y * height as f64)
+            } else {
+                let horizontal = share(width as f64, MARGIN_H_SHARE) as f64;
+                let vertical = match data.style.position {
+                    TextPosition::Center => 0.0,
+                    _ => share(height as f64, MARGIN_V_SHARE) as f64,
+                };
+                let x = match data.style.align {
+                    TextAlign::Left => horizontal,
+                    TextAlign::Center => width as f64 / 2.0,
+                    TextAlign::Right => width as f64 - horizontal,
+                };
+                let y = match data.style.position {
+                    TextPosition::Top => vertical,
+                    TextPosition::Center => height as f64 / 2.0,
+                    TextPosition::Bottom => height as f64 - vertical,
+                };
+                (x, y)
+            };
+            let offset = height as f64 * 0.08;
+            let from_y = if data.style.enter.as_deref() == Some("slideUp") {
+                ay + offset
+            } else {
+                ay - offset
+            };
+            overrides.push_str(&format!(
+                "\\move({ax:.0},{from_y:.0},{ax:.0},{ay:.0},0,{enter_ms})"
+            ));
+        }
+        _ => {}
+    }
     let content = if overrides.is_empty() {
         content
     } else {
@@ -592,6 +630,8 @@ mod tests {
             offset_y: 4,
             blur: 2,
         });
+        style.enter = Some("zoom".to_string());
+        style.enter_ms = Some(450);
         let timeline = fixtures::timeline(
             "Cut",
             vec![fixtures::track("t1", TrackKind::Text)],
@@ -601,6 +641,7 @@ mod tests {
         let ass = build_ass(&timeline);
         assert!(ass.contains("&H00332211"), "{ass}");
         assert!(ass.contains(r"\xshad3\yshad4"), "{ass}");
+        assert!(ass.contains(r"\fscx80\fscy80\t(0,450,"), "{ass}");
     }
 
     #[test]

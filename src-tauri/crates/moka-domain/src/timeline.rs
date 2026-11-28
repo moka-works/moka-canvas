@@ -379,6 +379,22 @@ pub fn check_clip(
             ));
         }
         check_hex_color(&text.style.stroke_color)?;
+        if let Some(enter) = &text.style.enter {
+            if !["none", "zoom", "slideUp", "slideDown"].contains(&enter.as_str()) {
+                return Err(CommandError::new(
+                    "VALIDATION_FAILED",
+                    "Text entrance is not one this build reads",
+                ));
+            }
+        }
+        if let Some(ms) = text.style.enter_ms {
+            if !(100..=5_000).contains(&ms) {
+                return Err(CommandError::new(
+                    "VALIDATION_FAILED",
+                    "Text entrance runs 100–5000ms",
+                ));
+            }
+        }
         if let Some(shadow) = &text.style.shadow {
             check_hex_color(&shadow.color)?;
             if shadow.offset_x.abs() > 50

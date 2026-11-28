@@ -195,6 +195,7 @@ export function drawTextClip(
   frame: { width: number; height: number },
   timelineWidth: number,
   alpha: number,
+  enterProgress = 1,
 ): TextLayout {
   const layout = textLayout(ctx, data, frame, timelineWidth);
   // A clip with no words takes no room: a line of nothing is not a line.
@@ -216,6 +217,17 @@ export function drawTextClip(
     ctx.translate(layout.centerX, layout.centerY);
     ctx.rotate((rotation * Math.PI) / 180);
     ctx.translate(-layout.centerX, -layout.centerY);
+  }
+  const enter = data.style.enter ?? "none";
+  const progress = Math.max(0, Math.min(1, enterProgress));
+  if (enter === "zoom" && progress < 1) {
+    const scale = 0.8 + 0.2 * progress;
+    ctx.translate(layout.centerX, layout.centerY);
+    ctx.scale(scale, scale);
+    ctx.translate(-layout.centerX, -layout.centerY);
+  } else if (enter !== "none" && progress < 1) {
+    const offset = (1 - progress) * frame.height * 0.08;
+    ctx.translate(0, enter === "slideUp" ? offset : -offset);
   }
   if (data.style.background) {
     ctx.fillStyle = data.style.background;

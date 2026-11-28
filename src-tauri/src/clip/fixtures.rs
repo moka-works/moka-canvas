@@ -113,6 +113,8 @@ pub fn text_style() -> TextClipStyle {
         letter_spacing: None,
         fade_ms: None,
         shadow: None,
+        enter: None,
+        enter_ms: None,
     }
 }
 

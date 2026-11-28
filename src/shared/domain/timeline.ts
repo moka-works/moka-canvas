@@ -352,6 +352,24 @@ export function checkClip(
           i18n.t("errors:timeline.textShadowInvalid"),
         );
     }
+    const enter = clip.text.style.enter;
+    if (
+      enter !== undefined &&
+      !["none", "zoom", "slideUp", "slideDown"].includes(enter)
+    )
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.textEnterInvalid"),
+      );
+    const enterMs = clip.text.style.enterMs;
+    if (
+      enterMs !== undefined &&
+      (!Number.isInteger(enterMs) || enterMs < 100 || enterMs > 5_000)
+    )
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.textEnterInvalid"),
+      );
   } else {
     if (!clip.assetId)
       throw new CommandError(

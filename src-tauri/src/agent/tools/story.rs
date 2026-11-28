@@ -3258,6 +3258,8 @@ fn text_clip(
                 letter_spacing: None,
                 fade_ms: None,
                 shadow: None,
+                enter: None,
+                enter_ms: None,
             },
         }),
     }

@@ -363,6 +363,8 @@ function encodeTextStyle(style: TextClipStyle): Record<string, unknown> {
       offsetY: asLong(style.shadow.offsetY),
       blur: asLong(style.shadow.blur),
     };
+  if (style.enter !== undefined) doc.enter = style.enter;
+  if (style.enterMs !== undefined) doc.enterMs = asLong(style.enterMs);
   return doc;
 }
 
@@ -1515,6 +1517,22 @@ function decodeTextStyle(value: unknown): TextClipStyle {
       blur: requireField(unwrapNumber(shadow.blur), "text.style.shadow.blur"),
     };
   }
+  const enter = doc.enter;
+  if (enter !== undefined) {
+    if (
+      enter !== "none" &&
+      enter !== "zoom" &&
+      enter !== "slideUp" &&
+      enter !== "slideDown"
+    )
+      throw new MokaCodecError(
+        "MOKA_BSON_INVALID",
+        `Text enter "${String(enter)}" is not one this build reads`,
+      );
+    style.enter = enter;
+  }
+  const enterMs = unwrapNumber(doc.enterMs);
+  if (enterMs !== undefined) style.enterMs = enterMs;
   return style as unknown as TextClipStyle;
 }
 

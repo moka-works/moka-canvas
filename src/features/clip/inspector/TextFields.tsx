@@ -454,6 +454,42 @@ export function TextFields({
       </div>
 
       <div className="clip-text-row">
+        <label className="clip-text-field clip-text-grow">
+          <Label mixed={isMixed("enter")}>{t("clip:textFields.enter")}</Label>
+          <select
+            aria-label={t("clip:textFields.enter")}
+            onChange={(event) =>
+              setStyle(
+                {
+                  enter: event.target.value as TextClipStyle["enter"],
+                },
+                true,
+              )
+            }
+            value={isMixed("enter") ? "" : (style.enter ?? "none")}
+          >
+            {isMixed("enter") && (
+              <option value="">{t("clip:common.mixed")}</option>
+            )}
+            <option value="none">{t("clip:textFields.enterNone")}</option>
+            <option value="zoom">{t("clip:textFields.enterZoom")}</option>
+            <option value="slideUp">{t("clip:textFields.enterSlideUp")}</option>
+            <option value="slideDown">
+              {t("clip:textFields.enterSlideDown")}
+            </option>
+          </select>
+        </label>
+        <NumberStepper
+          labelKey="clip:textFields.enterMs"
+          max={5_000}
+          min={100}
+          mixed={isMixed("enterMs")}
+          onCommit={(value) => setStyle({ enterMs: value }, true)}
+          value={isMixed("enterMs") ? null : (style.enterMs ?? 400)}
+        />
+      </div>
+
+      <div className="clip-text-row">
         <label className="clip-text-field">
           <Label mixed={isMixed("shadow")}>
             {t("clip:textFields.shadowColor")}
