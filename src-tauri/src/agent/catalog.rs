@@ -821,6 +821,13 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("atMs", "integer", "Split position"),
             ("keepTransitions", "boolean", "Rebuild neighbouring transitions"),
         ])),
+        command("clip.speed_ramp", "clip", ToolRisk::Write, "Replace a clip with constant-speed slices that ramp from one pace to another.", schema(&["timelineId", "clipId"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipId", "string", "Clip to ramp"),
+            ("fromSpeed", "number", "Pace at the clip's head, default 0.5"),
+            ("toSpeed", "number", "Pace at its tail, default 2"),
+            ("segments", "integer", "Slices, 2-8, default 6"),
+        ])),
         command("clip.remove", "clip", ToolRisk::Destroy, "Delete clips and their transitions. Requires confirm.", schema(&["timelineId", "clipIds", "confirm"], &[
             ("timelineId", "string", "Timeline id"),
             ("clipIds", "array", "Clips to delete"),

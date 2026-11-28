@@ -257,6 +257,7 @@ pub async fn command(
         "clip.move" => clip_move(moka, &args),
         "clip.trim" => clip_trim(moka, &args),
         "clip.split" => clip_split(moka, &args),
+        "clip.speed_ramp" => clip_speed_ramp(moka, &args),
         "clip.remove" => clip_remove(moka, &args),
         "clip.duplicate" => clip_duplicate(moka, &args),
         "clip.align" => clip_align(moka, &args),
@@ -1294,6 +1295,130 @@ fn clip_split(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError
     Ok(ToolOutcome::write(
         format!("Split {} clips at {at} ms", add_clips.len() / 2),
         json!({"clipIds": add_clips.iter().map(|clip| clip.id.clone()).collect::<Vec<_>>()}),
+        commands,
+    ))
+}
+
+fn clip_speed_ramp(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
+    let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
+    let clip = clip_of(timeline, args.req_str("clipId")?)?;
+    ensure_unlocked(timeline, &clip.track_id)?;
+    if clip.kind == TrackKind::Text {
+        return Err(ToolError::validation(
+            "a speed ramp needs material with a source window",
+        ));
+    }
+    let from = args.opt_f64("fromSpeed").unwrap_or(0.5);
+    let to = args.opt_f64("toSpeed").unwrap_or(2.0);
+    let slices = args.opt_i64("segments").unwrap_or(6).clamp(2, 8) as usize;
+    let source = clip.out_point_ms - clip.in_point_ms;
+    let duration = clip.duration_ms;
+    if source <= 0 || duration <= 0 {
+        return Err(ToolError::validation("the clip has no window to ramp"));
+    }
+    let raw: Vec<f64> = (0..slices)
+        .map(|index| from + (to - from) * index as f64 / (slices - 1) as f64)
+        .collect();
+    let mean = raw.iter().sum::<f64>() / raw.len() as f64;
+    let shape: Vec<f64> = raw
+        .iter()
+        .map(|speed| speed * source as f64 / (mean * duration as f64))
+        .collect();
+    if shape.iter().any(|speed| !(0.25..=4.0).contains(speed)) {
+        return Err(ToolError::validation(
+            "the ramp's shape falls outside the clip speed range",
+        ));
+    }
+
+    let now = now_iso();
+    let mut segments: Vec<TimelineClip> = Vec::new();
+    let mut at = 0i64;
+    let mut used = 0i64;
+    for (index, speed) in shape.iter().enumerate() {
+        let end = if index + 1 == slices {
+            duration
+        } else {
+            (duration as f64 * (index as i64 + 1) as f64 / slices as f64).round() as i64
+        };
+        let slice = end - at;
+        if slice <= 0 {
+            continue;
+        }
+        let span = if index + 1 == slices {
+            source - used
+        } else {
+            ((*speed * slice as f64).round() as i64).max(1)
+        };
+        if index + 1 < slices && used + span >= source {
+            return Err(ToolError::validation(
+                "the ramp cannot divide the clip's source window",
+            ));
+        }
+        let mut segment = clip.clone();
+        segment.id = crate::domain::new_id();
+        segment.start_ms = clip.start_ms + at;
+        segment.duration_ms = slice;
+        segment.in_point_ms = clip.in_point_ms + used;
+        segment.out_point_ms = clip.in_point_ms + used + span;
+        segment.speed = span as f64 / slice as f64;
+        segment.fade_in_ms = if index == 0 { clip.fade_in_ms } else { 0 };
+        segment.fade_out_ms = if index + 1 == slices {
+            clip.fade_out_ms
+        } else {
+            0
+        };
+        segment.updated_at = now.clone();
+        segments.push(segment);
+        at = end;
+        used += span;
+    }
+    if segments.len() < 2 {
+        return Err(ToolError::validation("the clip is too short to ramp"));
+    }
+
+    let last = segments.last().expect("two segments").id.clone();
+    let mut commands = Vec::new();
+    let after: Vec<TimelineTransition> = timeline
+        .transitions
+        .iter()
+        .filter(|transition| transition.after_clip_id == clip.id)
+        .cloned()
+        .collect();
+    if !after.is_empty() {
+        commands.push(DocumentCommand::RemoveTransitions {
+            timeline_id: timeline.id.clone(),
+            transition_ids: after
+                .iter()
+                .map(|transition| transition.id.clone())
+                .collect(),
+        });
+    }
+    commands.push(DocumentCommand::RemoveClips {
+        timeline_id: timeline.id.clone(),
+        clip_ids: vec![clip.id.clone()],
+    });
+    commands.push(DocumentCommand::AddClips {
+        timeline_id: timeline.id.clone(),
+        clips: segments.clone(),
+        seams: None,
+    });
+    if !after.is_empty() {
+        commands.push(DocumentCommand::AddTransitions {
+            timeline_id: timeline.id.clone(),
+            transitions: after
+                .into_iter()
+                .map(|mut transition| {
+                    transition.id = crate::domain::new_id();
+                    transition.after_clip_id = last.clone();
+                    transition.created_at = now.clone();
+                    transition
+                })
+                .collect(),
+        });
+    }
+    Ok(ToolOutcome::write(
+        format!("Ramped a clip into {} slices", segments.len()),
+        json!({"clipIds": segments.iter().map(|clip| clip.id.clone()).collect::<Vec<_>>()}),
         commands,
     ))
 }

@@ -232,6 +232,9 @@
     "tint": "色调",
     "selectHint": "选择片段进行调整"
   },
+  "ramp": {
+    "noRampableClips": "选中的片段不能做速度斜坡"
+  },
   "textPanel": {
     "clipGone": "用来识别的片段已被删除，字幕没有落轨",
     "diarize": "说话人分离",
@@ -337,6 +340,8 @@
     "speedLabel": "速度 ×",
     "speedLocked": "静帧按自身时长播放，没有可改变的速度",
     "speedSection": "速度",
+    "rampSlowToFast": "慢到快",
+    "rampFastToSlow": "快到慢",
     "start": "开始",
     "textSection": "文字",
     "tooFastToast": "片段太短，无法以该速度播放",
@@ -490,6 +495,7 @@
   "history": {
     "freezeFrame": "定格一帧",
     "reverseClips": "倒放片段",
+    "speedRamp": "速度斜坡",
     "fadeClip": "调整片段淡化",
     "setTrackGain": "把轨道音量设为 {{db}} dB",
     "soloTrack": "独奏轨道",

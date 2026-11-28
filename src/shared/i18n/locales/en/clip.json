@@ -232,6 +232,9 @@
     "tint": "Tint",
     "selectHint": "Select a clip to adjust"
   },
+  "ramp": {
+    "noRampableClips": "These clips cannot take a speed ramp"
+  },
   "textPanel": {
     "clipGone": "The clip that was recognized has been deleted, so nothing landed",
     "diarize": "Tell speakers apart",
@@ -337,6 +340,8 @@
     "speedLabel": "Speed ×",
     "speedLocked": "A still runs its own length, so it has no pace to change",
     "speedSection": "Speed",
+    "rampSlowToFast": "Slow to fast",
+    "rampFastToSlow": "Fast to slow",
     "start": "Start",
     "textSection": "Text",
     "tooFastToast": "Too short to run that fast",
@@ -490,6 +495,7 @@
   "history": {
     "freezeFrame": "Freeze a frame",
     "reverseClips": "Reverse clips",
+    "speedRamp": "Speed ramp",
     "fadeClip": "Change a clip's fade",
     "setTrackGain": "Set a row's level to {{db}} dB",
     "soloTrack": "Solo a row",

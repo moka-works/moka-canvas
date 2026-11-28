@@ -1,6 +1,8 @@
 import {
+  MAX_CLIP_SPEED,
   MAX_CLIPS_PER_COMMAND,
   MIN_CLIP_DURATION_MS,
+  MIN_CLIP_SPEED,
   TIMELINE_NAME_MAX,
   createClipFromAsset,
   newId,
@@ -436,6 +438,123 @@ export function reverseSelection(): void {
       })),
     },
   ]);
+}
+
+/** A ramp's shape: six constant-speed slices that average the clip's own pace. */
+const RAMP_SLICES = 6;
+
+/**
+ * The commands that replace one clip with constant-speed slices whose speeds
+ * run from `from` to `to`. The slice speeds are scaled so their source spans
+ * add up to the clip's own window, which keeps every slice's timing identity
+ * and lets the preview and the exporter read them as ordinary clips.
+ */
+function rampCommandsFor(
+  timeline: TimelineDocument,
+  clip: TimelineClip,
+  from: number,
+  to: number,
+): DocumentCommand[] {
+  const duration = clip.durationMs;
+  const source = clip.outPointMs - clip.inPointMs;
+  if (duration <= 0 || source <= 0 || clip.kind === "text") return [];
+  const raw = Array.from(
+    { length: RAMP_SLICES },
+    (_, index) => from + ((to - from) * index) / (RAMP_SLICES - 1),
+  );
+  const mean = raw.reduce((sum, speed) => sum + speed, 0) / raw.length;
+  const shape = raw.map((speed) => (speed * source) / (mean * duration));
+  if (shape.some((speed) => speed < MIN_CLIP_SPEED || speed > MAX_CLIP_SPEED))
+    return [];
+
+  const now = nowIso();
+  const segments: TimelineClip[] = [];
+  let at = 0;
+  let used = 0;
+  for (let index = 0; index < RAMP_SLICES; index += 1) {
+    const end =
+      index + 1 === RAMP_SLICES
+        ? duration
+        : Math.round((duration * (index + 1)) / RAMP_SLICES);
+    const slice = end - at;
+    if (slice <= 0) continue;
+    const span =
+      index + 1 === RAMP_SLICES
+        ? source - used
+        : Math.max(1, Math.round(shape[index] * slice));
+    if (index + 1 < RAMP_SLICES && used + span >= source) return [];
+    const segment = {
+      ...clip,
+      id: newId(),
+      startMs: clip.startMs + at,
+      durationMs: slice,
+      inPointMs: clip.inPointMs + used,
+      outPointMs: clip.inPointMs + used + span,
+      speed: span / slice,
+      fadeInMs: index === 0 ? clip.fadeInMs : 0,
+      fadeOutMs: index + 1 === RAMP_SLICES ? clip.fadeOutMs : 0,
+      updatedAt: now,
+    };
+    segments.push(segment);
+    at = end;
+    used += span;
+  }
+  if (segments.length < 2) return [];
+
+  const last = segments[segments.length - 1];
+  const commands: DocumentCommand[] = [];
+  const after = timeline.transitions.filter(
+    (transition) => transition.afterClipId === clip.id,
+  );
+  if (after.length > 0)
+    commands.push({
+      type: "removeTransitions",
+      timelineId: timeline.id,
+      transitionIds: after.map((transition) => transition.id),
+    });
+  commands.push({
+    type: "removeClips",
+    timelineId: timeline.id,
+    clipIds: [clip.id],
+  });
+  commands.push({
+    type: "addClips",
+    timelineId: timeline.id,
+    clips: segments,
+    seams: undefined,
+  });
+  if (after.length > 0)
+    commands.push({
+      type: "addTransitions",
+      timelineId: timeline.id,
+      transitions: after.map((transition) => ({
+        ...transition,
+        id: newId(),
+        afterClipId: last.id,
+        createdAt: now,
+      })),
+    });
+  return commands;
+}
+
+/** Gives each chosen clip a quick start and a slow end, or the other way. */
+export function rampSelection(direction: "slowToFast" | "fastToSlow"): void {
+  const timeline = activeTimeline();
+  if (!timeline) return;
+  const clips = selectedClips(
+    timeline,
+    useClipStore.getState().selection,
+  ).filter((clip) => !isLocked(timeline, clip));
+  if (clips.length === 0) return;
+  const [from, to] = direction === "slowToFast" ? [0.5, 2] : [2, 0.5];
+  const commands = clips.flatMap((clip) =>
+    rampCommandsFor(timeline, clip, from, to),
+  );
+  if (commands.length === 0) {
+    toast("error", i18n.t("clip:ramp.noRampableClips"));
+    return;
+  }
+  execute(i18n.t("clip:history.speedRamp"), commands);
 }
 
 /** Holds the picture under the playhead for a couple of seconds. */

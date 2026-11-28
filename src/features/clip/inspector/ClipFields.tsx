@@ -26,6 +26,7 @@ import {
   duplicateSelection,
   materialHoldsSound,
   materialOf,
+  rampSelection,
   splitSelectionAtPlayhead,
 } from "../interactions/clipActions";
 import {
@@ -575,6 +576,16 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
           onCommit={applySpeed}
           value={speed}
         />
+        {!speedLocked && (
+          <div className="clip-inspector-speed">
+            <button onClick={() => rampSelection("slowToFast")} type="button">
+              {t("clip:clipFields.rampSlowToFast")}
+            </button>
+            <button onClick={() => rampSelection("fastToSlow")} type="button">
+              {t("clip:clipFields.rampFastToSlow")}
+            </button>
+          </div>
+        )}
         {speedLocked && (
           <p className="inspector-note">{t("clip:clipFields.speedLocked")}</p>
         )}
