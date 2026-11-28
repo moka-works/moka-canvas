@@ -6300,6 +6300,24 @@ body.is-dragging-split {
   padding: 4px 6px;
 }
 
+.clip-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 0;
+}
+
+.clip-levels-list li {
+  display: grid;
+  font-size: 12px;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
 .clip-export-progress {
   display: grid;
   gap: 6px;

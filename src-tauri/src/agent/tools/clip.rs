@@ -2271,11 +2271,72 @@ pub async fn effect(
             ))
         }
         "timeline.export" => export(state, session, input).await,
+        "clip.balance_levels" => balance_levels(state, session, input).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not a cutting-room effect"),
         )),
     }
+}
+
+async fn balance_levels(
+    state: &ApiState,
+    session: &ProjectSession,
+    input: &Value,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new("clip.balance_levels", input)?;
+    let timeline_id = args.req_str("timelineId")?.to_string();
+    let clip_ids = args.opt_strings("clipIds");
+    let apply = args.opt_bool("apply", false);
+    let capabilities = state.clip_capabilities();
+    let program = capabilities.path.clone().ok_or_else(|| {
+        ToolError::new(
+            "FFMPEG_UNAVAILABLE",
+            capabilities
+                .reason
+                .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+        )
+    })?;
+    let opened = session
+        .0
+        .current()
+        .await?
+        .ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?;
+    let timeline = super::timeline_of(&opened.moka, &timeline_id)?.clone();
+    let report =
+        crate::clip::levels::balance(&program, &opened.root, &opened.moka, &timeline, &clip_ids)
+            .await;
+    let data = serde_json::to_value(&report)
+        .map_err(|error| ToolError::new("INTERNAL", error.to_string()))?;
+    if apply && !report.suggestions.is_empty() {
+        let commands = vec![DocumentCommand::UpdateClips {
+            timeline_id,
+            patches: report
+                .suggestions
+                .iter()
+                .map(|suggestion| ClipPatchEntry {
+                    clip_id: suggestion.clip_id.clone(),
+                    patch: ClipPatch {
+                        volume: Some(suggestion.volume),
+                        ..Default::default()
+                    },
+                })
+                .collect(),
+        }];
+        return Ok(ToolOutcome::write(
+            format!("Levelled {} clips", report.suggestions.len()),
+            data,
+            commands,
+        ));
+    }
+    Ok(ToolOutcome::read(
+        format!(
+            "Measured {} clips; {} could not be read",
+            report.suggestions.len(),
+            report.failures.len()
+        ),
+        data,
+    ))
 }
 
 async fn export(

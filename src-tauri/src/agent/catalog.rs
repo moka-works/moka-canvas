@@ -808,6 +808,11 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("atMs", "integer", "The frame to hold"),
             ("durationMs", "integer", "How long to hold it, default 2000"),
         ])),
+        command("clip.balance_levels", "clip", ToolRisk::Write, "Measure the chosen clips' loudness and suggest volume gains; apply writes them.", schema(&["timelineId"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipIds", "array", "Clips to measure; omit for every sound clip"),
+            ("apply", "boolean", "Write the suggested volumes as one step"),
+        ])),
         command("clip.update", "clip", ToolRisk::Write, "Change clip label, volume, fades, opacity, filter, colour adjustments, transform, or text. Not position or timing.", schema(&["timelineId", "clipId"], &[
             ("timelineId", "string", "Timeline id"),
             ("clipId", "string", "Clip id"),

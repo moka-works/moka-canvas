@@ -253,6 +253,15 @@
   "ramp": {
     "noRampableClips": "These clips cannot take a speed ramp"
   },
+  "levels": {
+    "title": "Even out levels",
+    "note": "Each chosen sound is measured; the median loudness is the target.",
+    "measuring": "Measuring the chosen sounds…",
+    "none": "No sound clips were measured",
+    "apply": "Apply the gains",
+    "applied": "Even out clip levels",
+    "open": "Even out levels"
+  },
   "textPanel": {
     "clipGone": "The clip that was recognized has been deleted, so nothing landed",
     "diarize": "Tell speakers apart",

@@ -16,6 +16,7 @@ pub mod ass;
 pub mod audio;
 pub mod fonts;
 pub mod jobs;
+pub mod levels;
 pub mod locate;
 pub mod plan;
 pub mod runner;

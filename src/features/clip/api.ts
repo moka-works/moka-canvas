@@ -43,9 +43,35 @@ export interface ClipExportTask {
   savedTo?: string;
 }
 
+export interface LevelSuggestion {
+  clipId: string;
+  label: string;
+  lufs: number;
+  peak: number;
+  gainDb: number;
+  volume: number;
+}
+
+export interface LevelReport {
+  suggestions: LevelSuggestion[];
+  failures: { clipId: string; message: string }[];
+}
+
 export const clipApi = {
   capabilities(signal?: AbortSignal): Promise<ClipCapabilities> {
     return http.request<ClipCapabilities>("/api/v1/clip/capabilities", {
+      signal,
+    });
+  },
+
+  levels(
+    timelineId: TimelineId,
+    clipIds: string[],
+    signal?: AbortSignal,
+  ): Promise<LevelReport> {
+    return http.request<LevelReport>("/api/v1/clip/levels", {
+      method: "POST",
+      body: { timelineId, clipIds },
       signal,
     });
   },

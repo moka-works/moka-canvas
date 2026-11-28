@@ -34,6 +34,7 @@ import {
   selectedClips,
   splitSelectionAtPlayhead,
 } from "../interactions/clipActions";
+import { openLevelsDialog } from "../panels/LevelsDialog";
 import { useClipStore } from "../stores/clipStore";
 import { editCue, newCueAt } from "../interactions/textActions";
 
@@ -287,6 +288,13 @@ export function TimelineMenu({
             onSelect={() => {
               onClose();
               pasteGrade();
+            }}
+          />
+          <MenuItem
+            label={t("clip:levels.open")}
+            onSelect={() => {
+              onClose();
+              openLevelsDialog();
             }}
           />
           {blank && blankTrack && (

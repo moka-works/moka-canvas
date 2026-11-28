@@ -2658,6 +2658,51 @@ pub async fn clip_capabilities(State(state): State<ApiState>) -> Json<ClipCapabi
 /// Answers with a handle at once — a render takes minutes — and the plan is
 /// built before the handle is handed out, so a timeline that cannot be
 /// rendered is refused here rather than inside a task nobody is watching.
+pub async fn clip_levels(
+    State(state): State<ApiState>,
+    session: ProjectSession,
+    json: Result<Json<crate::api::dto::ClipLevelsRequest>, JsonRejection>,
+) -> Result<Json<crate::clip::levels::LevelReport>, Problem> {
+    let Json(request) = json_or_problem(json)?;
+    let capabilities = state.clip_capabilities();
+    let program = capabilities.path.clone().ok_or_else(|| {
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "FFMPEG_UNAVAILABLE",
+            capabilities
+                .reason
+                .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+        )
+    })?;
+    let opened = session.0.current().await?.ok_or_else(project_not_open)?;
+    let timeline = opened
+        .moka
+        .timelines
+        .as_ref()
+        .and_then(|timelines| {
+            timelines
+                .iter()
+                .find(|timeline| timeline.id == request.timeline_id)
+        })
+        .cloned()
+        .ok_or_else(|| {
+            Problem::new(
+                StatusCode::NOT_FOUND,
+                "TIMELINE_NOT_FOUND",
+                "Timeline not found",
+            )
+        })?;
+    let report = crate::clip::levels::balance(
+        &program,
+        &opened.root,
+        &opened.moka,
+        &timeline,
+        &request.clip_ids,
+    )
+    .await;
+    Ok(Json(report))
+}
+
 pub async fn start_clip_export(
     State(state): State<ApiState>,
     session: ProjectSession,

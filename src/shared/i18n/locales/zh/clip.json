@@ -253,6 +253,15 @@
   "ramp": {
     "noRampableClips": "选中的片段不能做速度斜坡"
   },
+  "levels": {
+    "title": "响度均衡",
+    "note": "逐个测量所选声音，以中位响度为目标。",
+    "measuring": "正在测量所选声音…",
+    "none": "没有测量到声音片段",
+    "apply": "应用这些增益",
+    "applied": "均衡片段响度",
+    "open": "响度均衡"
+  },
   "textPanel": {
     "clipGone": "用来识别的片段已被删除，字幕没有落轨",
     "diarize": "说话人分离",

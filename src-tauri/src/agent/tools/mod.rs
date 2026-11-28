@@ -262,6 +262,7 @@ pub async fn run_command(
         | "clip.remove"
         | "clip.duplicate"
         | "clip.align"
+        | "clip.balance_levels"
         | "clip.add_text"
         | "clip.import_srt"
         | "clip.apply_transcript"
