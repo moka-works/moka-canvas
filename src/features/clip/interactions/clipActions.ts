@@ -241,9 +241,12 @@ export function clearSelection(): void {
 
 /** What was copied from a cut, kept for the session rather than on disk. */
 let clipboard: TimelineClip[] | null = null;
+/** The cut the clipboard came from, so its rows can be found in another. */
+let clipboardTimelineId: TimelineId | null = null;
 
 export function clearClipboard(): void {
   clipboard = null;
+  clipboardTimelineId = null;
 }
 
 export function clipboardHasContent(): boolean {
@@ -268,6 +271,7 @@ export function copySelection(): boolean {
   const clips = timeline.clips.filter((clip) => chosen.has(clip.id));
   if (clips.length === 0) return false;
   clipboard = clips.map(copyOf);
+  clipboardTimelineId = timeline.id;
   return true;
 }
 
@@ -717,13 +721,39 @@ export function pasteAtPlayhead(): void {
   );
   const shift = atMs - startMs;
   const now = nowIso();
-  const clips = clipboard.map((clip) => ({
-    ...copyOf(clip),
-    id: newId(),
-    startMs: clip.startMs + shift,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  const source = (useProjectStore.getState().moka?.timelines ?? []).find(
+    (each) => each.id === clipboardTimelineId,
+  );
+  const trackFor = (trackId: TrackId): TrackId | null => {
+    if (timeline.tracks.some((track) => track.id === trackId)) return trackId;
+    const sourceTrack = source?.tracks.find((track) => track.id === trackId);
+    if (!sourceTrack) return null;
+    const ofKind = source!.tracks.filter(
+      (track) => track.kind === sourceTrack.kind,
+    );
+    const order = ofKind.findIndex((track) => track.id === trackId);
+    const choices = timeline.tracks.filter(
+      (track) => track.kind === sourceTrack.kind,
+    );
+    return (choices[order] ?? choices[0])?.id ?? null;
+  };
+  const landed: TimelineClip[] = [];
+  for (const clip of clipboard) {
+    const trackId = trackFor(clip.trackId);
+    if (trackId === null) {
+      toast("error", i18n.t("clip:actions.pasteNoTrack"));
+      return;
+    }
+    landed.push({
+      ...copyOf(clip),
+      id: newId(),
+      trackId,
+      startMs: clip.startMs + shift,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  const clips = landed;
   const placement = useClipStore.getState().placement;
   const done = execute(i18n.t("clip:history.pasteClips"), [
     {

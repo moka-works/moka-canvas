@@ -478,6 +478,7 @@
     "audioOnAudioTrack": "An audio file goes on an audio track",
     "durationUnknown": "Duration unknown — the clip runs 4s; trim it to fit",
     "noVideoTrack": "There is no video track to insert into",
+    "pasteNoTrack": "The destination cut has no row these clips can land on",
     "playheadNotOverClip": "The playhead is not over the selected clip",
     "seamTooShort": "These clips are too short for a transition",
     "textClipsOnTextPage": "Text clips are made on the Text page",

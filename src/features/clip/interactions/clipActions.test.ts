@@ -1122,6 +1122,42 @@ describe("the clipboard and ripple delete", () => {
     expect(cut().clips[0].startMs).toBe(0);
   });
 
+  it("pastes into another cut by finding its rows of the same kind", () => {
+    const ids = cutFixtureIds();
+    const moka = buildCutMokaFile();
+    const source = moka.timelines!.find((each) => each.id === ids.timeline)!;
+    const target: TimelineDocument = {
+      ...source,
+      id: "timeline-second",
+      name: "Second cut",
+      tracks: source.tracks.map((track) => ({
+        ...track,
+        id: `${track.id}-second`,
+        locked: false,
+      })),
+      clips: [],
+      transitions: [],
+    };
+    moka.timelines!.push(target);
+    open(moka, {
+      timelineId: ids.timeline,
+      clipIds: [ids.clipA, ids.clipC],
+      playheadMs: 0,
+    });
+    expect(copySelection()).toBe(true);
+    open(moka, { timelineId: target.id, playheadMs: 0 });
+    pasteAtPlayhead();
+
+    const landed = cut().clips;
+    expect(landed).toHaveLength(2);
+    expect(landed.find((clip) => clip.kind === "video")!.trackId).toBe(
+      `${ids.videoTrack}-second`,
+    );
+    expect(landed.find((clip) => clip.kind === "audio")!.trackId).toBe(
+      `${ids.audioTrack}-second`,
+    );
+  });
+
   it("ripple deletes the selection and pulls what follows back", () => {
     const ids = timelineIds();
     open(buildTimelineMokaFile(), {

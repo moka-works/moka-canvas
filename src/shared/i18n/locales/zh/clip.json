@@ -478,6 +478,7 @@
     "audioOnAudioTrack": "音频文件应放在音频轨道上",
     "durationUnknown": "时长未知——片段按 4 秒放置；请修剪到合适长度",
     "noVideoTrack": "没有可插入的视频轨道",
+    "pasteNoTrack": "目标时间线没有可放下这些片段的轨道",
     "playheadNotOverClip": "播放头不在所选片段上",
     "seamTooShort": "这些片段太短，无法添加转场",
     "textClipsOnTextPage": "文字片段在文字页面创建",
