@@ -224,6 +224,39 @@ pub fn build_plan(
     let ranged = range_start > 0 || range_end < cut_end;
     let duration_ms = range_end - range_start;
     let any_solo = timeline.tracks.iter().any(|track| track.solo == Some(true));
+    // Each row that ducks gathers the stretches the row it follows speaks.
+    // The exporter lowers it through those stretches with a volume envelope.
+    let mut duck_windows: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
+    for track in &timeline.tracks {
+        let Some(target_id) = &track.duck_under else {
+            continue;
+        };
+        let Some(target) = track_of(timeline, target_id) else {
+            continue;
+        };
+        if target.muted || (any_solo && target.solo != Some(true)) {
+            continue;
+        }
+        let speaking: Vec<(i64, i64)> = timeline
+            .clips
+            .iter()
+            .filter(|clip| {
+                clip.track_id == *target_id
+                    && clip.kind != TrackKind::Text
+                    && !clip.muted
+                    && clip.volume > 0.0
+            })
+            .map(|clip| {
+                (
+                    clip.start_ms,
+                    clip.start_ms.saturating_add(clip.duration_ms),
+                )
+            })
+            .collect();
+        if !speaking.is_empty() {
+            duck_windows.insert(track.id.clone(), speaking);
+        }
+    }
 
     // -- the inputs, and how many times each is read --------------------------
     let mut inputs: Vec<InputPlan> = Vec::new();
@@ -510,6 +543,10 @@ offset={offset}[{merged}]",
             trim,
             transition_role(timeline, clip, track),
             track.and_then(|track| track.gain_db),
+            duck_windows
+                .get(&clip.track_id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
         );
         lines.push(format!("[{source}]{filters}[{label}]"));
         voices.push(label);
@@ -853,6 +890,7 @@ fn audio_filters(
     trim: bool,
     seam: SeamRole,
     track_gain_db: Option<f64>,
+    duck_windows: &[(i64, i64)],
 ) -> String {
     let mut parts: Vec<String> = Vec::new();
     if trim {
@@ -910,6 +948,23 @@ fn audio_filters(
     // Placed on the timeline's clock, in every channel: a block that starts
     // late is silent before it, not compressed into the mix's head.
     parts.push(format!("adelay={}:all=1", clip.start_ms.max(0)));
+    if !duck_windows.is_empty() {
+        let speaking = duck_windows
+            .iter()
+            .map(|(start, end)| {
+                format!(
+                    "between(t,{start},{end})",
+                    start = num(*start as f64 / 1000.0),
+                    end = num(*end as f64 / 1000.0)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("+");
+        parts.push(format!(
+            "volume=volume='if(gt({speaking},0),{level},1)':eval=frame",
+            level = num(10f64.powf(-12.0 / 20.0))
+        ));
+    }
     parts.join(",")
 }
 
@@ -1075,6 +1130,29 @@ mod tests {
         assert!(
             plan.graph
                 .contains("[vout]trim=start=1:end=3,setpts=PTS-STARTPTS[vout_range]"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
+    fn a_ducked_row_lowers_itself_while_the_other_speaks() {
+        let world = world(&[sound()]);
+        let mut music_track = fixtures::track("t1", TrackKind::Audio);
+        music_track.duck_under = Some("t2".to_string());
+        let voice_track = fixtures::track("t2", TrackKind::Audio);
+        let music = fixtures::material("c1", "t1", TrackKind::Audio, "a2", 0, 4_000);
+        let voice = fixtures::material("c2", "t2", TrackKind::Audio, "a2", 1_000, 1_000);
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![music_track, voice_track],
+            vec![music, voice],
+            Vec::new(),
+        );
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert!(
+            plan.graph
+                .contains("volume=volume='if(gt(between(t,1,2),0),0.251,1)':eval=frame"),
             "{}",
             plan.graph
         );

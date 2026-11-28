@@ -2591,6 +2591,7 @@ fn assemble(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
         locked: false,
         gain_db: None,
         solo: None,
+        duck_under: None,
         created_at: now.clone(),
     }];
     let mut clips: Vec<TimelineClip> = Vec::new();
@@ -2768,6 +2769,7 @@ fn assemble(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
             locked: false,
             gain_db: None,
             solo: None,
+            duck_under: None,
             created_at: now.clone(),
         });
         for act in &chapter.acts {
@@ -3154,6 +3156,7 @@ fn audio_track(id: &str, name: &str, now: &str) -> TimelineTrack {
         locked: false,
         gain_db: None,
         solo: None,
+        duck_under: None,
         created_at: now.to_string(),
     }
 }

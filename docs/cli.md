@@ -85,6 +85,9 @@ moka --project ./lake tools call clip.speed_ramp \
 # 轨道排序：index 0 在堆栈底部
 moka --project ./lake tools call timeline.move_track \
   --input '{"timelineId":"tl_1","trackId":"tr_v2","index":0}'
+# 闪避：音乐轨在对白轨说话时自动压低 12 dB
+moka --project ./lake tools call timeline.update_track \
+  --input '{"timelineId":"tl_1","trackId":"tr_music","duckUnder":"tr_voice"}'
 moka --project ./lake tools call clip.slide --input '{"timelineId":"tl_1","moves":[{"clipId":"cl_2","byMs":200}]}'
 moka --project ./lake tools call clip.roll --input '{"timelineId":"tl_1","afterClipId":"cl_1","byMs":200}'
 # 在任意位置落片：fit 只接受空位；overwrite 裁/切底下；ripple 整体后移

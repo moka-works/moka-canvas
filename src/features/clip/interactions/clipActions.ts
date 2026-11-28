@@ -1602,6 +1602,22 @@ export function setTrackGain(
   ]);
 }
 
+/** Lowers a row under another audio row, or stops doing so. */
+export function setTrackDuck(
+  timeline: TimelineDocument,
+  trackId: TrackId,
+  under: TrackId | null,
+): void {
+  execute(i18n.t("clip:history.setTrackDuck"), [
+    {
+      type: "updateTrack",
+      timelineId: timeline.id,
+      trackId,
+      patch: under === null ? { clearDuckUnder: true } : { duckUnder: under },
+    },
+  ]);
+}
+
 /** A row's new name, or nothing done when it is not a name. */
 export function renameTrack(
   timeline: TimelineDocument,

@@ -5455,6 +5455,17 @@ body.is-dragging-split {
   width: 38px;
 }
 
+.clip-tl-track-duck {
+  background: transparent;
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 9px;
+  height: 18px;
+  max-width: 64px;
+  padding: 0 2px;
+}
+
 .clip-tl-track-gain:focus {
   border-color: var(--primary);
   color: var(--ink);

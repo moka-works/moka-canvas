@@ -10,6 +10,7 @@ import {
   audibleClipsAt,
   audioEngine,
   trackGain,
+  trackGainAt,
   clipGainAt,
   needsResync,
   transitionGain,
@@ -54,6 +55,26 @@ function track(patch: Partial<TimelineTrack> = {}): TimelineTrack {
     ...patch,
   };
 }
+
+describe("ducking under another row", () => {
+  it("lowers the row only while the row it follows speaks", () => {
+    const music = track({ id: "music", duckUnder: "voice" });
+    const timeline: TimelineDocument = {
+      id: "timeline-1",
+      name: "Cut",
+      schemaVersion: 2,
+      settings: { fps: 30, width: 1920, height: 1080, background: "#000000" },
+      tracks: [music, track({ id: "voice" })],
+      clips: [clip({ trackId: "voice", startMs: 1_000, durationMs: 1_000 })],
+      transitions: [],
+      createdAt: T0,
+      updatedAt: T0,
+    };
+    expect(trackGainAt(timeline, music, 500)).toBe(1);
+    expect(trackGainAt(timeline, music, 1_500)).toBeCloseTo(10 ** (-12 / 20));
+    expect(trackGainAt(timeline, music, 3_000)).toBe(1);
+  });
+});
 
 describe("the level a clip's sound carries", () => {
   it("is the clip's own volume where nothing fades", () => {

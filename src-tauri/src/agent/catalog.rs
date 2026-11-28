@@ -710,6 +710,7 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("locked", "boolean", "Lock the track against clip edits"),
             ("gainDb", "number", "Row level, −60 to 12 dB"),
             ("solo", "boolean", "Hear only soloed rows"),
+            ("duckUnder", "string", "Audio track id to lower under; null clears it"),
         ])),
         command("timeline.move_track", "clip", ToolRisk::Write, "Move a track within the stack, clips included.", schema(&["timelineId", "trackId", "index"], &[
             ("timelineId", "string", "Timeline id"),

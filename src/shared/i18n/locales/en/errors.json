@@ -89,6 +89,7 @@
     "trackIdExists": "Track id already exists",
     "trackLimitReached": "Track limit reached",
     "trackGainOutside": "A row's level runs −60 to 12 dB",
+    "duckTargetInvalid": "A row can duck under another audio row",
     "trackNameInvalid": "Track name is empty or too long",
     "trackNotEmpty": "That track still holds clips",
     "trackNotFound": "Track not found",

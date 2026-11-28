@@ -221,6 +221,7 @@
   "filters": {
     "lut": "LUT",
     "noLut": "No LUT",
+    "duckingApprox": "Ducking is approximated by dialogue timing in this preview",
     "lutIntensity": "LUT strength",
     "gradeOff": "Turn grade off",
     "gradeOn": "Turn grade on",
@@ -466,6 +467,8 @@
   },
   "trackHeaders": {
     "gain": "{{name}} level in dB",
+    "duckUnder": "Duck {{name}} under",
+    "duckNone": "No ducking",
     "soloTrack": "Solo {{name}}",
     "unsoloTrack": "Stop soloing {{name}}",
     "hideTrack": "Hide {{name}}",
@@ -509,6 +512,7 @@
     "speedRamp": "Speed ramp",
     "fadeClip": "Change a clip's fade",
     "setTrackGain": "Set a row's level to {{db}} dB",
+    "setTrackDuck": "Set track ducking",
     "soloTrack": "Solo a row",
     "unsoloTrack": "Stop soloing a row",
     "addClip": "Add clip",

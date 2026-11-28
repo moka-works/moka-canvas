@@ -873,6 +873,19 @@ test("a row is soloed and levelled from its header", async ({ page }) => {
   await expect(gain).toHaveValue("-6.0");
   await expect(solo).toHaveAttribute("aria-pressed", "true");
 
+  // A second sound row can duck under the first; the choice is one command.
+  await audioHeader.click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Track menu" })
+    .getByRole("menuitem", { name: "Add track above", exact: true })
+    .click();
+  const second = page.locator(".clip-tl-header-row").filter({
+    has: page.locator(".clip-tl-track-name", { hasText: /^Audio 2$/ }),
+  });
+  const duck = second.getByTestId("track-duck");
+  await duck.selectOption({ label: "Audio 1" });
+  await expect(duck).not.toHaveValue("");
+
   forgetHome(home);
 });
 

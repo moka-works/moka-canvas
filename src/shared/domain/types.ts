@@ -240,6 +240,8 @@ export interface TimelineTrack {
   gainDb?: number;
   /** While any row is soloed, only soloed rows are heard. */
   solo?: boolean;
+  /** A row this one lowers itself under while its clips speak. */
+  duckUnder?: TrackId;
   createdAt: IsoTimestamp;
 }
 
@@ -1820,9 +1822,19 @@ export type DocumentCommand =
       patch: Partial<
         Pick<
           TimelineTrack,
-          "name" | "muted" | "hidden" | "locked" | "gainDb" | "solo"
+          | "name"
+          | "muted"
+          | "hidden"
+          | "locked"
+          | "gainDb"
+          | "solo"
+          | "duckUnder"
         >
-      > & { clearGainDb?: boolean; clearSolo?: boolean };
+      > & {
+        clearGainDb?: boolean;
+        clearSolo?: boolean;
+        clearDuckUnder?: boolean;
+      };
     }
   /**
    * Clips land together — a division or a paste arrives as many clips in one

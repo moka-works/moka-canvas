@@ -422,6 +422,7 @@ function encodeTrack(track: TimelineTrack): Record<string, unknown> {
     locked: track.locked,
     ...(track.gainDb !== undefined ? { gainDb: track.gainDb } : {}),
     ...(track.solo !== undefined ? { solo: track.solo } : {}),
+    ...(track.duckUnder !== undefined ? { duckUnder: track.duckUnder } : {}),
     createdAt: track.createdAt,
   };
 }
@@ -1610,6 +1611,9 @@ function decodeTrack(value: unknown): TimelineTrack {
           gainDb: requireField(unwrapNumber(doc.gainDb), "tracks[].gainDb"),
         }),
     ...(doc.solo === undefined ? {} : { solo: Boolean(doc.solo) }),
+    ...(doc.duckUnder === undefined
+      ? {}
+      : { duckUnder: asString(doc.duckUnder, "tracks[].duckUnder") }),
     createdAt: asString(doc.createdAt, "tracks[].createdAt"),
   };
 }

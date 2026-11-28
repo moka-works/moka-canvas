@@ -200,6 +200,7 @@ fn empty_timeline(id: &str, name: &str) -> TimelineDocument {
         locked: false,
         gain_db: None,
         solo: None,
+        duck_under: None,
         created_at: now.clone(),
     };
     TimelineDocument {

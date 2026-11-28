@@ -2433,12 +2433,40 @@ function applyOne(
           "VALIDATION_FAILED",
           i18n.t("errors:command.trackGainOutside"),
         );
+      if (
+        command.patch.duckUnder !== undefined &&
+        command.patch.duckUnder !== null
+      ) {
+        const target = timeline.tracks.find(
+          (held) => held.id === command.patch.duckUnder,
+        );
+        if (
+          track.kind !== "audio" ||
+          target === undefined ||
+          target.kind !== "audio" ||
+          target.id === track.id
+        )
+          throw new CommandError(
+            "VALIDATION_FAILED",
+            i18n.t("errors:command.duckTargetInvalid"),
+          );
+      }
       const previous: Partial<
         Pick<
           TimelineTrack,
-          "name" | "muted" | "hidden" | "locked" | "gainDb" | "solo"
+          | "name"
+          | "muted"
+          | "hidden"
+          | "locked"
+          | "gainDb"
+          | "solo"
+          | "duckUnder"
         >
-      > & { clearGainDb?: boolean; clearSolo?: boolean } = {};
+      > & {
+        clearGainDb?: boolean;
+        clearSolo?: boolean;
+        clearDuckUnder?: boolean;
+      } = {};
       if (command.patch.name !== undefined) previous.name = track.name;
       if (command.patch.muted !== undefined) previous.muted = track.muted;
       if (command.patch.hidden !== undefined) previous.hidden = track.hidden;
@@ -2457,6 +2485,13 @@ function applyOne(
         if (track.solo === undefined) previous.clearSolo = true;
         else previous.solo = track.solo;
       }
+      if (
+        command.patch.duckUnder !== undefined ||
+        command.patch.clearDuckUnder === true
+      ) {
+        if (track.duckUnder === undefined) previous.clearDuckUnder = true;
+        else previous.duckUnder = track.duckUnder;
+      }
       const tracks = timeline.tracks.map((held) => {
         if (held.id !== track.id) return held;
         const updated = { ...held };
@@ -2472,6 +2507,10 @@ function applyOne(
         else if (command.patch.clearGainDb === true) delete updated.gainDb;
         if (command.patch.solo !== undefined) updated.solo = command.patch.solo;
         else if (command.patch.clearSolo === true) delete updated.solo;
+        if (command.patch.duckUnder !== undefined)
+          updated.duckUnder = command.patch.duckUnder;
+        else if (command.patch.clearDuckUnder === true)
+          delete updated.duckUnder;
         return updated;
       });
       return {

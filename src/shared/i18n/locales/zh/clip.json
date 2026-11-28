@@ -221,6 +221,7 @@
   "filters": {
     "lut": "LUT",
     "noLut": "无 LUT",
+    "duckingApprox": "预览按对白时间近似闪避",
     "lutIntensity": "LUT 强度",
     "gradeOff": "关闭调色",
     "gradeOn": "开启调色",
@@ -466,6 +467,8 @@
   },
   "trackHeaders": {
     "gain": "{{name}} 音量（dB）",
+    "duckUnder": "{{name}} 在说话时压低",
+    "duckNone": "不闪避",
     "soloTrack": "独奏 {{name}}",
     "unsoloTrack": "取消独奏 {{name}}",
     "hideTrack": "隐藏 {{name}}",
@@ -509,6 +512,7 @@
     "speedRamp": "速度斜坡",
     "fadeClip": "调整片段淡化",
     "setTrackGain": "把轨道音量设为 {{db}} dB",
+    "setTrackDuck": "设置轨道闪避",
     "soloTrack": "独奏轨道",
     "unsoloTrack": "取消独奏轨道",
     "addClip": "添加片段",

@@ -13,7 +13,11 @@ import {
   VolumeIcon,
 } from "../components/ClipIcons";
 import { TimelineMenu } from "../components/TimelineMenu";
-import { setTrackFlag, setTrackGain } from "../interactions/clipActions";
+import {
+  setTrackDuck,
+  setTrackFlag,
+  setTrackGain,
+} from "../interactions/clipActions";
 import { trackRows } from "./geometry";
 
 interface TrackHeadersProps {
@@ -164,6 +168,35 @@ export function TrackHeaders({ timeline, ref }: TrackHeadersProps) {
                 step={1}
                 type="number"
               />
+            )}
+            {row.track.kind === "audio" && (
+              <select
+                aria-label={t("clip:trackHeaders.duckUnder", {
+                  name: row.track.name,
+                })}
+                className="clip-tl-track-duck"
+                data-testid="track-duck"
+                onChange={(event) =>
+                  setTrackDuck(
+                    timeline,
+                    row.track.id,
+                    event.target.value === "" ? null : event.target.value,
+                  )
+                }
+                value={row.track.duckUnder ?? ""}
+              >
+                <option value="">{t("clip:trackHeaders.duckNone")}</option>
+                {timeline.tracks
+                  .filter(
+                    (other) =>
+                      other.kind === "audio" && other.id !== row.track.id,
+                  )
+                  .map((other) => (
+                    <option key={other.id} value={other.id}>
+                      {other.name}
+                    </option>
+                  ))}
+              </select>
             )}
             <button
               aria-label={t(

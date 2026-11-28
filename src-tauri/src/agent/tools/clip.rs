@@ -206,6 +206,9 @@ pub async fn command(
                 locked: args.raw("locked").and_then(Value::as_bool),
                 gain_db: args.raw("gainDb").and_then(Value::as_f64),
                 solo: args.raw("solo").and_then(Value::as_bool),
+                duck_under: args
+                    .raw("duckUnder")
+                    .map(|value| value.as_str().map(str::to_string)),
                 clear_gain_db: None,
                 clear_solo: None,
             };
@@ -353,6 +356,7 @@ fn track_of(kind: TrackKind, name: &str) -> TimelineTrack {
         locked: false,
         gain_db: None,
         solo: None,
+        duck_under: None,
         created_at: now_iso(),
     }
 }

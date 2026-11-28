@@ -1050,6 +1050,9 @@ pub struct TimelineTrack {
     /// While any row is soloed, only soloed rows are heard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solo: Option<bool>,
+    /// A row this one lowers itself under while its clips speak.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duck_under: Option<TrackId>,
     pub created_at: IsoTimestamp,
 }
 
@@ -1433,6 +1436,13 @@ pub struct TrackPatch {
     pub gain_db: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solo: Option<bool>,
+    /// Absent leaves the row's ducking, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub duck_under: Option<Option<TrackId>>,
     /// Put back a row that had no level of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_gain_db: Option<bool>,

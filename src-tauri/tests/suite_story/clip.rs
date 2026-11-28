@@ -65,6 +65,7 @@ fn track(id: &str, kind: TrackKind) -> TimelineTrack {
         locked: false,
         gain_db: None,
         solo: None,
+        duck_under: None,
         created_at: NOW.to_string(),
     }
 }

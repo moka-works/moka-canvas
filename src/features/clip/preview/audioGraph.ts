@@ -134,6 +134,44 @@ export function trackGain(track: TimelineTrack): number {
   return 10 ** ((track.gainDb ?? 0) / 20);
 }
 
+/** How far a ducked row falls while the row it follows is speaking. */
+export const DUCK_GAIN = 10 ** (-12 / 20);
+
+/** Whether a row has a sound of its own at a moment. */
+export function trackSpeaksAt(
+  timeline: TimelineDocument,
+  trackId: string,
+  atMs: number,
+): boolean {
+  const target = timeline.tracks.find((track) => track.id === trackId);
+  if (!target || target.muted) return false;
+  const anySolo = timeline.tracks.some((track) => track.solo === true);
+  if (anySolo && target.solo !== true) return false;
+  return timeline.clips.some(
+    (clip) =>
+      clip.trackId === trackId &&
+      clip.kind !== "text" &&
+      clip.assetId !== undefined &&
+      !clip.muted &&
+      clip.volume > 0 &&
+      atMs >= clip.startMs &&
+      atMs < clip.startMs + clip.durationMs,
+  );
+}
+
+/** A row's level with its ducking applied at a moment. */
+export function trackGainAt(
+  timeline: TimelineDocument,
+  track: TimelineTrack,
+  atMs: number,
+): number {
+  const level = trackGain(track);
+  if (track.duckUnder === undefined) return level;
+  return trackSpeaksAt(timeline, track.duckUnder, atMs)
+    ? level * DUCK_GAIN
+    : level;
+}
+
 /** A clip that can be heard at a moment, with the row it sits on. */
 export interface AudibleClip {
   clip: TimelineClip;
@@ -357,7 +395,9 @@ function scheduleGain(
     if (clip.fadeOutMs > 0 && untilEndMs > windowEndMs - atMs) {
       param.linearRampToValueAtTime(0, now + untilEndMs / 1_000);
     }
-    voice.trackGain.gain.value = trackGain(track);
+    voice.trackGain.gain.value = timeline
+      ? trackGainAt(timeline, track, atMs)
+      : trackGain(track);
     return;
   }
   param.setValueAtTime(clipGainAt(clip, track, atMs), now);
@@ -374,7 +414,9 @@ function scheduleGain(
   if (clip.fadeOutMs > 0 && untilEndMs < clip.fadeOutMs) {
     param.linearRampToValueAtTime(0, now + untilEndMs / 1_000);
   }
-  voice.trackGain.gain.value = trackGain(track);
+  voice.trackGain.gain.value = timeline
+    ? trackGainAt(timeline, track, atMs)
+    : trackGain(track);
 }
 
 /** Points a voice at its clip and puts the element where the clock stands. */

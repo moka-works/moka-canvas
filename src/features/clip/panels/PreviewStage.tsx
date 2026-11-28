@@ -204,14 +204,18 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
       sources.engineOf(assetId),
     );
     writeReadings(drawn, report, atMs);
-    publishNote(
+    const reasons = [
       approximateReason(
         capabilities,
         drawn,
         report.coloursSkipped,
         report.lutSkipped,
       ),
-    );
+      timeline?.tracks.some((track) => track.duckUnder !== undefined)
+        ? t("clip:preview.duckingApprox")
+        : null,
+    ].filter((reason): reason is string => reason !== null);
+    publishNote(reasons.length > 0 ? reasons.join(" ") : null);
   }, [
     timeline,
     sources,

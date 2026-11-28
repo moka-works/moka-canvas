@@ -2226,11 +2226,26 @@ pub fn apply_timeline_command(
                 previous.solo = track.solo;
                 previous.clear_solo = Some(track.solo.is_none());
             }
+            if patch.duck_under.is_some() {
+                previous.duck_under = Some(track.duck_under.clone());
+            }
             if let Some(gain) = patch.gain_db {
                 if !gain.is_finite() || !(-60.0..=12.0).contains(&gain) {
                     return Err(CommandError::new(
                         "VALIDATION_FAILED",
                         "A row's level runs −60 to 12 dB",
+                    ));
+                }
+            }
+            if let Some(Some(target)) = &patch.duck_under {
+                let ducked = timeline.tracks.iter().find(|held| held.id == *target);
+                if track.kind != TrackKind::Audio
+                    || target == track_id
+                    || ducked.is_none_or(|held| held.kind != TrackKind::Audio)
+                {
+                    return Err(CommandError::new(
+                        "VALIDATION_FAILED",
+                        "A row can duck under another audio row",
                     ));
                 }
             }
@@ -2263,6 +2278,9 @@ pub fn apply_timeline_command(
                         updated.solo = None;
                     } else if let Some(solo) = patch.solo {
                         updated.solo = Some(solo);
+                    }
+                    if let Some(duck) = &patch.duck_under {
+                        updated.duck_under = duck.clone();
                     }
                     updated
                 })
