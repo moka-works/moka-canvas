@@ -134,6 +134,10 @@ pub struct PlanOptions {
     pub loudness_lufs: Option<f64>,
     /// How the timeline's words reach the file.
     pub subtitles: SubtitleMode,
+    /// Output frame size and rate; absent keeps the timeline's own.
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub fps: Option<i32>,
 }
 
 /// What happens to a timeline's words on the way out.
@@ -231,7 +235,9 @@ pub fn build_plan_with(
     }
 
     let settings = &timeline.settings;
-    let (width, height, fps) = (settings.width, settings.height, settings.fps);
+    let width = options.width.unwrap_or(settings.width);
+    let height = options.height.unwrap_or(settings.height);
+    let fps = options.fps.unwrap_or(settings.fps);
     let background = settings.background.as_str();
     let cut_end = timeline
         .clips
@@ -1179,6 +1185,33 @@ mod tests {
             "{}",
             plan.graph
         );
+    }
+
+    #[test]
+    fn an_export_can_choose_its_own_frame_and_rate() {
+        let world = world(&[video()]);
+        let clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 2_000);
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Video)],
+            vec![clip],
+            Vec::new(),
+        );
+        let plan = build_plan_with(
+            &world.sources,
+            &timeline,
+            &world.project,
+            &fixtures::caps(&["fade"], true),
+            &PlanOptions {
+                width: Some(720),
+                height: Some(1280),
+                fps: Some(24),
+                ..Default::default()
+            },
+        )
+        .expect("the plan is built");
+        assert_eq!(plan.fps, 24);
+        assert!(plan.graph.contains("scale=720:1280"), "{}", plan.graph);
     }
 
     #[test]

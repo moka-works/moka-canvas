@@ -911,6 +911,9 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("loudness", "integer", "Normalise the mix to -14, -16 or -23 LUFS"),
             ("format", "string", "mp4 (default) or wav for the mix alone"),
             ("subtitles", "string", "burn (default), soft or none"),
+            ("width", "integer", "Output width, even, 144-4320"),
+            ("height", "integer", "Output height, even, 144-4320"),
+            ("fps", "integer", "Output frame rate: 24, 25, 30 or 60"),
         ])),
     ]
 }

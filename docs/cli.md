@@ -116,6 +116,9 @@ moka --project ./lake --yes tools call timeline.export --wait 300 \
 # 字幕：burn（默认）/ soft（mov_text 软字幕）/ none
 moka --project ./lake --yes tools call timeline.export --wait 300 \
   --input '{"timelineId":"tl_1","destination":"/home/me/lake.mp4","subtitles":"soft"}'
+# 覆盖输出画幅与帧率（宽高须为偶数，144–4320；帧率 24/25/30/60）
+moka --project ./lake --yes tools call timeline.export --wait 300 \
+  --input '{"timelineId":"tl_1","destination":"/home/me/lake-short.mp4","width":1080,"height":1920,"fps":30}'
 # 时间线设了入/出点时，导出只写这一段（先 timeline.set_range）
 
 # 任务

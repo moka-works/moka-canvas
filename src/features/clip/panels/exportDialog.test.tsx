@@ -125,6 +125,7 @@ describe("exporting a timeline to a file", () => {
           loudness: undefined,
           format: "mp4",
           subtitles: "burn",
+          fps: undefined,
         },
       ),
     );
@@ -179,6 +180,7 @@ describe("exporting a timeline to a file", () => {
           loudness: undefined,
           format: "mp4",
           subtitles: "burn",
+          fps: undefined,
         },
       ),
     );

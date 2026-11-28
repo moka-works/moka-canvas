@@ -2354,6 +2354,26 @@ async fn export(
     if subtitles == crate::clip::plan::SubtitleMode::Soft && audio_only {
         return Err(ToolError::validation("A WAV export cannot carry subtitles"));
     }
+    let width = args.opt_i64("width").map(|value| value as i32);
+    let height = args.opt_i64("height").map(|value| value as i32);
+    if let (Some(width), Some(height)) = (width, height) {
+        let even = |value: i32| value % 2 == 0;
+        if !even(width)
+            || !even(height)
+            || !(144..=4320).contains(&width)
+            || !(144..=4320).contains(&height)
+        {
+            return Err(ToolError::validation(
+                "An export frame is even and between 144 and 4320 pixels",
+            ));
+        }
+    } else if width.is_some() || height.is_some() {
+        return Err(ToolError::validation("Width and height are given together"));
+    }
+    let fps = args.opt_i64("fps").map(|value| value as i32);
+    if fps.is_some_and(|value| ![24, 25, 30, 60].contains(&value)) {
+        return Err(ToolError::validation("Frame rate is 24, 25, 30 or 60"));
+    }
     let plan = crate::clip::plan::build_plan_with(
         &sources,
         &timeline,
@@ -2362,6 +2382,9 @@ async fn export(
         &crate::clip::plan::PlanOptions {
             loudness_lufs: loudness,
             subtitles,
+            width,
+            height,
+            fps,
         },
     )
     .map_err(|error| ToolError::new("CLIP_EXPORT_FAILED", error.to_string()))?;

@@ -2716,6 +2716,35 @@ pub async fn start_clip_export(
             "A WAV export cannot carry subtitles",
         ));
     }
+    if let (Some(width), Some(height)) = (request.width, request.height) {
+        let even = |value: i32| value % 2 == 0;
+        if !even(width)
+            || !even(height)
+            || !(144..=4320).contains(&width)
+            || !(144..=4320).contains(&height)
+        {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                "An export frame is even and between 144 and 4320 pixels",
+            ));
+        }
+    } else if request.width.is_some() || request.height.is_some() {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "VALIDATION_FAILED",
+            "Width and height are given together",
+        ));
+    }
+    if let Some(fps) = request.fps {
+        if ![24, 25, 30, 60].contains(&fps) {
+            return Err(Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_FAILED",
+                format!("Unknown frame rate {fps}"),
+            ));
+        }
+    }
     let crf = match request.quality.as_deref() {
         None | Some("high") => 18,
         Some("web") => 23,
@@ -2762,6 +2791,9 @@ pub async fn start_clip_export(
         &crate::clip::plan::PlanOptions {
             loudness_lufs: loudness,
             subtitles,
+            width: request.width,
+            height: request.height,
+            fps: request.fps,
         },
     )?;
     if audio_only && !plan.audio {

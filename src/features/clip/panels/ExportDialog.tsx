@@ -43,6 +43,15 @@ export function ExportDialog() {
   const [loudness, setLoudness] = useState<-14 | -16 | -23 | null>(null);
   const [format, setFormat] = useState<"mp4" | "wav">("mp4");
   const [subtitles, setSubtitles] = useState<"burn" | "soft" | "none">("burn");
+  const [frame, setFrame] = useState("source");
+  const [fps, setFps] = useState<"source" | 24 | 25 | 30 | 60>("source");
+  const FRAMES: Record<string, { width?: number; height?: number }> = {
+    source: {},
+    "1080p": { width: 1920, height: 1080 },
+    "720p": { width: 1280, height: 720 },
+    vertical: { width: 1080, height: 1920 },
+    square: { width: 1080, height: 1080 },
+  };
 
   const timeline =
     (moka?.timelines ?? []).find((held) => held.id === activeTimelineId) ??
@@ -155,6 +164,8 @@ export function ExportDialog() {
         loudness: loudness ?? undefined,
         format,
         subtitles,
+        ...FRAMES[frame],
+        fps: fps === "source" ? undefined : fps,
       });
       useExportStore.getState().setTask(started);
     } catch (problem) {
@@ -258,6 +269,42 @@ export function ExportDialog() {
           >
             <option value="mp4">MP4</option>
             <option value="wav">WAV</option>
+          </select>
+        </label>
+        <label className="clip-export-quality">
+          <span>{t("clip:exportDialog.frame")}</span>
+          <select
+            aria-label={t("clip:exportDialog.frame")}
+            disabled={live}
+            onChange={(event) => setFrame(event.target.value)}
+            value={frame}
+          >
+            <option value="source">{t("clip:exportDialog.frameSource")}</option>
+            <option value="1080p">1920 × 1080</option>
+            <option value="720p">1280 × 720</option>
+            <option value="vertical">1080 × 1920</option>
+            <option value="square">1080 × 1080</option>
+          </select>
+        </label>
+        <label className="clip-export-quality">
+          <span>{t("clip:exportDialog.frameRate")}</span>
+          <select
+            aria-label={t("clip:exportDialog.frameRate")}
+            disabled={live}
+            onChange={(event) =>
+              setFps(
+                event.target.value === "source"
+                  ? "source"
+                  : (Number(event.target.value) as 24 | 25 | 30 | 60),
+              )
+            }
+            value={fps}
+          >
+            <option value="source">{t("clip:exportDialog.frameSource")}</option>
+            <option value="24">24 fps</option>
+            <option value="25">25 fps</option>
+            <option value="30">30 fps</option>
+            <option value="60">60 fps</option>
           </select>
         </label>
         <label className="clip-export-quality">

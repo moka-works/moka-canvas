@@ -192,6 +192,13 @@ pub struct ClipExportRequest {
     /// "burn" (default), "soft" or "none".
     #[serde(default)]
     pub subtitles: Option<String>,
+    /// Output frame size and rate; absent keeps the timeline's own.
+    #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+    #[serde(default)]
+    pub fps: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]

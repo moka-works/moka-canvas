@@ -60,6 +60,9 @@ export const clipApi = {
       loudness?: -14 | -16 | -23;
       format?: "mp4" | "wav";
       subtitles?: "burn" | "soft" | "none";
+      width?: number;
+      height?: number;
+      fps?: 24 | 25 | 30 | 60;
     } = {},
     signal?: AbortSignal,
   ): Promise<ClipExportTask> {
