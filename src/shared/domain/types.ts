@@ -1640,9 +1640,13 @@ export interface NodePatch {
  * carries as null goes.
  */
 export type ClipPatch = Partial<
-  Omit<TimelineClip, "adjust" | "look" | "lookIntensity" | "gradeEnabled">
+  Omit<
+    TimelineClip,
+    "adjust" | "filter" | "look" | "lookIntensity" | "gradeEnabled"
+  >
 > & {
   adjust?: ClipAdjust | null;
+  filter?: ClipFilterPreset | null;
   look?: string | null;
   lookIntensity?: number | null;
   gradeEnabled?: boolean | null;

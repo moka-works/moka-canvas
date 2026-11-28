@@ -32,8 +32,10 @@ import {
   clearClipboard,
   clearRange,
   clickSelection,
+  pasteGrade,
   clipsCrossingPlayhead,
   speedRampSegments,
+  copyGrade,
   copySelection,
   cutSelection,
   deleteSelection,
@@ -1285,6 +1287,36 @@ describe("speed ramps", () => {
 
   it("refuses a shape that would leave the clip speed range", () => {
     expect(speedRampSegments(sourceClip(1_000), 0.1, 8)).toBeNull();
+  });
+});
+
+describe("copying a grade", () => {
+  it("pours one clip's colour over another in a single undo", () => {
+    const ids = cutFixtureIds();
+    const moka = buildCutMokaFile();
+    const source = moka.timelines![0].clips.find(
+      (clip) => clip.id === ids.clipA,
+    )!;
+    source.adjust = { brightness: 0.3, contrast: -0.2, saturation: 0.1 };
+    source.gradeEnabled = false;
+    open(moka, { timelineId: ids.timeline, clipIds: [ids.clipA] });
+
+    expect(copyGrade()).toBe(true);
+    open(moka, { timelineId: ids.timeline, clipIds: [ids.clipB] });
+    pasteGrade();
+
+    const target = cut().clips.find((clip) => clip.id === ids.clipB)!;
+    expect(target.adjust).toEqual({
+      brightness: 0.3,
+      contrast: -0.2,
+      saturation: 0.1,
+    });
+    expect(target.gradeEnabled).toBe(false);
+
+    undo();
+    expect(
+      cut().clips.find((clip) => clip.id === ids.clipB)!.adjust,
+    ).toBeUndefined();
   });
 });
 

@@ -16,11 +16,14 @@ import {
   closeGapsOn,
   clipsCrossingPlayhead,
   copySelection,
+  copyGrade,
   cutSelection,
   deleteGapOn,
   deleteSelection,
   duplicateSelection,
   freezeAtPlayhead,
+  gradeClipboardHasContent,
+  pasteGrade,
   removeTrack,
   renameTrack,
   selectAll,
@@ -163,6 +166,14 @@ export function TimelineMenu({
           />
           <MenuItem
             disabled={chosen.length === 0}
+            label={t("clip:common.copyGrade")}
+            onSelect={() => {
+              onClose();
+              copyGrade();
+            }}
+          />
+          <MenuItem
+            disabled={chosen.length === 0}
             label={t("clip:common.cutSelection")}
             onSelect={() => {
               onClose();
@@ -267,6 +278,14 @@ export function TimelineMenu({
             onSelect={() => {
               onClose();
               pasteAtPlayhead();
+            }}
+          />
+          <MenuItem
+            disabled={!gradeClipboardHasContent() || chosen.length === 0}
+            label={t("clip:common.pasteGrade")}
+            onSelect={() => {
+              onClose();
+              pasteGrade();
             }}
           />
           {blank && blankTrack && (

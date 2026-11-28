@@ -276,6 +276,65 @@ export function cutSelection(): void {
   deleteSelection();
 }
 
+/** The colour a clip wears, kept apart from the clip clipboard. */
+type ClipGrade = Pick<
+  TimelineClip,
+  "adjust" | "filter" | "look" | "lookIntensity" | "gradeEnabled"
+>;
+
+let gradeClipboard: ClipGrade | null = null;
+
+export function gradeClipboardHasContent(): boolean {
+  return gradeClipboard !== null;
+}
+
+/** Takes the grade of the first chosen picture; false when none is chosen. */
+export function copyGrade(): boolean {
+  const timeline = activeTimeline();
+  if (!timeline) return false;
+  const chosen = new Set(useClipStore.getState().selection.clipIds);
+  const clip = timeline.clips.find(
+    (each) => chosen.has(each.id) && each.kind === "video",
+  );
+  if (!clip) return false;
+  gradeClipboard = {
+    adjust: clip.adjust,
+    filter: clip.filter,
+    look: clip.look,
+    lookIntensity: clip.lookIntensity,
+    gradeEnabled: clip.gradeEnabled,
+  };
+  return true;
+}
+
+/** Pours the copied grade over every chosen picture as one step of history. */
+export function pasteGrade(): void {
+  const timeline = activeTimeline();
+  if (!timeline || gradeClipboard === null) return;
+  const grade = gradeClipboard;
+  const clips = selectedClips(
+    timeline,
+    useClipStore.getState().selection,
+  ).filter((clip) => clip.kind === "video" && !isLocked(timeline, clip));
+  if (clips.length === 0) return;
+  execute(i18n.t("clip:history.pasteGrade"), [
+    {
+      type: "updateClips",
+      timelineId: timeline.id,
+      patches: clips.map((clip) => ({
+        clipId: clip.id,
+        patch: {
+          adjust: grade.adjust ?? null,
+          filter: grade.filter ?? null,
+          look: grade.look ?? null,
+          lookIntensity: grade.lookIntensity ?? null,
+          gradeEnabled: grade.gradeEnabled ?? null,
+        },
+      })),
+    },
+  ]);
+}
+
 /** Names the playhead's moment, one more than the cut's own markers. */
 export function addMarkerAtPlayhead(): void {
   const timeline = activeTimeline();
