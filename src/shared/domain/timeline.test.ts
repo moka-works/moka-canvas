@@ -355,6 +355,25 @@ describe("track commands", () => {
     expect(audio.name).toBe("Audio 1");
   });
 
+  it("moves a track within the stack and the undo puts it back", () => {
+    const moka = buildTimelineMokaFile();
+    const ids = timelineIds();
+    const tracks = moka.timelines![0].tracks;
+    const from = tracks.findIndex((track) => track.id === ids.videoTrack);
+    const applied = apply(moka, {
+      type: "moveTrack",
+      timelineId: ids.timeline,
+      trackId: ids.videoTrack,
+      index: tracks.length - 1,
+    });
+    expect(applied.next.timelines![0].tracks.at(-1)!.id).toBe(ids.videoTrack);
+    const undone = applied.inverse.reduce(
+      (held, command) => apply(held, command).next,
+      applied.next,
+    );
+    expect(undone.timelines![0].tracks[from].id).toBe(ids.videoTrack);
+  });
+
   it("locks a track and the undo unlocks it", () => {
     const moka = buildTimelineMokaFile();
     const ids = timelineIds();

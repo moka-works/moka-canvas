@@ -2279,6 +2279,39 @@ pub fn apply_timeline_command(
             ))
         }
 
+        DocumentCommand::MoveTrack {
+            timeline_id,
+            track_id,
+            index,
+        } => {
+            let timeline = timeline_of(moka, timeline_id)?;
+            let from = timeline
+                .tracks
+                .iter()
+                .position(|track| track.id == *track_id)
+                .ok_or_else(|| CommandError::new("TRACK_NOT_FOUND", "Track not found"))?;
+            let to = (*index).min(timeline.tracks.len().saturating_sub(1));
+            if from == to {
+                return Err(CommandError::new(
+                    "VALIDATION_FAILED",
+                    "The track is already there",
+                ));
+            }
+            let mut tracks = timeline.tracks.clone();
+            let held = tracks.remove(from);
+            tracks.insert(to, held);
+            let mut updated = timeline.clone();
+            updated.tracks = tracks;
+            Ok((
+                replace_timeline(moka, updated),
+                vec![DocumentCommand::MoveTrack {
+                    timeline_id: timeline_id.clone(),
+                    track_id: track_id.clone(),
+                    index: from,
+                }],
+            ))
+        }
+
         DocumentCommand::AddClips {
             timeline_id,
             clips,

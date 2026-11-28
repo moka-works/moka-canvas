@@ -2487,6 +2487,41 @@ function applyOne(
       };
     }
 
+    case "moveTrack": {
+      const timeline = timelineOf(moka, command.timelineId);
+      const from = timeline.tracks.findIndex(
+        (track) => track.id === command.trackId,
+      );
+      if (from < 0)
+        throw new CommandError(
+          "TRACK_NOT_FOUND",
+          i18n.t("errors:command.trackNotFound"),
+        );
+      const to = Math.min(
+        Math.max(command.index, 0),
+        timeline.tracks.length - 1,
+      );
+      if (from === to)
+        throw new CommandError(
+          "VALIDATION_FAILED",
+          i18n.t("errors:command.trackAlreadyThere"),
+        );
+      const tracks = [...timeline.tracks];
+      const [held] = tracks.splice(from, 1);
+      tracks.splice(to, 0, held);
+      return {
+        next: replaceTimeline(moka, { ...timeline, tracks }),
+        inverse: [
+          {
+            type: "moveTrack",
+            timelineId: command.timelineId,
+            trackId: command.trackId,
+            index: from,
+          },
+        ],
+      };
+    }
+
     case "addClips": {
       const timeline = timelineOf(moka, command.timelineId);
       if (command.clips.length === 0)

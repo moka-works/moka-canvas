@@ -22,6 +22,7 @@ import {
   deleteSelection,
   duplicateSelection,
   freezeAtPlayhead,
+  moveTrack,
   gradeClipboardHasContent,
   pasteGrade,
   removeTrack,
@@ -385,6 +386,22 @@ function TrackItems({
         onSelect={() => {
           onClose();
           addTrackOfKind(timeline, track.kind, index);
+        }}
+      />
+      <MenuItem
+        disabled={index + 1 >= timeline.tracks.length}
+        label={t("clip:menu.moveTrackUp")}
+        onSelect={() => {
+          onClose();
+          moveTrack(timeline, track.id, 1);
+        }}
+      />
+      <MenuItem
+        disabled={index <= 0}
+        label={t("clip:menu.moveTrackDown")}
+        onSelect={() => {
+          onClose();
+          moveTrack(timeline, track.id, -1);
         }}
       />
       <div className="menu-sep" />

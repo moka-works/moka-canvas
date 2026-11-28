@@ -1808,6 +1808,13 @@ pub enum DocumentCommand {
         track_id: TrackId,
         patch: TrackPatch,
     },
+    /// Moves a row within the stack; its clips travel with it.
+    #[serde(rename_all = "camelCase")]
+    MoveTrack {
+        timeline_id: TimelineId,
+        track_id: TrackId,
+        index: usize,
+    },
     /// Clips land together — a division or a paste arrives as many clips in one
     /// step of history. `seams` restores transitions together with the clips
     /// they join, read as already in place: nothing is pulled back, while

@@ -219,6 +219,21 @@ pub async fn command(
                 }],
             ))
         }
+        "timeline.move_track" => {
+            let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
+            let track_id = args.req_str("trackId")?.to_string();
+            track_of_id(timeline, &track_id)?;
+            let index = args.req_i64("index")?.max(0) as usize;
+            Ok(ToolOutcome::write(
+                format!("Moved track {track_id}"),
+                json!({"trackId": track_id, "index": index}),
+                vec![DocumentCommand::MoveTrack {
+                    timeline_id: timeline.id.clone(),
+                    track_id,
+                    index,
+                }],
+            ))
+        }
         "timeline.remove_track" => {
             args.confirmed()?;
             let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;

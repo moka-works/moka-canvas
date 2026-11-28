@@ -711,6 +711,11 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("gainDb", "number", "Row level, −60 to 12 dB"),
             ("solo", "boolean", "Hear only soloed rows"),
         ])),
+        command("timeline.move_track", "clip", ToolRisk::Write, "Move a track within the stack, clips included.", schema(&["timelineId", "trackId", "index"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("trackId", "string", "Track to move"),
+            ("index", "integer", "Destination index, 0 at the bottom of the stack"),
+        ])),
         command("timeline.remove_track", "clip", ToolRisk::Destroy, "Delete an empty track. Requires confirm.", schema(&["timelineId", "trackId", "confirm"], &[
             ("timelineId", "string", "Timeline id"),
             ("trackId", "string", "Track id"),

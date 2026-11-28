@@ -92,6 +92,7 @@
     "trackNameInvalid": "Track name is empty or too long",
     "trackNotEmpty": "That track still holds clips",
     "trackNotFound": "Track not found",
+    "trackAlreadyThere": "The track is already there",
     "transitionIdExists": "Transition id already exists",
     "transitionLimitReached": "Timeline transition limit reached",
     "transitionNamedTwice": "A transition is named twice in one step",

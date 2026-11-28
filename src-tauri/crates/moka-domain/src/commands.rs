@@ -1546,6 +1546,7 @@ fn apply_one(
         | DocumentCommand::AddTrack { .. }
         | DocumentCommand::RemoveTrack { .. }
         | DocumentCommand::UpdateTrack { .. }
+        | DocumentCommand::MoveTrack { .. }
         | DocumentCommand::AddClips { .. }
         | DocumentCommand::InsertClips { .. }
         | DocumentCommand::RippleDeleteClips { .. }

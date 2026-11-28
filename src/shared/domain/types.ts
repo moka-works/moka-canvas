@@ -1805,6 +1805,13 @@ export type DocumentCommand =
    * clear the row first.
    */
   | { type: "removeTrack"; timelineId: TimelineId; trackId: TrackId }
+  /** Moves a row within the stack; its clips travel with it. */
+  | {
+      type: "moveTrack";
+      timelineId: TimelineId;
+      trackId: TrackId;
+      index: number;
+    }
   /** Only what is named moves, so renaming a track leaves its mute where it was. */
   | {
       type: "updateTrack";

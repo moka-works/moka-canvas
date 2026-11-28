@@ -1620,6 +1620,20 @@ export function renameTrack(
   ]);
 }
 
+/** Moves a row one place up or down the visual stack. */
+export function moveTrack(
+  timeline: TimelineDocument,
+  trackId: TrackId,
+  by: 1 | -1,
+): void {
+  const from = timeline.tracks.findIndex((track) => track.id === trackId);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= timeline.tracks.length) return;
+  execute(i18n.t("clip:history.moveTrack"), [
+    { type: "moveTrack", timelineId: timeline.id, trackId, index: to },
+  ]);
+}
+
 /**
  * A new empty row of the given kind, at the place named.
  *
