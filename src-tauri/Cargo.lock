@@ -2781,7 +2781,7 @@ dependencies = [
 
 [[package]]
 name = "moka-config"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "directories",
  "moka-domain",
@@ -2794,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "moka-domain"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "bson",
@@ -2807,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "moka-metadata"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -2829,7 +2829,7 @@ dependencies = [
 
 [[package]]
 name = "moka-prompts"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "minijinja",
  "serde",
