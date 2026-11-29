@@ -67,7 +67,11 @@
     "add": "Add a word",
     "removeAria": "Remove {{word}}",
     "note": "Note",
-    "keyword": "About"
+    "keyword": "About",
+    "autoTag": "Tag this asset",
+    "autoTagging": "Tagging…",
+    "autoTagHint": "Look at the frames with the visual model; they leave this machine and the call may be charged.",
+    "autoTagFailed": "The asset could not be tagged"
   },
   "inspector": {
     "label": "File",

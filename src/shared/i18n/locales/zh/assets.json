@@ -67,7 +67,11 @@
     "add": "添加标签",
     "removeAria": "移除 {{word}}",
     "note": "备注",
-    "keyword": "简介"
+    "keyword": "简介",
+    "autoTag": "自动打标",
+    "autoTagging": "正在打标…",
+    "autoTagHint": "用视觉模型看画面；帧会离开本机，且可能产生模型费用。",
+    "autoTagFailed": "无法为素材打标"
   },
   "inspector": {
     "label": "文件",

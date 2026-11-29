@@ -6,6 +6,7 @@ import {
   createProject,
   forgetHome,
   forgetProjects,
+  openAssetsRoom,
   projectHome,
 } from "./helpers";
 import { PROVIDER_ORIGIN, providerCalls } from "./mock-provider";
@@ -78,6 +79,37 @@ test("auto tagging reads the picture and writes marked tags on demand", async ({
   expect(stored?.tags).toEqual(
     expect.arrayContaining(["auto:rain", "auto:street"]),
   );
+
+  forgetHome(home);
+});
+
+test("the asset inspector tags on one press and not before", async ({
+  page,
+}) => {
+  const home = projectHome("assets-auto-tag-ui");
+  await forgetProjects();
+  await page.goto("/");
+  await createProject(page, join(home, "project"), "Auto Tag UI");
+  await configureModels([
+    { id: "vision-text", capability: "text", alias: "Vision" },
+  ]);
+  await fetch(`${PROVIDER_ORIGIN}/__reset`, { method: "POST" });
+
+  await openAssetsRoom(page);
+  await page.getByLabel("Import files", { exact: true }).setInputFiles({
+    name: "still.png",
+    mimeType: "image/png",
+    buffer: TINY_PNG,
+  });
+  await page.getByRole("button", { name: /^still\.png / }).click();
+  const button = page.getByRole("button", { name: "Tag this asset" });
+  await expect(button).toBeVisible();
+  expect(await providerCalls()).toHaveLength(0);
+
+  await button.click();
+  await expect(page.getByTestId("assets-words")).toContainText("auto:rain");
+  await expect(page.getByText("Rainy street")).toBeVisible();
+  expect((await providerCalls())[0].images).toBe(1);
 
   forgetHome(home);
 });

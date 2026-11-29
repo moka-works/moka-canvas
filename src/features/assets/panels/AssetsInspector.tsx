@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { findResource, type ResourceEntry } from "../../../shared/domain";
+import { assetsApi } from "../../../api";
 import { PanelFold } from "../../editor/components/PanelFold";
 import { AgentDock } from "../../assistant/agent/AgentDock";
 import {
@@ -104,11 +105,41 @@ export function AssetsInspector() {
  * exactly what `key` is for.
  */
 function WordsSection({ entry }: { entry: ResourceEntry }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tags, setTags] = useState<string[]>(() => entry.tags ?? []);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState(entry.note ?? "");
   const [keyword, setKeyword] = useState(entry.keyword ?? "");
+  const [tagging, setTagging] = useState(false);
+  const [tagError, setTagError] = useState<string | null>(null);
+  const [tagSummary, setTagSummary] = useState<string | null>(null);
+  const visual =
+    entry.mime?.startsWith("image/") || entry.mime?.startsWith("video/");
+
+  const autoTag = async () => {
+    setTagging(true);
+    setTagError(null);
+    setTagSummary(null);
+    try {
+      const result = await assetsApi.autoTag(entry.id, {
+        language: i18n.language.split("-")[0],
+      });
+      setTags(result.tags);
+      setTagSummary(result.summary);
+      useProjectStore.getState().integrateAssetEntry(result.entry, {
+        revision: result.revision,
+        updatedAt: result.updatedAt,
+      });
+    } catch (error) {
+      setTagError(
+        error instanceof Error
+          ? error.message
+          : t("assets:words.autoTagFailed"),
+      );
+    } finally {
+      setTagging(false);
+    }
+  };
 
   const write = (edit: {
     tags?: string[];
@@ -168,6 +199,31 @@ function WordsSection({ entry }: { entry: ResourceEntry }) {
           />
         </div>
       </div>
+      {visual && (
+        <div className="assets-auto-tag">
+          <button
+            className="link"
+            disabled={tagging}
+            onClick={() => void autoTag()}
+            title={t("assets:words.autoTagHint")}
+            type="button"
+          >
+            {tagging
+              ? t("assets:words.autoTagging")
+              : t("assets:words.autoTag")}
+          </button>
+          {tagSummary !== null && (
+            <p className="assets-auto-tag-summary" role="status">
+              {tagSummary}
+            </p>
+          )}
+          {tagError !== null && (
+            <p className="assets-auto-tag-error" role="alert">
+              {tagError}
+            </p>
+          )}
+        </div>
+      )}
       <label className="assets-word-field">
         <span className="assets-word-label">{t("assets:words.note")}</span>
         <textarea

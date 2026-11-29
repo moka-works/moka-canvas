@@ -6780,6 +6780,23 @@ body.is-dragging-split {
   min-width: 90px;
 }
 
+.assets-auto-tag {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.assets-auto-tag-summary,
+.assets-auto-tag-error {
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.assets-auto-tag-error {
+  color: var(--danger);
+}
+
 /* The right column: what the file is, and what was said about it. */
 .assets-inspector {
   background: var(--surface);

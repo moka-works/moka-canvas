@@ -46,6 +46,15 @@ export interface AssetShelfEdit {
   name?: string;
 }
 
+/** What one manual tagging run wrote, and the words it read off the frames. */
+export interface AutoTagResult {
+  entry: ResourceEntry;
+  tags: string[];
+  summary: string;
+  revision: number;
+  updatedAt: string;
+}
+
 export const assetsApi = {
   upload(file: File, options: UploadOptions = {}): Promise<AssetChange> {
     const formData = new FormData();
@@ -137,6 +146,48 @@ export const assetsApi = {
       "/api/v1/projects/current/assets/clear-unused",
       { method: "POST", body: { ids } },
     );
+  },
+
+  /**
+   * Asks the visual model to label this file, on this press and nowhere else.
+   *
+   * The server reads a picture as itself and a film through its first and last
+   * frames; the answer lands on the shelf as `auto:` tags beside the reader's
+   * own. There is no background sweep, and the frames leave the machine only
+   * because a person asked for this file.
+   */
+  async autoTag(
+    id: AssetId,
+    options: { language?: string; model?: string } = {},
+  ): Promise<AutoTagResult> {
+    const answer = await http.request<{
+      data: { tags: string[]; summary: string };
+      assetsUpdated: ResourceEntry[];
+      revision: number;
+      updatedAt: string;
+    }>(`/api/v1/agent/tools/asset.auto_tag`, {
+      method: "POST",
+      body: {
+        input: {
+          assetId: id,
+          ...(options.language === undefined
+            ? {}
+            : { language: options.language }),
+          ...(options.model === undefined ? {} : { model: options.model }),
+        },
+        actor: "ui",
+        acknowledgeRisk: true,
+      },
+    });
+    const entry = answer.assetsUpdated[0];
+    if (entry === undefined) throw new Error("the tag tool wrote no asset");
+    return {
+      entry,
+      tags: answer.data.tags,
+      summary: answer.data.summary,
+      revision: answer.revision,
+      updatedAt: answer.updatedAt,
+    };
   },
 
   /** Opens the asset file in the OS file manager. */
