@@ -1411,6 +1411,15 @@ export interface StoryDocument {
   name: string;
   schemaVersion: number;
   brief: StoryBrief;
+  /**
+   * The overview standing before episode one: a synopsis of the whole, the
+   * main figures, anything worth knowing before the first episode.
+   *
+   * It is not an episode — nothing is cut from it and it has no board — and
+   * it is handed to the model as context when the cast is found. A manuscript
+   * split into chapters keeps its front matter here.
+   */
+  overview?: string;
   chapters: StoryChapter[];
   elements: StoryElement[];
   /** Whether a clip is made of a whole act or of each of its shots. */
@@ -2132,6 +2141,13 @@ export type DocumentCommand =
    * here is not read back.
    */
   | { type: "setStoryChapters"; storyId: string; chapters: StoryChapter[] }
+  /**
+   * The telling's overview, standing before episode one.
+   *
+   * Empty words take it away. It is not an episode and nothing is cut from
+   * it; it is read to the model as context when the cast is found.
+   */
+  | { type: "setStoryOverview"; storyId: string; overview: string }
   /**
    * The cast, whole.
    *

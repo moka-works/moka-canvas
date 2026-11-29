@@ -378,6 +378,16 @@ describe("moka codec", () => {
     ).toEqual([one]);
   });
 
+  it("keeps a telling's overview, and writes none when there is none", () => {
+    const story = buildStoryMokaFile();
+    story.stories![0].overview = "整部剧的概要。";
+    const read = decodeMokaFile(encodeMokaFile(story));
+    expect(read.stories![0].overview).toBe("整部剧的概要。");
+    // A telling without an overview keeps the shape it came in with.
+    const plain = decodeMokaFile(encodeMokaFile(buildStoryMokaFile()));
+    expect("overview" in plain.stories![0]!).toBe(false);
+  });
+
   it("reads a frame's shoot role, and reads the plain use as no word at all", () => {
     const story = buildStoryMokaFile();
     story.stories![0].chapters[0].acts[0].keyframes[0].filmRole =

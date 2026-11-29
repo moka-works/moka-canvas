@@ -735,6 +735,7 @@ export function planElements(
         })),
         genre: story.brief.genre,
         style: story.brief.style,
+        ...(story.overview === undefined ? {} : { overview: story.overview }),
         ...(options.part === undefined
           ? {}
           : { part: options.part, total: options.total }),

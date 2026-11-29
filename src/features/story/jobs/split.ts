@@ -63,6 +63,13 @@ export class SplitCancelled extends Error {
   }
 }
 
+/** What a cut made of a manuscript: its episodes, and the matter before them. */
+export interface ManuscriptCut {
+  chapters: StoryChapterDraft[];
+  /** The front matter that stood before chapter one, when there was any. */
+  overview?: string;
+}
+
 /** How far a cut has got, for the step that is waiting on it. */
 export interface SplitProgress {
   /** Which window of the manuscript the model is on, counted from one. */
@@ -209,9 +216,10 @@ function locateBoundaries(
  * shows the opening of the chapter after it and this part is not the last. The
  * window's own edge is not an end: a chapter that runs into it has no shown
  * end, so it is left out, and the next window takes it from its beginning.
- * Front matter is dropped rather than kept. The title's own heading line is
- * taken off the chapter's text because the title is already carrying it — the
- * words are the same words, written once.
+ * Front matter is read as the telling's overview rather than cut into an
+ * episode. The title's own heading line is taken off the chapter's text
+ * because the title is already carrying it — the words are the same words,
+ * written once.
  */
 function cutWindow(
   window: string,
@@ -303,7 +311,7 @@ export async function runManuscriptSplit(
   story: StoryDocument,
   text: string,
   options: SplitOptions,
-): Promise<StoryChapterDraft[]> {
+): Promise<ManuscriptCut> {
   const assetId = story.brief.sourceAssetId;
   if (assetId === undefined) {
     throw new SplitFailure(i18n.t("story:outline.splitNoSource"));
@@ -326,6 +334,7 @@ export async function runManuscriptSplit(
   const minutes = Math.max(1, Math.round(story.brief.chapterMs / 60_000));
   const total = formatDuration(story.brief.totalDurationMs);
   const chapters: CutChapter[] = [];
+  let overview: string | undefined;
   let cursor = 0;
   let part = 0;
 
@@ -393,6 +402,18 @@ export async function runManuscriptSplit(
       const located = locateBoundaries(window, parsed.value.pointers, {
         firstPart: cursor === 0,
       });
+      // Matter standing before chapter one is the telling's overview rather
+      // than an episode: it runs from the window's start to the first real
+      // chapter, and only the first part can begin with it.
+      if (cursor === 0) {
+        const front = located.boundaries[0];
+        const next = located.boundaries[1];
+        const end = next?.at ?? (final ? window.length : undefined);
+        if (front?.discard === true && end !== undefined) {
+          const words = window.slice(0, end).trim();
+          if (words !== "") overview = words;
+        }
+      }
       // A quotation that was not found is asked about again rather than
       // silently folding its chapter into the one before it. The last attempt
       // takes what it can find: a cut with one chapter missing a boundary is
@@ -460,11 +481,14 @@ export async function runManuscriptSplit(
     throw new SplitFailure(i18n.t("story:outline.splitNoChapters"));
   }
   const drafts = withDurations(chapters, story.brief.totalDurationMs);
-  return drafts.map((chapter) => ({
-    title: chapter.title,
-    synopsis: chapter.body,
-    targetDurationMs: chapter.targetDurationMs,
-  }));
+  return {
+    chapters: drafts.map((chapter) => ({
+      title: chapter.title,
+      synopsis: chapter.body,
+      targetDurationMs: chapter.targetDurationMs,
+    })),
+    ...(overview === undefined ? {} : { overview }),
+  };
 }
 
 /** The chapters' running times, shared out by how much of the text each holds. */

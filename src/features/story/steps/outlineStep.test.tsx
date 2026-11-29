@@ -626,7 +626,7 @@ describe("splitting a manuscript", () => {
     expect(held.join("\n").match(/第 \d 段。/g)?.length).toBe(8);
   });
 
-  it("drops front matter the model marks as chapter zero", async () => {
+  it("keeps front matter the model marks as chapter zero as the overview", async () => {
     openAtOutline(withManuscript(2));
     answers["outline:split:1"] = JSON.stringify({
       chapters: [
@@ -651,6 +651,7 @@ describe("splitting a manuscript", () => {
         .map((chapter) => chapterText(chapter))
         .join(),
     ).not.toContain("目录");
+    expect(story().overview).toBe("目录\n第一章介绍");
   });
 
   it("says the split failed after the model keeps losing the boundaries", async () => {
@@ -712,6 +713,25 @@ describe("splitting again", () => {
 });
 
 describe("editing the chapter table", () => {
+  it("writes the overview above episode one as one step", () => {
+    openAtOutline(buildStoryMokaFile());
+    const box = screen.getByTestId(
+      "story-overview-text",
+    ) as HTMLTextAreaElement;
+    expect(box.value).toBe("");
+
+    fireEvent.change(box, {
+      target: { value: "整部剧的概要，以及两位主人公的来历。" },
+    });
+    fireEvent.blur(box);
+    expect(story().overview).toBe("整部剧的概要，以及两位主人公的来历。");
+
+    act(() => {
+      undo();
+    });
+    expect(story().overview).toBeUndefined();
+  });
+
   it("writes a boarded chapter as one revision when the reader confirms it", () => {
     openAtOutline(buildStoryMokaFile());
     const old = "他在站台上等一班已经停运的列车。";

@@ -130,6 +130,7 @@ pub async fn command(moka: &MokaFile, name: &str, input: &Value) -> Result<ToolO
                     "maxReferenceImages": story.max_reference_images,
                     "confirmedSteps": story.confirmed_steps,
                     "chapterCount": story.chapters.len(),
+                    "overview": story.overview,
                     "narrator": story.narrator,
                     "imagePromptOverrides": story.image_prompt_overrides,
                     "videoPromptOverrides": story.video_prompt_overrides,
@@ -281,6 +282,7 @@ pub async fn command(moka: &MokaFile, name: &str, input: &Value) -> Result<ToolO
                 name: story_name.clone(),
                 schema_version: STORY_SCHEMA_VERSION,
                 brief,
+                overview: None,
                 chapters: Vec::new(),
                 elements: Vec::new(),
                 shot_granularity: parse_word("act")?,
@@ -3579,6 +3581,7 @@ async fn split_manuscript(
     let system = crate::prompts::render(crate::prompts::Prompt::StorySplitSystem, &json!({}))
         .map_err(|error| ToolError::new("PROMPT_TEMPLATE_FAILED", error.to_string()))?;
     let mut cut: Vec<CutChapter> = Vec::new();
+    let mut overview: Option<String> = None;
     let mut cursor = 0_usize;
     let mut part = 0;
     while cursor < chars.len() {
@@ -3644,6 +3647,24 @@ async fn split_manuscript(
                 }
             };
             let (boundaries, missed) = locate_boundaries(&window, &pointers, cursor == 0);
+            // Matter standing before chapter one is the telling's overview,
+            // not an episode: it runs from the window's start to the first
+            // real chapter, and only the first part can begin with it.
+            if cursor == 0 {
+                if let Some(front) = boundaries.first().filter(|boundary| boundary.discard) {
+                    let end = boundaries
+                        .get(1)
+                        .map(|next| next.at)
+                        .or_else(|| final_part.then(|| window.chars().count()));
+                    if let Some(end) = end.filter(|end| *end > front.at) {
+                        let words: String = window.chars().take(end).collect();
+                        let words = words.trim();
+                        if !words.is_empty() {
+                            overview = Some(words.to_string());
+                        }
+                    }
+                }
+            }
             if !missed.is_empty() && attempt < 3 {
                 reason = missed[0].clone();
                 continue;
@@ -3730,10 +3751,17 @@ async fn split_manuscript(
             outline_locked: false,
         });
     }
-    let mut commands = vec![DocumentCommand::SetStoryChapters {
+    let mut commands = Vec::new();
+    if let Some(words) = overview {
+        commands.push(DocumentCommand::SetStoryOverview {
+            story_id: story.id.clone(),
+            overview: words,
+        });
+    }
+    commands.push(DocumentCommand::SetStoryChapters {
         story_id: story.id.clone(),
         chapters,
-    }];
+    });
     commands.push(DocumentCommand::UpdateStoryBrief {
         story_id: story.id.clone(),
         patch: StoryBriefPatch {

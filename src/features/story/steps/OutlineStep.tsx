@@ -106,6 +106,11 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
   const [splitFound, setSplitFound] = useState(0);
   const [splitError, setSplitError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
+  const overview = useField(story.overview ?? "", (value) => {
+    execute(t("story:history.overview"), [
+      { type: "setStoryOverview", storyId: story.id, overview: value },
+    ]);
+  });
 
   const wanted = clampChapters(chapters);
   // A manuscript is cut at its own divisions, so how many chapters it will make
@@ -159,7 +164,7 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
     setSplitPart(1);
     setSplitFound(0);
     try {
-      const drafts = await runManuscriptSplit(story, text, {
+      const cut = await runManuscriptSplit(story, text, {
         budget: storySplitChars(),
         onProgress: ({ part, chapters: found }) => {
           setSplitPart(part);
@@ -175,7 +180,7 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
           .moka?.stories?.find((held) => held.id === story.id) ?? story;
       const table = mergeChaptersAt(
         current.chapters,
-        drafts.map((draft, at) => ({ at, draft })),
+        cut.chapters.map((draft, at) => ({ at, draft })),
         true,
       );
       // The chapters now hold the manuscript's words. The brief lets the file
@@ -187,16 +192,29 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
         sourceName: null;
       } = { sourceAssetId: null, sourceName: null };
       if (current.brief.sourceSplit !== true) patch.sourceSplit = true;
-      const commands: DocumentCommand[] = [
+      const commands: DocumentCommand[] = [];
+      // Matter before chapter one is kept as the overview, unless there was
+      // none: a re-cut without it does not throw away overview words already
+      // written by hand.
+      if (cut.overview !== undefined)
+        commands.push({
+          type: "setStoryOverview",
+          storyId: story.id,
+          overview: cut.overview,
+        });
+      commands.push(
         { type: "updateStoryBrief", storyId: story.id, patch },
         { type: "setStoryChapters", storyId: story.id, chapters: table },
-      ];
+      );
       const done = execute(t("story:history.apply.outline"), commands);
       if (done === null) {
         setSplitError(t("story:page.saveConflict"));
         return;
       }
-      toast("success", t("story:outline.splitDone", { count: drafts.length }));
+      toast(
+        "success",
+        t("story:outline.splitDone", { count: cut.chapters.length }),
+      );
       // The file is removed only after the document that no longer points at
       // it has landed: the server refuses to delete an asset still in use.
       await useProjectStore.getState().flush();
@@ -520,6 +538,27 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
             )}
           </div>
         )}
+
+        <div className="story-overview" data-testid="story-overview">
+          <div className="story-overview-head">
+            <span className="story-field-label">
+              {t("story:outline.overview")}
+            </span>
+            <span className="story-hint">
+              {t("story:outline.overviewHint")}
+            </span>
+          </div>
+          <textarea
+            aria-label={t("story:outline.overview")}
+            className="story-overview-text"
+            data-testid="story-overview-text"
+            onBlur={overview.commit}
+            onChange={(event) => overview.set(event.target.value)}
+            placeholder={t("story:outline.overviewPlaceholder")}
+            rows={4}
+            value={overview.value}
+          />
+        </div>
 
         <ol className="story-chapters">
           {story.chapters.map((chapter, index) => (

@@ -1697,6 +1697,23 @@ describe("story lifecycle commands", () => {
 });
 
 describe("the outline command", () => {
+  it("keeps an overview before the episodes, and empties it back", () => {
+    const moka = buildStoryMokaFile();
+    const ids = storyIds();
+    const set = expectRoundTrip(moka, {
+      type: "setStoryOverview",
+      storyId: ids.story,
+      overview: "整部剧的概要。",
+    });
+    expect(storyOfFile(set).overview).toBe("整部剧的概要。");
+    const cleared = expectRoundTrip(set, {
+      type: "setStoryOverview",
+      storyId: ids.story,
+      overview: "   ",
+    });
+    expect(storyOfFile(cleared).overview).toBeUndefined();
+  });
+
   it("keeps a chapter's board when the chapter keeps its id, and drops one that leaves", () => {
     const moka = buildStoryMokaFile();
     const ids = storyIds();

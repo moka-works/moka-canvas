@@ -1528,6 +1528,7 @@ fn apply_one(
         | DocumentCommand::UpdateActGranularity { .. }
         | DocumentCommand::UpdateStoryReferenceLimit { .. }
         | DocumentCommand::SetStoryChapters { .. }
+        | DocumentCommand::SetStoryOverview { .. }
         | DocumentCommand::SetStoryElements { .. }
         | DocumentCommand::UpdateStoryElement { .. }
         | DocumentCommand::UpdateStoryNarrator { .. }

@@ -7893,6 +7893,36 @@ body.is-dragging-split {
   padding: 0;
 }
 
+.story-overview {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+}
+
+.story-overview-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.story-overview-text {
+  background: var(--canvas);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font: inherit;
+  min-height: 72px;
+  padding: 8px 10px;
+  resize: vertical;
+  width: 100%;
+}
+
 .story-chapter {
   background: var(--surface);
   border: 1px solid var(--stroke);
