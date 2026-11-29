@@ -1,4 +1,8 @@
-The telling, chapter by chapter:
+{% if overview %}The telling opens with an overview that stands before its first episode — a synopsis of the whole and what is worth knowing about its main figures. Read it as context for recognizing who and what the episodes return to; it is not itself an episode, so do not list anything the chapters below never return to:
+
+{{ overview }}
+
+{% endif %}The telling, chapter by chapter:
 
 {% for chapter in chapters %}{{ chapter.number }}. {{ chapter.title }} — {{ chapter.text }}
 {% endfor %}

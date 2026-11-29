@@ -310,6 +310,7 @@ fn story_document() -> MokaFile {
             genre: "对白剧情".into(),
             style: "现代都市风".into(),
         },
+        overview: None,
         chapters: vec![
             StoryChapter {
                 id: CHAPTER_FIRST.into(),
@@ -937,6 +938,27 @@ fn refuses_more_chapters_than_a_story_holds() {
         ),
         "STORY_CHAPTER_LIMIT"
     );
+}
+
+#[test]
+fn keeps_an_overview_before_the_episodes_and_empties_it_back() {
+    let moka = story_document();
+    let set = round_trip(
+        &moka,
+        vec![DocumentCommand::SetStoryOverview {
+            story_id: STORY.into(),
+            overview: "整部剧的概要。".into(),
+        }],
+    );
+    assert_eq!(story_of(&set).overview.as_deref(), Some("整部剧的概要。"));
+    let cleared = round_trip(
+        &set,
+        vec![DocumentCommand::SetStoryOverview {
+            story_id: STORY.into(),
+            overview: "   ".into(),
+        }],
+    );
+    assert_eq!(story_of(&cleared).overview, None);
 }
 
 #[test]
@@ -2925,6 +2947,7 @@ fn create_story(name: &str) -> StoryDocument {
             genre: String::new(),
             style: String::new(),
         },
+        overview: None,
         chapters: Vec::new(),
         elements: Vec::new(),
         shot_granularity: StoryShotGranularity::Act,

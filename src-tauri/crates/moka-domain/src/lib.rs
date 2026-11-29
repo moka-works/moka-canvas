@@ -2106,6 +2106,10 @@ pub enum DocumentCommand {
         story_id: String,
         chapters: Vec<story::StoryChapter>,
     },
+    /// The overview standing before episode one. Empty words take it away;
+    /// it is not an episode and nothing is cut from it.
+    #[serde(rename_all = "camelCase")]
+    SetStoryOverview { story_id: String, overview: String },
     /// The cast, whole: a known element keeps its drawings and the reader's
     /// answers about them.
     #[serde(rename_all = "camelCase")]

@@ -771,6 +771,7 @@ function encodeStory(story: StoryDocument): Record<string, unknown> {
   };
   if (story.narrator !== undefined)
     doc.narrator = encodeStoryVoiceProfile(story.narrator);
+  if (story.overview !== undefined) doc.overview = story.overview;
   if (
     story.videoPromptOverrides !== undefined &&
     Object.keys(story.videoPromptOverrides).length > 0
@@ -2457,6 +2458,8 @@ function decodeStory(value: unknown): StoryDocument {
       doc.narrator,
       "stories[].narrator",
     );
+  if (doc.overview !== undefined)
+    story.overview = asString(doc.overview, "stories[].overview");
   if (doc.videoPromptOverrides !== undefined)
     story.videoPromptOverrides = decodePromptOverrides(
       doc.videoPromptOverrides,

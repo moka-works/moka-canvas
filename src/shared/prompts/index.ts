@@ -297,6 +297,8 @@ export function storyElementsPrompt(input: {
   chapters: Array<{ number: number; title: string; text: string }>;
   genre: string;
   style: string;
+  /** The telling's overview, standing before episode one, when it has one. */
+  overview?: string;
   part?: number;
   total?: number;
 }): string {

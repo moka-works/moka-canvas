@@ -277,6 +277,35 @@ describe("story prompts", () => {
     expect(prompt).not.toContain("{{");
   });
 
+  it("gives the telling's overview as context, not as an episode", () => {
+    const prompt = storyElementsPrompt({
+      chapters: [
+        { number: 1, title: "第一章 站台", text: "他在站台上等列车。" },
+      ],
+      genre: "对白剧情",
+      style: "现代都市风",
+      overview: "整部剧讲两个陌生人在末班车上的相遇；他姓周，她姓林。",
+    });
+    expect(prompt).toContain("stands before its first episode");
+    expect(prompt).toContain(
+      "整部剧讲两个陌生人在末班车上的相遇；他姓周，她姓林。",
+    );
+    // The overview is read to recognize what the episodes return to; it does
+    // not add a cast of its own.
+    expect(prompt).toContain(
+      "do not list anything the chapters below never return to",
+    );
+
+    const without = storyElementsPrompt({
+      chapters: [
+        { number: 1, title: "第一章 站台", text: "他在站台上等列车。" },
+      ],
+      genre: "对白剧情",
+      style: "现代都市风",
+    });
+    expect(without).not.toContain("stands before its first episode");
+  });
+
   it("names only what the telling returns to, not what passes once", () => {
     const prompt = storyElementsPrompt({
       chapters: [

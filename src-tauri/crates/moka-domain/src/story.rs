@@ -842,6 +842,12 @@ pub struct StoryDocument {
     pub name: String,
     pub schema_version: i32,
     pub brief: StoryBrief,
+    /// The overview standing before episode one: a synopsis of the whole, the
+    /// main figures, anything worth knowing before the first episode. It is
+    /// not an episode — nothing is cut from it and it has no board — and it is
+    /// handed to the model as context when the cast is found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
     pub chapters: Vec<StoryChapter>,
     pub elements: Vec<StoryElement>,
     #[serde(deserialize_with = "word")]
@@ -2356,6 +2362,23 @@ pub fn apply_story_command(
                 vec![DocumentCommand::UpdateStoryReferenceLimit {
                     story_id: story_id.clone(),
                     max_reference_images: previous,
+                }],
+            ))
+        }
+        DocumentCommand::SetStoryOverview { story_id, overview } => {
+            let story = story_of(moka, story_id)?;
+            let words = overview.trim();
+            let mut next = story.clone();
+            next.overview = if words.is_empty() {
+                None
+            } else {
+                Some(words.to_string())
+            };
+            Ok((
+                replace_story(moka, next),
+                vec![DocumentCommand::SetStoryOverview {
+                    story_id: story_id.clone(),
+                    overview: story.overview.clone().unwrap_or_default(),
                 }],
             ))
         }

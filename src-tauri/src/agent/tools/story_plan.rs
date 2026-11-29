@@ -285,6 +285,9 @@ async fn plan_elements(
             })
             .collect();
         let mut context = json!({"chapters": chapters});
+        if let Some(overview) = &story.overview {
+            context["overview"] = json!(overview);
+        }
         let id = if total == 1 {
             "elements".to_string()
         } else {

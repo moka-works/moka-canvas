@@ -151,6 +151,7 @@
     "brief": "Write the premise",
     "source": "Load a manuscript",
     "chapters": "Write the chapters",
+    "overview": "Write the story overview",
     "elements": "Write the elements",
     "reorderElements": "Reorder the elements",
     "storyboard": "Write the board",
@@ -286,6 +287,9 @@
   },
   "outline": {
     "lead": "Break the premise into the episodes it is told in, or cut a manuscript at its own chapter and scene divisions — every chapter keeps its text, which you can edit afterwards; the uploaded file is released once it has been cut. Nothing is filmed until you say so.",
+    "overview": "Story overview",
+    "overviewHint": "Stands before episode 1: the whole telling in brief, who it follows — the model reads it when it looks for the cast. It is not an episode.",
+    "overviewPlaceholder": "A synopsis of the whole, the main characters, and anything worth knowing before episode one…",
     "source": "Where the chapters come from",
     "modeExpand": "From the premise",
     "modeSplit": "From the manuscript",

@@ -39,6 +39,9 @@ test("a manuscript is cut at its own headings, and its words move into the chapt
   await newStory(page, "Rain at Night");
 
   const manuscript = [
+    "书名：雨夜列车",
+    "简介：两个陌生人在末班车上交换了各自要说的话。",
+    "",
     "第一章 站台",
     "末班列车停在一个不该停的站台，车门开了，没有人上车。",
     "",
@@ -106,6 +109,11 @@ test("a manuscript is cut at its own headings, and its words move into the chapt
     await expect(page.getByTestId("story-chapter-source-1")).toHaveValue(
       "车厢比站台更暗，两个人隔着一条过道坐着。",
     );
+    // Matter standing before chapter one is kept above episode one as the
+    // telling's overview, not cut into an episode.
+    await expect(page.getByTestId("story-overview-text")).toHaveValue(
+      "书名：雨夜列车\n简介：两个陌生人在末班车上交换了各自要说的话。",
+    );
 
     // The chapters keep the words themselves rather than offsets into the
     // manuscript, and the brief lets the file go. The room saves in the
@@ -115,6 +123,7 @@ test("a manuscript is cut at its own headings, and its words move into the chapt
         const body = JSON.parse(await projectText(page)) as {
           moka?: {
             stories?: Array<{
+              overview?: string;
               chapters?: Array<{ synopsis?: string }>;
               brief?: { sourceSplit?: boolean; sourceAssetId?: string };
             }>;
@@ -123,6 +132,7 @@ test("a manuscript is cut at its own headings, and its words move into the chapt
         };
         const story = (body.moka?.stories ?? [])[0];
         return {
+          overview: story?.overview ?? "",
           chapters: story?.chapters?.length ?? 0,
           bodies: (story?.chapters ?? []).map((chapter) => chapter.synopsis),
           split: story?.brief?.sourceSplit ?? false,
@@ -133,6 +143,8 @@ test("a manuscript is cut at its own headings, and its words move into the chapt
         };
       })
       .toEqual({
+        overview:
+          "书名：雨夜列车\n简介：两个陌生人在末班车上交换了各自要说的话。",
         chapters: 2,
         bodies: [
           "末班列车停在一个不该停的站台，车门开了，没有人上车。",

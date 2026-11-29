@@ -375,19 +375,32 @@ function jsonAnswer(prompt: string): string | undefined {
       return JSON.stringify({ chapters: [{ number: 1, title: "Chapter 1" }] });
     }
     const count = last ? headings.length : headings.length - 1;
+    // Anything standing before the first heading is front matter, which the
+    // room keeps as the telling's overview rather than an episode.
+    const front =
+      (headings[0]?.start ?? 0) > 0 ? text.slice(0, headings[0]!.start) : "";
     return JSON.stringify({
-      chapters: Array.from({ length: Math.max(0, count) }, (_, index) => {
-        const heading = headings[index]!;
-        const next = headings[index + 1];
-        return {
-          number: index + 1,
-          title: heading.title,
-          ...(index === 0 ? {} : { start: heading.title }),
-          ...(next === undefined
-            ? {}
-            : { end: text.slice(next.start, next.start + 40).trim() }),
-        };
-      }),
+      chapters: [
+        ...(front.trim() === ""
+          ? []
+          : [{ number: 0, title: "Front matter", discard: true }]),
+        ...Array.from({ length: Math.max(0, count) }, (_, index) => {
+          const heading = headings[index]!;
+          const next = headings[index + 1];
+          return {
+            number: index + 1,
+            title: heading.title,
+            // The first chapter of a part opens where the part opens, unless
+            // front matter stands before it: then it has a beginning to quote.
+            ...(index === 0 && front.trim() === ""
+              ? {}
+              : { start: heading.title }),
+            ...(next === undefined
+              ? {}
+              : { end: text.slice(next.start, next.start + 40).trim() }),
+          };
+        }),
+      ],
     });
   }
   // A board revised from a newer outline: one shot's words change, by the ids

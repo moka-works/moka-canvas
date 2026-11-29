@@ -3708,6 +3708,24 @@ function applyOne(
       };
     }
 
+    case "setStoryOverview": {
+      const story = storyOf(moka, command.storyId);
+      const words = command.overview.trim();
+      const next: StoryDocument = { ...story };
+      if (words === "") delete next.overview;
+      else next.overview = words;
+      return {
+        next: replaceStory(moka, next),
+        inverse: [
+          {
+            type: "setStoryOverview",
+            storyId: command.storyId,
+            overview: story.overview ?? "",
+          },
+        ],
+      };
+    }
+
     case "setStoryChapters": {
       const story = storyOf(moka, command.storyId);
       if (command.chapters.length > MAX_CHAPTERS_PER_STORY)
