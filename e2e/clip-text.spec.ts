@@ -738,3 +738,83 @@ test("auto subtitles read the sound on the cut, and a missing model is a place t
 
   forgetHome(home);
 });
+
+test("line height, entrance and shadow reach the text style", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Text Style Advanced");
+  await textPage(page);
+  await addText(page, "Style me");
+  await cueRows(page).first().click();
+
+  const fields = inspectorFields(page);
+  const lineHeight = fields.getByRole("textbox", { name: "Line height %" });
+  await lineHeight.fill("140");
+  await lineHeight.blur();
+  const styleAt = (key: string) =>
+    page.evaluate(async (wanted) => {
+      const response = await fetch("/api/v1/projects/current");
+      const body = (await response.json()) as {
+        moka?: {
+          timelines?: {
+            clips?: {
+              kind?: string;
+              text?: { style?: Record<string, unknown> };
+            }[];
+          }[];
+        };
+      };
+      const clip = (body.moka?.timelines?.[0]?.clips ?? []).find(
+        (each) => each.kind === "text",
+      );
+      return clip?.text?.style?.[wanted] ?? null;
+    }, key);
+  await expect.poll(() => styleAt("lineHeight")).toBe(1.4);
+  await fields.getByRole("combobox", { name: "Entrance" }).selectOption("zoom");
+  await expect.poll(() => styleAt("enter")).toBe("zoom");
+  const enterMs = fields.getByRole("textbox", { name: "Entrance ms" });
+  await enterMs.fill("600");
+  await enterMs.blur();
+  await expect.poll(() => styleAt("enterMs")).toBe(600);
+  const shadowX = fields.getByRole("textbox", { name: "Shadow X" });
+  await shadowX.fill("5");
+  await shadowX.blur();
+  await expect.poll(() => styleAt("shadow")).toMatchObject({ offsetX: 5 });
+
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const response = await fetch("/api/v1/projects/current");
+        const body = (await response.json()) as {
+          moka?: {
+            timelines?: {
+              clips?: {
+                kind?: string;
+                text?: {
+                  style?: {
+                    lineHeight?: number;
+                    enter?: string;
+                    enterMs?: number;
+                    shadow?: { offsetX?: number };
+                  };
+                };
+              }[];
+            }[];
+          };
+        };
+        const clip = (body.moka?.timelines?.[0]?.clips ?? []).find(
+          (each) => each.kind === "text",
+        );
+        const style = clip?.text?.style;
+        return [
+          style?.lineHeight ?? 0,
+          style?.enter ?? "",
+          style?.enterMs ?? 0,
+          style?.shadow?.offsetX ?? 0,
+        ];
+      }),
+    )
+    .toEqual([1.4, "zoom", 600, 5]);
+
+  forgetHome(home);
+});

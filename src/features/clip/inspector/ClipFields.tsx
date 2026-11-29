@@ -72,6 +72,19 @@ import { TextFields } from "./TextFields";
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
 
+/** Style fields beyond the factory's own defaults. */
+const ADVANCED_TEXT_STYLE_KEYS = [
+  "x",
+  "y",
+  "rotation",
+  "letterSpacing",
+  "fadeMs",
+  "lineHeight",
+  "enter",
+  "enterMs",
+  "shadow",
+] as const satisfies readonly (keyof TextClipStyle)[];
+
 function toast(
   kind: "info" | "success" | "error",
   message: string,
@@ -441,42 +454,29 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
   const wordsEditable = clips.length === 1 && textClips.length === 1;
   const textBase = defaultTextStyle();
   const textStyles = textClips.map((clip) => clip.text.style);
+  const styleKeys = [
+    ...(Object.keys(textBase) as (keyof TextClipStyle)[]),
+    ...ADVANCED_TEXT_STYLE_KEYS,
+  ];
   const mixedStyle = new Set<keyof TextClipStyle>(
     textStyles.length > 1
-      ? (Object.keys(textBase) as (keyof TextClipStyle)[]).filter((key) => {
+      ? styleKeys.filter((key) => {
           const first = textStyles[0][key];
           return !textStyles.every((style) => style[key] === first);
         })
       : [],
   );
-  const sharedTextStyle: TextClipStyle = {
-    fontFamily:
-      sharedValue(textStyles.map((style) => style.fontFamily)) ??
-      textBase.fontFamily,
-    fontSize:
-      sharedValue(textStyles.map((style) => style.fontSize)) ??
-      textBase.fontSize,
-    color:
-      sharedValue(textStyles.map((style) => style.color)) ?? textBase.color,
-    bold: sharedValue(textStyles.map((style) => style.bold)) ?? textBase.bold,
-    italic:
-      sharedValue(textStyles.map((style) => style.italic)) ?? textBase.italic,
-    align:
-      sharedValue(textStyles.map((style) => style.align)) ?? textBase.align,
-    position:
-      sharedValue(textStyles.map((style) => style.position)) ??
-      textBase.position,
-    background: textStyles.every((style) => style.background === null)
-      ? null
-      : (sharedValue(textStyles.map((style) => style.background)) ??
-        textBase.background),
-    strokeWidth:
-      sharedValue(textStyles.map((style) => style.strokeWidth)) ??
-      textBase.strokeWidth,
-    strokeColor:
-      sharedValue(textStyles.map((style) => style.strokeColor)) ??
-      textBase.strokeColor,
-  };
+  // Every field the style can carry takes part, not only the ones a default
+  // style names: a later edit is rebuilt from this object, and a field left
+  // out here would be wiped by the next slider that moves.
+  const sharedTextStyle: TextClipStyle = { ...textBase };
+  for (const key of styleKeys) {
+    const value = sharedValue(textStyles.map((style) => style[key]));
+    const target = sharedTextStyle as unknown as Record<string, unknown>;
+    if (value !== undefined) target[key] = value;
+    else if (textBase[key] !== undefined) target[key] = textBase[key];
+    else delete target[key];
+  }
   // A draft stands in for the same set of clips, exactly as a grade draft does.
   const drafted =
     textDraft !== null &&
