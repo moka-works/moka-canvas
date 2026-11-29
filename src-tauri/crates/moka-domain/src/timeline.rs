@@ -289,6 +289,35 @@ pub fn check_clip(
             }
         }
     }
+    if let Some(keys) = &clip.keyframes {
+        if clip.kind != TrackKind::Video
+            || keys.len() < 2
+            || keys.len() > 32
+        {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "Only a picture can carry 2–32 motion keys",
+            ));
+        }
+        let mut last = -1;
+        for key in keys {
+            if key.at_ms < 0
+                || key.at_ms > clip.duration_ms
+                || key.at_ms <= last
+                || key
+                    .scale
+                    .is_some_and(|scale| !(0.05..=10.0).contains(&scale))
+                || key.x.is_some_and(|x| !(-1.0..=1.0).contains(&x))
+                || key.y.is_some_and(|y| !(-1.0..=1.0).contains(&y))
+            {
+                return Err(CommandError::new(
+                    "VALIDATION_FAILED",
+                    "A motion key is outside the clip or its range",
+                ));
+            }
+            last = key.at_ms;
+        }
+    }
     if let Some(mask) = &clip.mask {
         if clip.kind != TrackKind::Video {
             return Err(CommandError::new(

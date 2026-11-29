@@ -1147,6 +1147,19 @@ pub struct ClipCrop {
     pub left: f64,
 }
 
+/// One moment of a picture's scale and position, relative to the clip's head.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipKeyframe {
+    pub at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+}
+
 /// A shaped cut-out, in frame fractions; x and y are the centre.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1199,6 +1212,9 @@ pub struct TimelineClip {
     /// A shaped cut-out of the picture; absent means the whole frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<ClipMask>,
+    /// Scale and position over the clip's own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyframes: Option<Vec<ClipKeyframe>>,
     /// Holds the frame at the in point for the clip's whole length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze: Option<bool>,

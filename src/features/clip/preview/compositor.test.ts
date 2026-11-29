@@ -11,6 +11,7 @@ import {
   containRect,
   fadeFactor,
   materialMoment,
+  transformAt,
   type FramePicture,
   type FrameSources,
 } from "./compositor";
@@ -912,5 +913,22 @@ describe("words on the picture", () => {
       .map((call) => call.font);
     expect(fonts[0]).toContain("bold");
     expect(fonts[1]).not.toContain("bold");
+  });
+});
+
+describe("motion keys", () => {
+  it("walks the scale and position between two keys", () => {
+    const held = clip({
+      id: "keyed",
+      trackId: "v1",
+      keyframes: [
+        { atMs: 0, scale: 1, x: 0 },
+        { atMs: 2_000, scale: 1.5, x: 0.4 },
+      ],
+    });
+    expect(transformAt(held, 0)!.scale).toBe(1);
+    expect(transformAt(held, 1_000)!.scale).toBeCloseTo(1.25);
+    expect(transformAt(held, 1_000)!.x).toBeCloseTo(0.2);
+    expect(transformAt(held, 2_000)!.scale).toBe(1.5);
   });
 });

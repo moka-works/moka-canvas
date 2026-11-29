@@ -344,6 +344,23 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
     );
   };
 
+  const applyMotion = (
+    first: { scale?: number; x?: number; y?: number },
+    last: { scale?: number; x?: number; y?: number },
+  ) => {
+    commit(
+      transformClips.map((clip) => ({
+        clipId: clip.id,
+        patch: {
+          keyframes: [
+            { atMs: 0, ...first },
+            { atMs: clip.durationMs, ...last },
+          ],
+        },
+      })),
+    );
+  };
+
   const soundClips = clips.filter(materialHoldsSound);
   const volume = sharedValue(soundClips.map((clip) => clip.volume));
   const muted = sharedValue(soundClips.map((clip) => clip.muted));
@@ -644,6 +661,43 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
               onCommit={(value) => applyTransform({ y: value / 100 })}
               value={Math.round((firstTransform?.y ?? 0) * 100)}
             />
+          </div>
+          <div className="clip-inspector-pair">
+            <button
+              onClick={() => applyMotion({ scale: 1 }, { scale: 1.15 })}
+              type="button"
+            >
+              {t("clip:clipFields.motionPushIn")}
+            </button>
+            <button
+              onClick={() => applyMotion({ scale: 1.15 }, { scale: 1 })}
+              type="button"
+            >
+              {t("clip:clipFields.motionPullOut")}
+            </button>
+          </div>
+          <div className="clip-inspector-pair">
+            <button
+              onClick={() =>
+                applyMotion({ scale: 1.2, x: -0.15 }, { scale: 1.2, x: 0.15 })
+              }
+              type="button"
+            >
+              {t("clip:clipFields.motionPan")}
+            </button>
+            <button
+              onClick={() =>
+                commit(
+                  transformClips.map((clip) => ({
+                    clipId: clip.id,
+                    patch: { keyframes: null },
+                  })),
+                )
+              }
+              type="button"
+            >
+              {t("clip:clipFields.motionClear")}
+            </button>
           </div>
           <button
             onClick={() => applyTransform(transformDefaults)}

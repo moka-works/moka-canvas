@@ -104,6 +104,12 @@ moka --project ./lake tools call clip.update \
   --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"mask":{"shape":"ellipse","x":0.5,"y":0.5,"width":0.6,"height":0.4,"feather":0.1}}}'
 moka --project ./lake tools call clip.update \
   --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"mask":null}}'
+# 运动关键帧：缩放/位置按片段内相对时间插值（至少两点）
+moka --project ./lake tools call clip.update \
+  --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"keyframes":[{"atMs":0,"scale":1,"x":0},{"atMs":3000,"scale":1.2,"x":0.15}]}}'
+moka --project ./lake tools call clip.update \
+  --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"keyframes":null}}'
+
 moka --project ./lake tools call clip.link \
   --input '{"timelineId":"tl_1","clipIds":["cl_video","cl_audio"]}'
 moka --project ./lake tools call clip.unlink \

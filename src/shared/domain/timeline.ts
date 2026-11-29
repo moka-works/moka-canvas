@@ -250,6 +250,41 @@ export function checkClip(
         );
     }
   }
+  if (clip.keyframes !== undefined) {
+    if (clip.kind !== "video")
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.keyframesNeedPicture"),
+      );
+    const keys = clip.keyframes;
+    if (keys.length < 2 || keys.length > 32)
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.keyframesOutside"),
+      );
+    let last = -1;
+    for (const key of keys) {
+      if (
+        !Number.isInteger(key.atMs) ||
+        key.atMs < 0 ||
+        key.atMs > clip.durationMs ||
+        key.atMs <= last ||
+        (key.scale !== undefined &&
+          (!Number.isFinite(key.scale) ||
+            key.scale < 0.05 ||
+            key.scale > 10)) ||
+        (key.x !== undefined &&
+          (!Number.isFinite(key.x) || key.x < -1 || key.x > 1)) ||
+        (key.y !== undefined &&
+          (!Number.isFinite(key.y) || key.y < -1 || key.y > 1))
+      )
+        throw new CommandError(
+          "VALIDATION_FAILED",
+          i18n.t("errors:timeline.keyframesOutside"),
+        );
+      last = key.atMs;
+    }
+  }
   if (clip.mask !== undefined) {
     const mask = clip.mask;
     if (clip.kind !== "video")

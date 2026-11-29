@@ -48,6 +48,7 @@ import type {
   CanvasDocument,
   CanvasFolder,
   ClipAdjust,
+  ClipKeyframe,
   GroupMembership,
   MokaFile,
   NodeData,
@@ -394,6 +395,13 @@ function encodeClip(clip: TimelineClip): Record<string, unknown> {
   if (clip.freeze === true) doc.freeze = true;
   if (clip.reversed === true) doc.reversed = true;
   if (clip.linkId !== undefined) doc.linkId = clip.linkId;
+  if (clip.keyframes !== undefined)
+    doc.keyframes = clip.keyframes.map((key) => ({
+      atMs: asLong(key.atMs),
+      ...(key.scale !== undefined ? { scale: asDouble(key.scale) } : {}),
+      ...(key.x !== undefined ? { x: asDouble(key.x) } : {}),
+      ...(key.y !== undefined ? { y: asDouble(key.y) } : {}),
+    }));
   if (clip.mask !== undefined)
     doc.mask = {
       shape: clip.mask.shape,
@@ -1629,6 +1637,21 @@ function decodeClip(value: unknown): TimelineClip {
       ),
       ...(crop !== undefined ? { crop } : {}),
     };
+  }
+  if (doc.keyframes !== undefined) {
+    clip.keyframes = asArray(doc.keyframes, "clips[].keyframes").map((key) => {
+      const entry = asRecord(key, "clips[].keyframes[]");
+      const held: ClipKeyframe = {
+        atMs: requireField(decodeLongField(entry.atMs), "keyframes[].atMs"),
+      };
+      const scale = unwrapNumber(entry.scale);
+      if (scale !== undefined) held.scale = scale;
+      const x = unwrapNumber(entry.x);
+      if (x !== undefined) held.x = x;
+      const y = unwrapNumber(entry.y);
+      if (y !== undefined) held.y = y;
+      return held;
+    });
   }
   if (doc.mask !== undefined) {
     const mask = asRecord(doc.mask, "clips[].mask");

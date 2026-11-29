@@ -197,6 +197,8 @@
     "trackLocked": "The “{{track}}” track is locked",
     "cropOutside": "Crop sides run 0 to 0.45 and leave a picture between them",
     "maskNeedsPicture": "Only a picture can wear a mask",
+    "keyframesNeedPicture": "Only a picture can carry motion keys",
+    "keyframesOutside": "Motion keys must be inside the clip and in order",
     "maskOutside": "The mask is outside the frame",
     "transformNeedsPicture": "Only a picture can be scaled or cropped",
     "transformOutside": "Scale runs 0.05–10, position −1–1, rotation −180–180",

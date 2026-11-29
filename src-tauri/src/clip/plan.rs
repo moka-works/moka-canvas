@@ -842,7 +842,18 @@ fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<
             parts.push(format!("setpts=PTS/{}", num(clip.speed)));
         }
     }
-    if let Some(transform) = &clip.transform {
+    let keyed = clip.keyframes.as_ref().filter(|keys| !keys.is_empty());
+    let drawn_transform = clip.transform.clone().map(|mut transform| {
+        if keyed.is_some() {
+            // Keys own scale and position; the static transform keeps only
+            // the parts a key does not speak for.
+            transform.scale = 1.0;
+            transform.x = 0.0;
+            transform.y = 0.0;
+        }
+        transform
+    });
+    if let Some(transform) = &drawn_transform {
         if let Some(crop) = &transform.crop {
             parts.push(format!(
                 "crop=iw*{w}:ih*{h}:iw*{l}:ih*{t}",
@@ -895,6 +906,30 @@ fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<
         parts.push(format!(
             "scale={width}:{height}:force_original_aspect_ratio=decrease,\
 pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background}"
+        ));
+    }
+    if keyed.is_some() {
+        let base = clip.transform.as_ref();
+        let scale = keyed_expr(
+            clip,
+            KeyedField::Scale,
+            base.map_or(1.0, |transform| transform.scale),
+            fps,
+        );
+        let x = keyed_expr(
+            clip,
+            KeyedField::X,
+            base.map_or(0.0, |transform| transform.x),
+            fps,
+        );
+        let y = keyed_expr(
+            clip,
+            KeyedField::Y,
+            base.map_or(0.0, |transform| transform.y),
+            fps,
+        );
+        parts.push(format!(
+            "zoompan=z='{scale}':x='(iw-iw/zoom)*(0.5+({x})/2)':y='(ih-ih/zoom)*(0.5+({y})/2)':d=1:s={width}x{height}:fps={fps}"
         ));
     }
     if let Some(mask) = &clip.mask {
@@ -1102,6 +1137,45 @@ pub fn preset_filters(preset: &str) -> Option<&'static str> {
     }
 }
 
+enum KeyedField {
+    Scale,
+    X,
+    Y,
+}
+
+fn keyed_expr(clip: &TimelineClip, field: KeyedField, base: f64, fps: i32) -> String {
+    let Some(keys) = clip.keyframes.as_ref().filter(|keys| !keys.is_empty()) else {
+        return num(base);
+    };
+    let value = |key: &crate::domain::ClipKeyframe| match field {
+        KeyedField::Scale => key.scale.unwrap_or(base),
+        KeyedField::X => key.x.unwrap_or(base),
+        KeyedField::Y => key.y.unwrap_or(base),
+    };
+    let points: Vec<(f64, f64)> = keys
+        .iter()
+        .map(|key| (key.at_ms as f64 / 1000.0 * fps as f64, value(key)))
+        .collect();
+    let first = points[0];
+    let mut expr = num(points[points.len() - 1].1);
+    for pair in points.windows(2).rev() {
+        let (t0, v0) = pair[0];
+        let (t1, v1) = pair[1];
+        if t1 <= t0 {
+            continue;
+        }
+        let segment = format!(
+            "{v0}+({v1}-{v0})*((on-{t0})/({t1}-{t0}))",
+            v0 = num(v0),
+            v1 = num(v1),
+            t0 = num(t0),
+            t1 = num(t1)
+        );
+        expr = format!("if(lt(on,{}),{}, {})", num(t1), segment, expr);
+    }
+    format!("if(lt(on,{}),{}, {})", num(first.0), num(first.1), expr)
+}
+
 /// A number as the filter graph spells it: three decimals at most and no
 /// trailing zeros, so a snapshot reads the way a person would write it.
 pub fn num(value: f64) -> String {
@@ -1305,6 +1379,38 @@ mod tests {
         assert!(
             plan.graph
                 .contains("crop=720:1280:(iw-720)*0.25:(ih-1280)*0.75"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
+    fn motion_keys_become_a_zoom_and_pan_expression() {
+        let world = world(&[video()]);
+        let mut clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 2_000);
+        clip.keyframes = Some(vec![
+            crate::domain::ClipKeyframe {
+                at_ms: 0,
+                scale: Some(1.0),
+                x: Some(0.0),
+                y: Some(0.0),
+            },
+            crate::domain::ClipKeyframe {
+                at_ms: 2_000,
+                scale: Some(1.4),
+                x: Some(0.2),
+                y: Some(0.0),
+            },
+        ]);
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Video)],
+            vec![clip],
+            Vec::new(),
+        );
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert!(
+            plan.graph.contains("zoompan=z='") && plan.graph.contains("on-"),
             "{}",
             plan.graph
         );

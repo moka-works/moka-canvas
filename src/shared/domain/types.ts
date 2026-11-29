@@ -334,6 +334,14 @@ export interface ClipCrop {
   left: number;
 }
 
+/** One moment of a picture's scale and position, relative to the clip's head. */
+export interface ClipKeyframe {
+  atMs: number;
+  scale?: number;
+  x?: number;
+  y?: number;
+}
+
 /** A shaped cut-out, in frame fractions; x and y are the centre. */
 export interface ClipMask {
   shape: "rect" | "ellipse";
@@ -389,6 +397,8 @@ export interface TimelineClip {
   transform?: ClipTransform;
   /** A shaped cut-out of the picture; absent means the whole frame. */
   mask?: ClipMask;
+  /** Scale and position over the clip's own clock; absent is one static transform. */
+  keyframes?: ClipKeyframe[];
   /** Holds the frame at the in point for the clip's whole length. */
   freeze?: boolean;
   /** Plays the material backwards. */
@@ -1686,6 +1696,7 @@ export type ClipPatch = Partial<
     | "gradeEnabled"
     | "linkId"
     | "mask"
+    | "keyframes"
   >
 > & {
   adjust?: ClipAdjust | null;
@@ -1695,6 +1706,7 @@ export type ClipPatch = Partial<
   gradeEnabled?: boolean | null;
   linkId?: string | null;
   mask?: ClipMask | null;
+  keyframes?: ClipKeyframe[] | null;
 };
 
 /** A change to one clip, named by id, for `updateClips`. */

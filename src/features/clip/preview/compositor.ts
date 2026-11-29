@@ -1,6 +1,7 @@
 import type {
   ClipAdjust,
   ClipId,
+  ClipTransform,
   Rect,
   TextClipData,
   TimelineClip,
@@ -156,6 +157,40 @@ export function materialMoment(clip: TimelineClip, atMs: number): number {
   return Math.max(0, Math.round(clip.inPointMs + offset));
 }
 
+/** The scale and position a clip wears at one moment, keyed or static. */
+export function transformAt(
+  clip: TimelineClip,
+  atMs: number,
+): ClipTransform | undefined {
+  const keys = clip.keyframes;
+  if (keys === undefined || keys.length === 0) return clip.transform;
+  const base = clip.transform ?? { scale: 1, x: 0, y: 0, rotation: 0 };
+  const time = Math.max(0, Math.min(clip.durationMs, atMs - clip.startMs));
+  const field = (name: "scale" | "x" | "y", fallback: number): number => {
+    const points = keys.map((key) => ({
+      at: key.atMs,
+      value: key[name] ?? fallback,
+    }));
+    if (time <= points[0].at) return points[0].value;
+    for (let index = 1; index < points.length; index += 1) {
+      const left = points[index - 1];
+      const right = points[index];
+      if (time <= right.at) {
+        const share = (time - left.at) / (right.at - left.at);
+        return left.value + (right.value - left.value) * share;
+      }
+    }
+    return points[points.length - 1].value;
+  };
+  return {
+    scale: field("scale", base.scale),
+    x: field("x", base.x),
+    y: field("y", base.y),
+    rotation: base.rotation,
+    ...(base.crop ? { crop: base.crop } : {}),
+  };
+}
+
 /** How much of a clip's own presence a moment shows, from its two fades. */
 export function fadeFactor(clip: TimelineClip, atMs: number): number {
   const rise = clip.fadeInMs > 0 ? (atMs - clip.startMs) / clip.fadeInMs : 1;
@@ -235,7 +270,7 @@ function drawPictureClip(
   // A picture stored turned is fitted by its turned shape, so what fills the
   // frame is what a viewer sees rather than what the file memorised. A clip's
   // own transform composes on top of that turn.
-  const transform = clip.transform;
+  const transform = transformAt(clip, atMs);
   const crop = transform?.crop;
   const sourceX = picture.width * (crop?.left ?? 0);
   const sourceY = picture.height * (crop?.top ?? 0);

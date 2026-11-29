@@ -972,6 +972,20 @@ describe("moka codec", () => {
     ]);
   });
 
+  it("carries motion keys", () => {
+    const cut = buildCutMokaFile();
+    const clip = cut.timelines![0].clips[0];
+    clip.keyframes = [
+      { atMs: 0, scale: 1, x: 0 },
+      { atMs: 1_000, scale: 1.4, x: 0.2, y: -0.1 },
+    ];
+    const decoded = decodeMokaFile(encodeMokaFile(cut));
+    expect(
+      decoded.timelines![0].clips.find((each) => each.id === clip.id)!
+        .keyframes,
+    ).toEqual(clip.keyframes);
+  });
+
   it("carries a shaped mask", () => {
     const cut = buildCutMokaFile();
     const clip = cut.timelines![0].clips[0];
