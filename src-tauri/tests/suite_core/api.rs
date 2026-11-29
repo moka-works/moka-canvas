@@ -2076,3 +2076,227 @@ async fn a_video_is_transcoded_into_the_shelf() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 }
+
+/// A film of the given colour is written by the machine's own ffmpeg.
+fn make_film(program: &Path, path: &Path, colour: &str, seconds: f64) -> bool {
+    std::process::Command::new(program)
+        .args([
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("color=c={colour}:s=320x180:r=30:d={seconds}"),
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("sine=frequency=440:duration={seconds}"),
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ])
+        .arg(path)
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+#[tokio::test]
+async fn an_export_really_writes_the_cut_and_its_first_frame() {
+    let Some(program) = machine_ffmpeg() else {
+        eprintln!("skipped: this machine has no ffmpeg");
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let source = home.path().join("red.mp4");
+    if !make_film(&program, &source, "red", 2.0) {
+        eprintln!("skipped: this machine's ffmpeg cannot make the source film");
+        return;
+    }
+    let mut config = parse_test_config(home.path());
+    config.clip.ffmpeg_path = Some(program.clone());
+    let app = moka_canvas::server::router(open_state(config));
+    create_project(&app, &home.path().join("project"), "Render").await;
+
+    let bytes = std::fs::read(&source).unwrap();
+    let response = app
+        .clone()
+        .oneshot(multipart_request(
+            "/api/v1/projects/current/assets",
+            ("red.mp4", &bytes),
+            &[],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let uploaded = body_json(response).await;
+    let asset = uploaded["entry"]["id"]
+        .as_str()
+        .expect("an asset id")
+        .to_string();
+
+    let project = current_of(&app, None, None).await;
+    let revision = project["moka"]["metadata"]["revision"]
+        .as_i64()
+        .expect("a revision");
+    let now = "2026-01-01T00:00:00.000Z";
+    let timeline = "timeline-render";
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/commands",
+            json!({
+                "expectedRevision": revision,
+                "commands": [{
+                    "type": "addTimeline",
+                    "timeline": {
+                        "id": timeline,
+                        "name": "Render",
+                        "schemaVersion": 2,
+                        "settings": {
+                            "fps": 30,
+                            "width": 1280,
+                            "height": 720,
+                            "background": "#000000"
+                        },
+                        "tracks": [{
+                            "id": "track-video",
+                            "kind": "video",
+                            "name": "Video 1",
+                            "muted": false,
+                            "hidden": false,
+                            "locked": false,
+                            "createdAt": now
+                        }],
+                        "clips": [{
+                            "id": "clip-red",
+                            "trackId": "track-video",
+                            "kind": "video",
+                            "label": "red.mp4",
+                            "assetId": asset,
+                            "startMs": 0,
+                            "durationMs": 1500,
+                            "inPointMs": 0,
+                            "outPointMs": 1500,
+                            "speed": 1.0,
+                            "volume": 1.0,
+                            "fadeInMs": 0,
+                            "fadeOutMs": 0,
+                            "muted": false,
+                            "opacity": 1.0,
+                            "createdAt": now,
+                            "updatedAt": now
+                        }],
+                        "transitions": [],
+                        "createdAt": now,
+                        "updatedAt": now
+                    }
+                }]
+            }),
+        ))
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = body_json(response).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let destination = home.path().join("cut.mp4");
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/clip/export",
+            json!({
+                "timelineId": timeline,
+                "destination": destination.to_string_lossy()
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let task = body_json(response).await;
+    let id = task["id"].as_str().expect("an export id");
+
+    let mut finished = None;
+    for _ in 0..150 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/clip/export/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let task = body_json(response).await;
+        match task["status"].as_str() {
+            Some("done") => {
+                finished = Some(task);
+                break;
+            }
+            Some("failed") | Some("cancelled") => {
+                panic!("the render ended as {task}");
+            }
+            _ => {}
+        }
+    }
+    let task = finished.expect("the render finishes");
+    assert_eq!(task["savedTo"], destination.to_string_lossy().as_ref());
+    assert!(destination.metadata().is_ok_and(|meta| meta.len() > 0));
+
+    // The first frame is the film's own red, read back through the renderer.
+    let frame = std::process::Command::new(&program)
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            "0.2",
+            "-i",
+            destination.to_str().unwrap(),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=1:1",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ])
+        .output()
+        .expect("a frame is read");
+    assert!(frame.status.success(), "{:?}", frame.stderr);
+    assert_eq!(frame.stdout.len(), 3, "one red pixel");
+    assert!(frame.stdout[0] > 180, "red channel {}", frame.stdout[0]);
+    assert!(frame.stdout[1] < 80, "green channel {}", frame.stdout[1]);
+    assert!(frame.stdout[2] < 80, "blue channel {}", frame.stdout[2]);
+
+    let probed = std::process::Command::new(program.with_file_name("ffprobe"))
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=nw=1:nk=1",
+            destination.to_str().unwrap(),
+        ])
+        .output()
+        .expect("the render is probed");
+    let seconds: f64 = String::from_utf8_lossy(&probed.stdout)
+        .trim()
+        .parse()
+        .expect("a duration");
+    assert!(
+        (seconds - 1.5).abs() < 0.25,
+        "the render lasts {seconds}s, not 1.5s"
+    );
+}
