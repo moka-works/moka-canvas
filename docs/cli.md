@@ -92,6 +92,9 @@ moka --project ./lake tools call clip.detect_beats \
   --input '{"timelineId":"tl_1","clipId":"cl_music"}'
 moka --project ./lake tools call clip.add_beats \
   --input '{"timelineId":"tl_1","clipId":"cl_music"}'
+# 踩点切：以音乐片段测得的拍点切开所选片段（每 2 拍一刀）
+moka --project ./lake --yes tools call clip.cut_to_beats \
+  --input '{"timelineId":"tl_1","beatClipId":"cl_music","clipIds":["cl_1"],"everyN":2,"confirm":"cut-to-beats"}'
 moka --project ./lake tools call clip.find_speech \
   --input '{"timelineId":"tl_1","query":"再试一次"}'
 moka --project ./lake --yes tools call clip.cut_by_text \

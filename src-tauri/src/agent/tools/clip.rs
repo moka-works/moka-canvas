@@ -2410,12 +2410,157 @@ pub async fn effect(
         "clip.detect_silence" => detect_silence(state, session, input, false).await,
         "clip.detect_beats" => detect_beats(state, session, input, false).await,
         "clip.add_beats" => detect_beats(state, session, input, true).await,
+        "clip.cut_to_beats" => cut_to_beats(state, session, input).await,
         "clip.remove_silences" => detect_silence(state, session, input, true).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not a cutting-room effect"),
         )),
     }
+}
+
+async fn cut_to_beats(
+    state: &ApiState,
+    session: &ProjectSession,
+    input: &Value,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new("clip.cut_to_beats", input)?;
+    args.confirmed()?;
+    let timeline_id = args.req_str("timelineId")?.to_string();
+    let beat_clip_id = args.req_str("beatClipId")?.to_string();
+    let targets = args.opt_strings("clipIds");
+    let every = args.opt_i64("everyN").unwrap_or(1).max(1) as usize;
+    let capabilities = state.clip_capabilities();
+    let program = capabilities.path.clone().ok_or_else(|| {
+        ToolError::new(
+            "FFMPEG_UNAVAILABLE",
+            capabilities
+                .reason
+                .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+        )
+    })?;
+    let opened = session
+        .0
+        .current()
+        .await?
+        .ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?;
+    let timeline = super::timeline_of(&opened.moka, &timeline_id)?.clone();
+    let beat_clip = clip_of(&timeline, &beat_clip_id)?.clone();
+    let beats = crate::clip::beats::detect(&program, &opened.root, &opened.moka, &beat_clip)
+        .await
+        .map_err(|error| ToolError::new("BEAT_METER_FAILED", error))?;
+    let beats: Vec<i64> = beats.beats_ms.iter().copied().step_by(every).collect();
+    let min = crate::domain::timeline::MIN_CLIP_DURATION_MS;
+    let now = now_iso();
+    let mut commands = Vec::new();
+    let mut cut = 0usize;
+    for clip in timeline.clips.iter().filter(|clip| {
+        clip.kind != TrackKind::Text
+            && (targets.is_empty() || targets.contains(&clip.id))
+            && clip.reversed != Some(true)
+            && clip.freeze != Some(true)
+            && !(clip.in_point_ms == 0 && clip.out_point_ms == clip.duration_ms)
+    }) {
+        let end = clip.start_ms + clip.duration_ms;
+        let mut points: Vec<i64> = Vec::new();
+        for beat in &beats {
+            if *beat < clip.start_ms + min || *beat > end - min {
+                continue;
+            }
+            if points.last().is_none_or(|last| *beat - *last >= min) {
+                points.push(*beat);
+            }
+        }
+        if points.is_empty() {
+            continue;
+        }
+        let mut segments = Vec::new();
+        let mut at = clip.start_ms;
+        let mut source = clip.in_point_ms;
+        for (index, point) in points.iter().enumerate() {
+            let duration = *point - at;
+            let span = (duration as f64 * clip.speed).round() as i64;
+            let mut segment = clip.clone();
+            segment.id = crate::domain::new_id();
+            segment.start_ms = at;
+            segment.duration_ms = duration;
+            segment.in_point_ms = source;
+            segment.out_point_ms = source + span;
+            segment.fade_in_ms = if index == 0 { clip.fade_in_ms } else { 0 };
+            segment.fade_out_ms = 0;
+            segment.updated_at = now.clone();
+            segments.push(segment);
+            at = *point;
+            source += span;
+        }
+        let remaining = clip.out_point_ms - source;
+        if remaining < min {
+            continue;
+        }
+        let mut last = clip.clone();
+        last.id = crate::domain::new_id();
+        last.start_ms = at;
+        last.duration_ms = ((remaining as f64) / clip.speed).round() as i64;
+        last.in_point_ms = source;
+        last.out_point_ms = source + (last.duration_ms as f64 * clip.speed).round() as i64;
+        last.fade_in_ms = 0;
+        last.updated_at = now.clone();
+        if last.duration_ms < min {
+            continue;
+        }
+        segments.push(last);
+        if segments.len() < 2 {
+            continue;
+        }
+        let last_id = segments.last().expect("two segments").id.clone();
+        let after: Vec<TimelineTransition> = timeline
+            .transitions
+            .iter()
+            .filter(|transition| transition.after_clip_id == clip.id)
+            .cloned()
+            .collect();
+        if !after.is_empty() {
+            commands.push(DocumentCommand::RemoveTransitions {
+                timeline_id: timeline.id.clone(),
+                transition_ids: after
+                    .iter()
+                    .map(|transition| transition.id.clone())
+                    .collect(),
+            });
+        }
+        commands.push(DocumentCommand::RemoveClips {
+            timeline_id: timeline.id.clone(),
+            clip_ids: vec![clip.id.clone()],
+        });
+        commands.push(DocumentCommand::AddClips {
+            timeline_id: timeline.id.clone(),
+            clips: segments.clone(),
+            seams: None,
+        });
+        if !after.is_empty() {
+            commands.push(DocumentCommand::AddTransitions {
+                timeline_id: timeline.id.clone(),
+                transitions: after
+                    .into_iter()
+                    .map(|mut transition| {
+                        transition.id = crate::domain::new_id();
+                        transition.after_clip_id = last_id.clone();
+                        transition.created_at = now.clone();
+                        transition
+                    })
+                    .collect(),
+            });
+        }
+        cut += 1;
+    }
+    if cut == 0 {
+        return Err(ToolError::new("NOT_FOUND", "No chosen clip crosses a beat"));
+    }
+    Ok(ToolOutcome::write(
+        format!("Cut {cut} clips on the beat"),
+        json!({"clips": cut, "bpm": beats.len()}),
+        commands,
+    ))
 }
 
 async fn detect_beats(

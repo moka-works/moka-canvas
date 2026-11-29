@@ -808,6 +808,13 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("atMs", "integer", "The frame to hold"),
             ("durationMs", "integer", "How long to hold it, default 2000"),
         ])),
+        command("clip.cut_to_beats", "clip", ToolRisk::Destroy, "Cut the chosen clips at every Nth beat of a measured track. Requires confirm.", schema(&["timelineId", "beatClipId", "confirm"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("beatClipId", "string", "Clip whose pulse is measured"),
+            ("clipIds", "array", "Clips to cut; omit for every material clip"),
+            ("everyN", "integer", "Cut every Nth beat, default 1"),
+            ("confirm", "string", "Must be given"),
+        ])),
         command("clip.detect_beats", "clip", ToolRisk::Read, "Find a clip's pulse and the beat moments.", schema(&["timelineId", "clipId"], &[
             ("timelineId", "string", "Timeline id"),
             ("clipId", "string", "Clip whose sound is measured"),
