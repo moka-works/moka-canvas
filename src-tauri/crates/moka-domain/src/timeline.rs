@@ -304,10 +304,7 @@ pub fn check_clip(
         }
     }
     if let Some(keys) = &clip.keyframes {
-        if clip.kind != TrackKind::Video
-            || keys.len() < 2
-            || keys.len() > 32
-        {
+        if clip.kind != TrackKind::Video || keys.len() < 2 || keys.len() > 32 {
             return Err(CommandError::new(
                 "VALIDATION_FAILED",
                 "Only a picture can carry 2–32 motion keys",
@@ -1060,9 +1057,10 @@ pub fn check_timeline(moka: &MokaFile, timeline: &TimelineDocument) -> Result<()
             continue;
         }
         let first = group[0];
-        if group.iter().any(|clip| {
-            clip.start_ms != first.start_ms || clip.duration_ms != first.duration_ms
-        }) {
+        if group
+            .iter()
+            .any(|clip| clip.start_ms != first.start_ms || clip.duration_ms != first.duration_ms)
+        {
             return Err(CommandError::new(
                 "VALIDATION_FAILED",
                 "Linked clips must start and run together",
@@ -1230,6 +1228,15 @@ pub fn merge_clip_patch(clip: &TimelineClip, patch: &ClipPatch) -> TimelineClip 
     if let Some(enabled) = patch.grade_enabled {
         merged.grade_enabled = enabled;
     }
+    if let Some(mask) = &patch.mask {
+        merged.mask = mask.clone();
+    }
+    if let Some(keyframes) = &patch.keyframes {
+        merged.keyframes = keyframes.clone();
+    }
+    if let Some(blend) = &patch.blend {
+        merged.blend = blend.clone();
+    }
     if let Some(text) = &patch.text {
         merged.text = Some(text.clone());
     }
@@ -1338,6 +1345,27 @@ pub fn invert_clip_patch(clip: &TimelineClip, patch: &ClipPatch) -> ClipPatch {
     if let Some(enabled) = patch.grade_enabled {
         inverse.grade_enabled = if enabled.is_some() || clip.grade_enabled.is_some() {
             Some(clip.grade_enabled)
+        } else {
+            None
+        };
+    }
+    if let Some(mask) = &patch.mask {
+        inverse.mask = if mask.is_some() || clip.mask.is_some() {
+            Some(clip.mask.clone())
+        } else {
+            None
+        };
+    }
+    if let Some(keyframes) = &patch.keyframes {
+        inverse.keyframes = if keyframes.is_some() || clip.keyframes.is_some() {
+            Some(clip.keyframes.clone())
+        } else {
+            None
+        };
+    }
+    if let Some(blend) = &patch.blend {
+        inverse.blend = if blend.is_some() || clip.blend.is_some() {
+            Some(clip.blend.clone())
         } else {
             None
         };

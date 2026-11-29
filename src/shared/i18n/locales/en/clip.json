@@ -407,6 +407,7 @@
     "blendMultiply": "Multiply",
     "blendScreen": "Screen",
     "blendOverlay": "Overlay",
+    "blendNeedsOpaque": "Blend modes need an opaque picture with no fades or mask",
     "motionPushIn": "Push in",
     "motionPullOut": "Pull out",
     "motionPan": "Pan across",

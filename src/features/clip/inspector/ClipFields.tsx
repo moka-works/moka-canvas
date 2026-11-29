@@ -346,6 +346,18 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
   };
 
   const firstBlend = transformClips[0]?.blend;
+  const blendChosen = transformClips.some((clip) => clip.blend !== undefined);
+  // Blending is only defined over a fully opaque picture, so a mask, a
+  // partial opacity or a fade closes it rather than offering a choice the
+  // document refuses.
+  const blendBlocked = transformClips.some(
+    (clip) =>
+      clip.mask !== undefined ||
+      clip.opacity !== 1 ||
+      clip.fadeInMs !== 0 ||
+      clip.fadeOutMs !== 0,
+  );
+  const blendHint = t("clip:clipFields.blendNeedsOpaque");
   const applyBlend = (blend: ClipBlend | null) => {
     commit(
       transformClips.map((clip) => ({
@@ -675,6 +687,7 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
           <label className="clip-inspector-field">
             <span>{t("clip:clipFields.blend")}</span>
             <select
+              disabled={!blendChosen && blendBlocked}
               onChange={(event) =>
                 applyBlend(
                   event.target.value === "none"
@@ -682,6 +695,7 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
                     : (event.target.value as ClipBlend),
                 )
               }
+              title={!blendChosen && blendBlocked ? blendHint : undefined}
               value={firstBlend ?? "none"}
             >
               <option value="none">{t("clip:clipFields.blendNormal")}</option>
@@ -694,6 +708,9 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
               </option>
             </select>
           </label>
+          {!blendChosen && blendBlocked && (
+            <p className="clip-inspector-hint">{blendHint}</p>
+          )}
           <div className="clip-inspector-pair">
             <button
               onClick={() => applyMotion({ scale: 1 }, { scale: 1.15 })}
@@ -740,7 +757,7 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
         </section>
       )}
 
-      {transformClips.length > 0 && (
+      {transformClips.length > 0 && !blendChosen && (
         <section className="inspector-section">
           <h3>{t("clip:clipFields.maskSection")}</h3>
           <label className="clip-inspector-field">
@@ -895,6 +912,7 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
           <div className="clip-inspector-slider">
             <input
               aria-label={t("clip:clipFields.opacityLabel")}
+              disabled={opacityClips.some((clip) => clip.blend !== undefined)}
               max={1}
               min={0}
               onChange={(event) => setHeldOpacity(Number(event.target.value))}

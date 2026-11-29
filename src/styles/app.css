@@ -5758,6 +5758,13 @@ body.is-dragging-split {
   width: 100%;
 }
 
+.clip-inspector-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 0;
+}
+
 .clip-inspector-field.is-invalid > input {
   border-color: var(--danger);
 }

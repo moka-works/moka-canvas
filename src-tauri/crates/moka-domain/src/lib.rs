@@ -1621,6 +1621,27 @@ pub struct ClipPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub grade_enabled: Option<Option<bool>>,
+    /// Absent leaves the mask, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub mask: Option<Option<ClipMask>>,
+    /// Absent leaves the motion, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub keyframes: Option<Option<Vec<ClipKeyframe>>>,
+    /// Absent leaves the blend, null clears it, a value sets it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub blend: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextClipData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

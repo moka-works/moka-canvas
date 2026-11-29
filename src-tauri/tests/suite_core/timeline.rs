@@ -9,11 +9,12 @@ use moka_canvas::domain::timeline::{
 };
 use moka_canvas::domain::validate::validate_moka_file;
 use moka_canvas::domain::{
-    new_id, AssetProbe, CanvasDocument, ClipCrop, ClipMove, ClipPatch, ClipPatchEntry, ClipSlide,
-    ClipSlip, ClipTransform, DocumentCommand, InsertMode, MokaFile, ProjectMetadata, ResourceEntry,
-    ResourceRegistry, RippleScope, TextAlign, TextClipData, TextClipStyle, TextPosition,
-    TimelineClip, TimelineDocument, TimelineMarker, TimelineSettings, TimelineSettingsPatch,
-    TimelineTrack, TimelineTransition, TrackKind, TrackPatch, TransitionKind, MOKA_FILE_VERSION,
+    new_id, AssetProbe, CanvasDocument, ClipCrop, ClipKeyframe, ClipMask, ClipMove, ClipPatch,
+    ClipPatchEntry, ClipSlide, ClipSlip, ClipTransform, DocumentCommand, InsertMode, MokaFile,
+    ProjectMetadata, ResourceEntry, ResourceRegistry, RippleScope, TextAlign, TextClipData,
+    TextClipStyle, TextPosition, TimelineClip, TimelineDocument, TimelineMarker, TimelineSettings,
+    TimelineSettingsPatch, TimelineTrack, TimelineTransition, TrackKind, TrackPatch,
+    TransitionKind, MOKA_FILE_VERSION,
 };
 use moka_canvas::project::codec::{decode_moka_file, encode_moka_file};
 use moka_canvas::project::store::ProjectRegistry;
@@ -1218,6 +1219,104 @@ fn brings_a_filter_in_and_the_undo_takes_it_back_out() {
         clip_at(&next, 0, VIDEO_CLIP).filter.as_deref(),
         Some("cool")
     );
+}
+
+#[test]
+fn sets_a_mask_and_the_undo_takes_it_back_out() {
+    let moka = timeline_fixture();
+    let mask = ClipMask {
+        shape: "ellipse".into(),
+        x: 0.5,
+        y: 0.5,
+        width: 0.6,
+        height: 0.4,
+        feather: 0.1,
+    };
+    let next = round_trip(
+        &moka,
+        vec![DocumentCommand::UpdateClips {
+            timeline_id: TIMELINE.into(),
+            patches: vec![ClipPatchEntry {
+                clip_id: VIDEO_CLIP.into(),
+                patch: ClipPatch {
+                    mask: Some(Some(mask.clone())),
+                    ..Default::default()
+                },
+            }],
+        }],
+    );
+    assert_eq!(clip_at(&next, 0, VIDEO_CLIP).mask, Some(mask));
+    let (cleared, inverse) = apply(
+        &next,
+        vec![DocumentCommand::UpdateClips {
+            timeline_id: TIMELINE.into(),
+            patches: vec![ClipPatchEntry {
+                clip_id: VIDEO_CLIP.into(),
+                patch: ClipPatch {
+                    mask: Some(None),
+                    ..Default::default()
+                },
+            }],
+        }],
+    );
+    assert!(clip_at(&cleared, 0, VIDEO_CLIP).mask.is_none());
+    let (undone, _) = apply(&cleared, inverse);
+    assert_eq!(undone, next);
+}
+
+#[test]
+fn sets_motion_and_a_blend_and_the_undo_takes_both_back_out() {
+    let moka = timeline_fixture();
+    let frames = vec![
+        ClipKeyframe {
+            at_ms: 0,
+            scale: Some(1.0),
+            x: None,
+            y: None,
+        },
+        ClipKeyframe {
+            at_ms: 4_000,
+            scale: Some(1.15),
+            x: None,
+            y: None,
+        },
+    ];
+    let next = round_trip(
+        &moka,
+        vec![DocumentCommand::UpdateClips {
+            timeline_id: TIMELINE.into(),
+            patches: vec![ClipPatchEntry {
+                clip_id: VIDEO_CLIP.into(),
+                patch: ClipPatch {
+                    keyframes: Some(Some(frames.clone())),
+                    blend: Some(Some("screen".into())),
+                    ..Default::default()
+                },
+            }],
+        }],
+    );
+    let clip = clip_at(&next, 0, VIDEO_CLIP);
+    assert_eq!(clip.keyframes, Some(frames));
+    assert_eq!(clip.blend.as_deref(), Some("screen"));
+    let (cleared, inverse) = apply(
+        &next,
+        vec![DocumentCommand::UpdateClips {
+            timeline_id: TIMELINE.into(),
+            patches: vec![ClipPatchEntry {
+                clip_id: VIDEO_CLIP.into(),
+                patch: ClipPatch {
+                    keyframes: Some(None),
+                    blend: Some(None),
+                    ..Default::default()
+                },
+            }],
+        }],
+    );
+    let clip = clip_at(&cleared, 0, VIDEO_CLIP);
+    assert!(clip.keyframes.is_none());
+    assert!(clip.blend.is_none());
+    let (undone, _) = apply(&cleared, inverse);
+    assert_eq!(undone, next);
 }
 
 #[test]

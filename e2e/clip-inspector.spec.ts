@@ -442,3 +442,55 @@ test("a text clip offers no sound controls, and a sound offers no opacity", asyn
 
   forgetHome(home);
 });
+
+test("a mask, a blend and a motion preset each reach the document", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Mask");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "look.png", "image/png", TINY_PNG, "Video 1");
+  await chooseTheClip(page, "Video 1");
+
+  const saved = () =>
+    page.evaluate(async () => {
+      const response = await fetch("/api/v1/projects/current");
+      const body = (await response.json()) as {
+        moka?: {
+          timelines?: {
+            clips?: {
+              mask?: { shape?: string };
+              blend?: string;
+              keyframes?: { scale?: number }[];
+            }[];
+          }[];
+        };
+      };
+      const clip = body.moka?.timelines?.[0]?.clips?.[0];
+      return {
+        mask: clip?.mask?.shape ?? "",
+        blend: clip?.blend ?? "",
+        keyframes: (clip?.keyframes ?? []).map((frame) => frame.scale),
+      };
+    });
+
+  await page.getByLabel("Shape").selectOption("ellipse");
+  await expect.poll(async () => (await saved()).mask).toBe("ellipse");
+  // A masked picture cannot blend; the control says so rather than failing.
+  await expect(page.getByLabel("Blend")).toBeDisabled();
+  await expect(
+    page.getByText("Blend modes need an opaque picture"),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove mask" }).click();
+  await expect.poll(async () => (await saved()).mask).toBe("");
+  await expect(page.getByLabel("Blend")).toBeEnabled();
+
+  await page.getByLabel("Blend").selectOption("screen");
+  await expect.poll(async () => (await saved()).blend).toBe("screen");
+  await expect(page.getByLabel("Opacity")).toBeDisabled();
+
+  await page.getByRole("button", { name: "Push in" }).click();
+  await expect.poll(async () => (await saved()).keyframes).toEqual([1, 1.15]);
+
+  forgetHome(home);
+});

@@ -407,6 +407,7 @@
     "blendMultiply": "正片叠底",
     "blendScreen": "滤色",
     "blendOverlay": "叠加",
+    "blendNeedsOpaque": "混合需要不透明、无淡化与遮罩的画面",
     "motionPushIn": "推近",
     "motionPullOut": "拉远",
     "motionPan": "横移",
