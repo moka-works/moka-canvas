@@ -822,6 +822,105 @@ export function pasteAtPlayhead(): void {
     });
 }
 
+/**
+ * Flattens another timeline into the active one at a moment.
+ *
+ * The copy is materialised with new ids and the source's relative spacing;
+ * tracks are matched by kind in order, and a source with transitions is
+ * refused rather than losing its crossfades. One insert command makes the
+ * whole landing one step of history.
+ */
+export function insertTimelineAt(
+  source: TimelineDocument,
+  atMs: number,
+): boolean {
+  const target = activeTimeline();
+  if (!target) return false;
+  if (source.id === target.id) {
+    toast("error", i18n.t("clip:actions.sequenceSelf"));
+    return false;
+  }
+  if (source.clips.length === 0) {
+    toast("error", i18n.t("clip:actions.sequenceEmpty"));
+    return false;
+  }
+  if (source.transitions.length > 0) {
+    toast("error", i18n.t("clip:actions.sequenceHasTransitions"));
+    return false;
+  }
+  if (source.clips.length > MAX_CLIPS_PER_COMMAND) {
+    toast(
+      "error",
+      i18n.t("clip:actions.sequenceTooMany", {
+        count: MAX_CLIPS_PER_COMMAND,
+      }),
+    );
+    return false;
+  }
+  const used = new Set(source.clips.map((clip) => clip.trackId));
+  const spare = new Map<TrackKind, TimelineTrack[]>();
+  for (const track of target.tracks) {
+    const rows = spare.get(track.kind) ?? [];
+    rows.push(track);
+    spare.set(track.kind, rows);
+  }
+  const tracks = new Map<TrackId, TrackId>();
+  for (const track of source.tracks) {
+    if (!used.has(track.id)) continue;
+    const landing = spare.get(track.kind)?.shift();
+    if (!landing) {
+      const kind = i18n.t(
+        track.kind === "video"
+          ? "clip:actions.trackVideo"
+          : track.kind === "audio"
+            ? "clip:actions.trackAudio"
+            : "clip:actions.trackText",
+      );
+      toast("error", i18n.t("clip:actions.sequenceNeedsTrack", { kind }));
+      return false;
+    }
+    tracks.set(track.id, landing.id);
+  }
+  const startMs = frameAligned(atMs, target.settings.fps);
+  const anchor = Math.min(...source.clips.map((clip) => clip.startMs));
+  const now = nowIso();
+  const links = new Map<string, string>();
+  const clips = source.clips.map((clip) => {
+    const trackId = tracks.get(clip.trackId);
+    if (trackId === undefined) throw new Error("a clip names an unknown track");
+    let linkId = clip.linkId;
+    if (linkId !== undefined) {
+      const made = links.get(linkId) ?? newId();
+      links.set(linkId, made);
+      linkId = made;
+    }
+    return {
+      ...copyOf(clip),
+      id: newId(),
+      trackId,
+      startMs: startMs + (clip.startMs - anchor),
+      ...(linkId === undefined ? {} : { linkId }),
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+  const done = execute(i18n.t("clip:history.insertTimeline"), [
+    {
+      type: "insertClips",
+      timelineId: target.id,
+      clips,
+      mode: "ripple",
+      rippleScope: "all",
+    },
+  ]);
+  if (done)
+    useClipStore.getState().select({
+      clipIds: clips.map((clip) => clip.id),
+      transitionId: null,
+    });
+  return done !== null;
+}
+
 // ---------------------------------------------------------------------------
 // Landing media on a row
 // ---------------------------------------------------------------------------

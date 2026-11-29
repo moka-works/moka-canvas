@@ -815,6 +815,12 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("trackId", "string", "Track to land the cut on; default is angle 0's track"),
             ("confirm", "string", "Must be given"),
         ])),
+        command("clip.insert_timeline", "clip", ToolRisk::Destroy, "Insert another timeline's clips at a moment, rippling all tracks. The copy is materialised and carries no transitions. Requires confirm.", schema(&["timelineId", "sourceTimelineId", "confirm"], &[
+            ("timelineId", "string", "Timeline to insert into"),
+            ("sourceTimelineId", "string", "Timeline whose clips are copied"),
+            ("atMs", "integer", "Where the sequence begins, default 0"),
+            ("confirm", "string", "Must be given"),
+        ])),
         command("clip.cut_to_beats", "clip", ToolRisk::Destroy, "Cut the chosen clips at every Nth beat of a measured track. Requires confirm.", schema(&["timelineId", "beatClipId", "confirm"], &[
             ("timelineId", "string", "Timeline id"),
             ("beatClipId", "string", "Clip whose pulse is measured"),

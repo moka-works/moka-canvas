@@ -284,6 +284,8 @@ pub async fn command(
         "clip.find_speech" => clip_find_speech(moka, &args, false),
         "clip.cut_by_text" => clip_find_speech(moka, &args, true),
         "clip.add_text" => clip_add_text(moka, &args),
+        "clip.insert_timeline" => clip_insert_timeline(moka, &args),
+        "clip.multicam" => clip_multicam(moka, &args),
         "clip.import_srt" => clip_import_srt(moka, &args),
         "clip.apply_transcript" => {
             let state =
@@ -1709,6 +1711,154 @@ fn clip_multicam(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolEr
     ))
 }
 
+/// Copies one timeline's clips into another at a chosen moment.
+///
+/// The copy is materialised: new ids, the source's relative spacing kept, and
+/// linked pairs kept linked. Tracks are matched by kind in order, so a two-
+/// camera sequence lands on the destination's two video rows. A source with
+/// transitions is refused rather than silently losing its crossfades — the
+/// insert command cannot carry a legal seam.
+fn flatten_sequence(
+    source: &TimelineDocument,
+    target: &TimelineDocument,
+    at_ms: i64,
+) -> Result<(Vec<TimelineClip>, i64), ToolError> {
+    if at_ms < 0 {
+        return Err(ToolError::validation("the insert point is before zero"));
+    }
+    if source.id == target.id {
+        return Err(ToolError::validation(
+            "a sequence cannot be inserted into itself",
+        ));
+    }
+    if source.clips.is_empty() {
+        return Err(ToolError::validation("the sequence has no clips"));
+    }
+    if !source.transitions.is_empty() {
+        return Err(ToolError::validation(
+            "the sequence has transitions; remove them before inserting it",
+        ));
+    }
+    if source.clips.len() > crate::domain::timeline::MAX_CLIPS_PER_COMMAND {
+        return Err(ToolError::validation(format!(
+            "the sequence carries more than {} clips",
+            crate::domain::timeline::MAX_CLIPS_PER_COMMAND
+        )));
+    }
+
+    let used: std::collections::HashSet<&str> = source
+        .clips
+        .iter()
+        .map(|clip| clip.track_id.as_str())
+        .collect();
+    let mut spare: std::collections::HashMap<TrackKind, Vec<&TimelineTrack>> =
+        std::collections::HashMap::new();
+    for track in &target.tracks {
+        spare.entry(track.kind).or_default().push(track);
+    }
+    let mut tracks = std::collections::HashMap::<&str, String>::new();
+    for track in &source.tracks {
+        if !used.contains(track.id.as_str()) {
+            continue;
+        }
+        let landing = spare
+            .get_mut(&track.kind)
+            .and_then(|rows| rows.first().copied())
+            .ok_or_else(|| {
+                ToolError::validation(format!(
+                    "the destination needs another {} track",
+                    match track.kind {
+                        TrackKind::Video => "video",
+                        TrackKind::Audio => "audio",
+                        TrackKind::Text => "text",
+                    }
+                ))
+            })?;
+        tracks.insert(track.id.as_str(), landing.id.clone());
+        if let Some(rows) = spare.get_mut(&track.kind) {
+            rows.remove(0);
+        }
+    }
+
+    let anchor = source
+        .clips
+        .iter()
+        .map(|clip| clip.start_ms)
+        .min()
+        .unwrap_or(0);
+    let end = source
+        .clips
+        .iter()
+        .map(|clip| clip.start_ms + clip.duration_ms)
+        .max()
+        .unwrap_or(anchor);
+    let now = now_iso();
+    let mut links = std::collections::HashMap::<String, String>::new();
+    let clips = source
+        .clips
+        .iter()
+        .map(|clip| {
+            let mut copy = clip.clone();
+            copy.id = crate::domain::new_id();
+            copy.track_id = tracks
+                .get(clip.track_id.as_str())
+                .cloned()
+                .ok_or_else(|| ToolError::validation("a clip names an unknown track"))?;
+            copy.start_ms = at_ms + (clip.start_ms - anchor);
+            if let Some(link) = &clip.link_id {
+                let made = links
+                    .entry(link.clone())
+                    .or_insert_with(crate::domain::new_id);
+                copy.link_id = Some(made.clone());
+            }
+            copy.created_at = now.clone();
+            copy.updated_at = now.clone();
+            Ok(copy)
+        })
+        .collect::<Result<Vec<_>, ToolError>>()?;
+    Ok((clips, end - anchor))
+}
+
+fn clip_insert_timeline(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
+    args.confirmed()?;
+    let target = super::timeline_of(moka, args.req_str("timelineId")?)?;
+    let source_id = args.req_str("sourceTimelineId")?;
+    let source = moka
+        .timelines
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .find(|timeline| timeline.id == source_id)
+        .ok_or_else(|| {
+            ToolError::new(
+                "TIMELINE_NOT_FOUND",
+                format!("timeline {source_id} was not found"),
+            )
+        })?;
+    let at_ms = args.opt_i64("atMs").unwrap_or(0);
+    let (clips, duration_ms) = flatten_sequence(source, target, at_ms)?;
+    let ids: Vec<String> = clips.iter().map(|clip| clip.id.clone()).collect();
+    Ok(ToolOutcome::write(
+        format!(
+            "Inserted {} ({} clips, {:.1}s)",
+            source.name,
+            clips.len(),
+            duration_ms as f64 / 1000.0
+        ),
+        json!({
+            "clipIds": ids,
+            "sourceTimelineId": source.id,
+            "durationMs": duration_ms,
+        }),
+        vec![DocumentCommand::InsertClips {
+            timeline_id: target.id.clone(),
+            clips,
+            mode: InsertMode::Ripple,
+            ripple_scope: Some(RippleScope::All),
+        }],
+    ))
+}
+
 fn clip_remove(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
     args.confirmed()?;
     let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
@@ -2554,6 +2704,9 @@ pub async fn effect(
         "clip.add_beats" => detect_beats(state, session, input, true).await,
         "clip.cut_to_beats" => cut_to_beats(state, session, input).await,
         "clip.multicam" => clip_multicam(moka, &Args::new("clip.multicam", input)?),
+        "clip.insert_timeline" => {
+            clip_insert_timeline(moka, &Args::new("clip.insert_timeline", input)?)
+        }
         "clip.remove_silences" => detect_silence(state, session, input, true).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
@@ -3108,4 +3261,131 @@ async fn export(
         }),
         ..ToolOutcome::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: &str = "2026-01-01T00:00:00.000Z";
+
+    fn track(id: &str, kind: &str) -> Value {
+        json!({
+            "id": id,
+            "kind": kind,
+            "name": id,
+            "muted": false,
+            "hidden": false,
+            "locked": false,
+            "createdAt": NOW,
+        })
+    }
+
+    fn clip(id: &str, track_id: &str, kind: &str, start_ms: i64, duration_ms: i64) -> Value {
+        json!({
+            "id": id,
+            "trackId": track_id,
+            "kind": kind,
+            "label": id,
+            "startMs": start_ms,
+            "durationMs": duration_ms,
+            "inPointMs": 0,
+            "outPointMs": duration_ms,
+            "speed": 1.0,
+            "volume": 1.0,
+            "fadeInMs": 0,
+            "fadeOutMs": 0,
+            "muted": false,
+            "opacity": 1.0,
+            "linkId": "pair",
+            "createdAt": NOW,
+            "updatedAt": NOW,
+        })
+    }
+
+    fn timeline(
+        id: &str,
+        tracks: Vec<Value>,
+        clips: Vec<Value>,
+        transitions: Vec<Value>,
+    ) -> TimelineDocument {
+        serde_json::from_value(json!({
+            "id": id,
+            "name": id,
+            "schemaVersion": 2,
+            "settings": {"fps": 30, "width": 1920, "height": 1080, "background": "#000000"},
+            "tracks": tracks,
+            "clips": clips,
+            "transitions": transitions,
+            "createdAt": NOW,
+            "updatedAt": NOW,
+        }))
+        .expect("a test timeline")
+    }
+
+    fn source() -> TimelineDocument {
+        timeline(
+            "source",
+            vec![track("sv", "video"), track("sa", "audio")],
+            vec![
+                clip("v", "sv", "video", 1_000, 2_000),
+                clip("a", "sa", "audio", 1_000, 1_000),
+            ],
+            Vec::new(),
+        )
+    }
+
+    #[test]
+    fn copies_a_sequence_onto_matching_rows_and_keeps_its_shape() {
+        let target = timeline(
+            "target",
+            vec![track("tv", "video"), track("ta", "audio")],
+            Vec::new(),
+            Vec::new(),
+        );
+        let (clips, duration) = flatten_sequence(&source(), &target, 5_000).expect("a copy");
+        assert_eq!(duration, 2_000);
+        assert_eq!(clips.len(), 2);
+        let video = clips
+            .iter()
+            .find(|clip| clip.kind == TrackKind::Video)
+            .unwrap();
+        let audio = clips
+            .iter()
+            .find(|clip| clip.kind == TrackKind::Audio)
+            .unwrap();
+        assert_eq!(video.track_id, "tv");
+        assert_eq!(video.start_ms, 5_000);
+        assert_eq!(audio.track_id, "ta");
+        assert_eq!(audio.start_ms, 5_000);
+        assert!(!clips.iter().any(|clip| clip.id == "v" || clip.id == "a"));
+        assert_eq!(video.link_id, audio.link_id);
+        assert_ne!(video.link_id.as_deref(), Some("pair"));
+    }
+
+    #[test]
+    fn refuses_a_sequence_that_has_nowhere_to_land() {
+        let target = timeline("target", vec![track("tv", "video")], Vec::new(), Vec::new());
+        let error = flatten_sequence(&source(), &target, 0).expect_err("no audio row");
+        assert!(error.message.contains("audio"));
+    }
+
+    #[test]
+    fn refuses_a_sequence_with_transitions_and_itself() {
+        let with_seam = timeline(
+            "seam",
+            vec![track("sv", "video")],
+            vec![clip("v", "sv", "video", 0, 2_000)],
+            vec![json!({
+                "id": "t",
+                "afterClipId": "v",
+                "kind": "crossfade",
+                "durationMs": 500,
+                "createdAt": NOW,
+            })],
+        );
+        let target = timeline("target", vec![track("tv", "video")], Vec::new(), Vec::new());
+        assert!(flatten_sequence(&with_seam, &target, 0).is_err());
+        assert!(flatten_sequence(&target, &target, 0).is_err());
+    }
 }

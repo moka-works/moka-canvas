@@ -98,6 +98,9 @@ moka --project ./lake --yes tools call clip.cut_to_beats \
 # 多机位：按切换点把多条同步角度物化成一条机位轨（角度顺序即 clipIds 顺序）
 moka --project ./lake --yes tools call clip.multicam \
   --input '{"timelineId":"tl_1","clipIds":["cl_wide","cl_close"],"switches":[{"atMs":0,"angle":0},{"atMs":4000,"angle":1}],"confirm":"multicam"}'
+# 扁平化插入另一条时间线：按相对位置复制到 atMs，全轨波纹后移；不含转场
+moka --project ./lake --yes tools call clip.insert_timeline \
+  --input '{"timelineId":"tl_1","sourceTimelineId":"tl_intro","atMs":0,"confirm":"insert-timeline"}'
 moka --project ./lake tools call clip.find_speech \
   --input '{"timelineId":"tl_1","query":"再试一次"}'
 moka --project ./lake --yes tools call clip.cut_by_text \

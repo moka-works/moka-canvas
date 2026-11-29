@@ -37,6 +37,7 @@ import {
   unlinkSelection,
 } from "../interactions/clipActions";
 import { openLevelsDialog } from "../panels/LevelsDialog";
+import { openInsertTimelineDialog } from "../panels/InsertTimelineDialog";
 import { openSilenceDialog } from "../panels/SilenceDialog";
 import { useClipStore } from "../stores/clipStore";
 import { editCue, newCueAt } from "../interactions/textActions";
@@ -133,6 +134,14 @@ export function TimelineMenu({
       x={x}
       y={y}
     >
+      <MenuItem
+        label={t("clip:menu.insertTimeline")}
+        onSelect={() => {
+          onClose();
+          openInsertTimelineDialog(target.atMs);
+        }}
+      />
+      <div className="menu-sep" />
       {target.onClip ? (
         <>
           {canInsertVideo && (

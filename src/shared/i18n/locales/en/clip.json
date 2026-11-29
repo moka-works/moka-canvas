@@ -139,7 +139,8 @@
     "trackMenu": "Track menu",
     "trackName": "Track name",
     "trackText": "Text track",
-    "trackVideo": "Video track"
+    "trackVideo": "Video track",
+    "insertTimeline": "Insert a timeline here…"
   },
   "tabs": {
     "add": "Add timeline",
@@ -564,7 +565,15 @@
     "tooShortToSplit": "Too short to split at the playhead",
     "trackLocked": "That track is locked",
     "videoOnVideoTrack": "A video or an image goes on a video track",
-    "addedInOrder": "Added {{count}} files, one after another"
+    "addedInOrder": "Added {{count}} files, one after another",
+    "sequenceSelf": "A timeline cannot be inserted into itself",
+    "sequenceEmpty": "That timeline has no clips",
+    "sequenceHasTransitions": "The source has transitions; remove them before inserting it",
+    "sequenceNeedsTrack": "The destination needs another {{kind}}",
+    "sequenceTooMany": "At most {{count}} clips can be inserted at once",
+    "trackVideo": "video track",
+    "trackAudio": "audio track",
+    "trackText": "text track"
   },
   "cues": {
     "editor": "Subtitle text",
@@ -600,7 +609,6 @@
     "rippleTrimEnd": "Ripple trim end",
     "rippleDeleteClips": "Ripple delete clips",
     "deleteGap": "Delete gap",
-
     "addTextClip": "Add text clip",
     "addMarker": "Add a marker",
     "removeMarker": "Remove a marker",
@@ -646,6 +654,16 @@
     "transcribe": "Write subtitles",
     "trimClip": "Trim clip",
     "unlockTrack": "Unlock track",
-    "unmuteTrack": "Unmute track"
+    "unmuteTrack": "Unmute track",
+    "insertTimeline": "Insert timeline"
+  },
+  "insertTimeline": {
+    "title": "Insert a timeline",
+    "at": "The copy begins at {{time}}.",
+    "source": "Sequence",
+    "choose": "Choose a timeline",
+    "none": "No other timeline has clips to insert.",
+    "summary": "{{count}} clips, {{seconds}}s.",
+    "insert": "Insert sequence"
   }
 }

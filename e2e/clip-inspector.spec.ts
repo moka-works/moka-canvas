@@ -494,3 +494,28 @@ test("a mask, a blend and a motion preset each reach the document", async ({
 
   forgetHome(home);
 });
+
+test("a timeline is flattened into another at the menu's moment and undone", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Sequence");
+  await newTimeline(page, "Intro");
+  await dropOne(page, "look.png", "image/png", TINY_PNG, "Video 1");
+  await newTimeline(page, "Main");
+
+  const box = await canvasBox(page);
+  const row = await rowCenter(page, "Video 1");
+  await page.mouse.click(box.x + 100, row.y, { button: "right" });
+  await page.getByRole("menuitem", { name: /^Insert a timeline/ }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Insert a timeline" });
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await dialog.getByLabel("Sequence").selectOption({ label: "Intro" });
+  await dialog.getByRole("button", { name: "Insert sequence" }).click();
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
+
+  await page.keyboard.press("Control+z");
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "0");
+
+  forgetHome(home);
+});

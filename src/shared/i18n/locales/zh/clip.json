@@ -139,7 +139,8 @@
     "trackMenu": "轨道菜单",
     "trackName": "轨道名称",
     "trackText": "文字轨道",
-    "trackVideo": "视频轨道"
+    "trackVideo": "视频轨道",
+    "insertTimeline": "在此插入另一条时间线…"
   },
   "tabs": {
     "add": "添加时间线",
@@ -564,7 +565,15 @@
     "tooShortToSplit": "片段太短，无法在播放头处分割",
     "trackLocked": "该轨道已锁定",
     "videoOnVideoTrack": "视频或图片应放在视频轨道上",
-    "addedInOrder": "已依次添加 {{count}} 个文件"
+    "addedInOrder": "已依次添加 {{count}} 个文件",
+    "sequenceSelf": "不能把时间线插入它自己",
+    "sequenceEmpty": "这条时间线没有片段",
+    "sequenceHasTransitions": "源时间线含转场，请先移除后再插入",
+    "sequenceNeedsTrack": "目标时间线还需要一条{{kind}}",
+    "sequenceTooMany": "一次最多插入 {{count}} 个片段",
+    "trackVideo": "视频轨道",
+    "trackAudio": "音频轨道",
+    "trackText": "字幕轨道"
   },
   "cues": {
     "editor": "字幕文字",
@@ -601,7 +610,6 @@
     "rippleTrimEnd": "修剪片段尾",
     "rippleDeleteClips": "片段删除",
     "deleteGap": "删除空隙",
-
     "addTextClip": "添加文字片段",
     "addMarker": "添加标记",
     "removeMarker": "删除标记",
@@ -647,6 +655,16 @@
     "transcribe": "生成字幕",
     "trimClip": "修剪片段",
     "unlockTrack": "解锁轨道",
-    "unmuteTrack": "取消静音轨道"
+    "unmuteTrack": "取消静音轨道",
+    "insertTimeline": "插入时间线"
+  },
+  "insertTimeline": {
+    "title": "插入时间线",
+    "at": "副本从 {{time}} 开始。",
+    "source": "序列",
+    "choose": "选择一条时间线",
+    "none": "没有其他含片段的时间线可插入。",
+    "summary": "{{count}} 个片段，{{seconds}} 秒。",
+    "insert": "插入序列"
   }
 }

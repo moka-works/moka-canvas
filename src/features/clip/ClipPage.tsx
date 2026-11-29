@@ -20,6 +20,7 @@ import { useClipShortcuts } from "./interactions/clipShortcuts";
 import { ClipInspector } from "./panels/ClipInspector";
 import { ClipSide } from "./panels/ClipSide";
 import { ExportDialog } from "./panels/ExportDialog";
+import { InsertTimelineDialog } from "./panels/InsertTimelineDialog";
 import { LevelsDialog } from "./panels/LevelsDialog";
 import { SilenceDialog } from "./panels/SilenceDialog";
 import { PreviewStage } from "./panels/PreviewStage";
@@ -213,6 +214,7 @@ export function ClipPage() {
       {exportOpen && <ExportDialog />}
       <LevelsDialog />
       <SilenceDialog />
+      <InsertTimelineDialog />
       {/* The project's shelf, reached from the cut's own column: choosing
           files here lands them on the open cut rather than anywhere else. */}
       <AssetPickerModal />

@@ -268,6 +268,7 @@ pub async fn run_command(
         | "clip.add_beats"
         | "clip.cut_to_beats"
         | "clip.multicam"
+        | "clip.insert_timeline"
         | "clip.remove_silences"
         | "clip.add_text"
         | "clip.find_speech"
