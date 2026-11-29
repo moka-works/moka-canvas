@@ -542,3 +542,64 @@ test("a speed ramp slices the clip and one undo puts the whole back", async ({
 
   forgetHome(home);
 });
+
+test("the menu turns a picture backwards and the undo turns it back", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Reverse");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "look.png", "image/png", TINY_PNG, "Video 1");
+  await chooseTheClip(page, "Video 1");
+
+  const reversed = () =>
+    page.evaluate(async () => {
+      const response = await fetch("/api/v1/projects/current");
+      const body = (await response.json()) as {
+        moka?: { timelines?: { clips?: { reversed?: boolean }[] }[] };
+      };
+      return body.moka?.timelines?.[0]?.clips?.[0]?.reversed === true;
+    });
+
+  const box = await canvasBox(page);
+  const row = await rowCenter(page, "Video 1");
+  await page.mouse.click(box.x + BODY_X, row.y, { button: "right" });
+  await page
+    .getByRole("menuitem", { name: "Reverse / play forwards", exact: true })
+    .click();
+  await expect.poll(reversed).toBe(true);
+
+  await page.getByTestId("clip-undo").click();
+  await expect.poll(reversed).toBe(false);
+
+  forgetHome(home);
+});
+
+test("a transform brought in by a scale is cleared again by undo", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Transform Undo");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "look.png", "image/png", TINY_PNG, "Video 1");
+  await chooseTheClip(page, "Video 1");
+
+  const scale = () =>
+    page.evaluate(async () => {
+      const response = await fetch("/api/v1/projects/current");
+      const body = (await response.json()) as {
+        moka?: {
+          timelines?: { clips?: { transform?: { scale?: number } }[] }[];
+        };
+      };
+      return body.moka?.timelines?.[0]?.clips?.[0]?.transform?.scale ?? 0;
+    });
+
+  const field = page.getByLabel("Scale, %");
+  await field.fill("120");
+  await field.blur();
+  await expect.poll(scale).toBe(1.2);
+
+  await page.getByTestId("clip-undo").click();
+  await expect.poll(scale).toBe(0);
+
+  forgetHome(home);
+});

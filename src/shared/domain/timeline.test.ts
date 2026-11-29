@@ -2044,3 +2044,30 @@ describe("a picture's transform", () => {
     ).toBe("VALIDATION_FAILED");
   });
 });
+
+describe("fields a patch brings in from nothing", () => {
+  it("are taken back out through the server's clear flags on undo", () => {
+    const moka = buildTimelineMokaFile();
+    const ids = timelineIds();
+    const next = expectRoundTrip(moka, {
+      type: "updateClips",
+      timelineId: ids.timeline,
+      patches: [
+        {
+          clipId: ids.videoClip,
+          patch: {
+            transform: { scale: 1.2, x: 0.1, y: 0, rotation: 0 },
+            freeze: true,
+            reversed: true,
+          },
+        },
+      ],
+    });
+    const clip = next.timelines![0].clips.find(
+      (each) => each.id === ids.videoClip,
+    )!;
+    expect(clip.transform?.scale).toBe(1.2);
+    expect(clip.freeze).toBe(true);
+    expect(clip.reversed).toBe(true);
+  });
+});

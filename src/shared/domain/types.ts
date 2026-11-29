@@ -1714,6 +1714,14 @@ export type ClipPatch = Partial<
   mask?: ClipMask | null;
   keyframes?: ClipKeyframe[] | null;
   blend?: ClipBlend | null;
+  /**
+   * A field the patch brought in from nothing is put back by its clear flag:
+   * JSON's null cannot tell "remove this" from "leave it off" for a field the
+   * Rust side holds as a plain optional.
+   */
+  clearTransform?: boolean;
+  clearFreeze?: boolean;
+  clearReversed?: boolean;
 };
 
 /** A change to one clip, named by id, for `updateClips`. */

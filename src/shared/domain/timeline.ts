@@ -876,11 +876,23 @@ export function mergeClipPatch(
 ): TimelineClip {
   const merged: Record<string, unknown> = { ...clip };
   for (const [key, value] of Object.entries(patch)) {
+    const cleared = CLEAR_FLAG_FIELD[key];
+    if (cleared !== undefined) {
+      if (value === true) delete merged[cleared];
+      continue;
+    }
     if (value === null) delete merged[key];
     else if (value !== undefined) merged[key] = value;
   }
   return merged as unknown as TimelineClip;
 }
+
+/** The field each clear flag removes; flags are protocol, never clip data. */
+const CLEAR_FLAG_FIELD: Record<string, string> = {
+  clearTransform: "transform",
+  clearFreeze: "freeze",
+  clearReversed: "reversed",
+};
 
 /**
  * The patch that puts back what a patch moved: every key the patch carried
@@ -893,18 +905,39 @@ export function invertClipPatch(
   patch: ClipPatch,
 ): ClipPatch {
   const inverse: Record<string, unknown> = {};
+  const held = clip as unknown as Record<string, unknown>;
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
-    const held = (clip as unknown as Record<string, unknown>)[key];
-    if (value === null) {
-      // Nothing was there to clear; the key is not this patch's to give back.
-      if (held !== undefined) inverse[key] = held;
+    const field = CLEAR_FLAG_FIELD[key];
+    if (field !== undefined) {
+      if (value === true && held[field] !== undefined)
+        inverse[field] = held[field];
       continue;
     }
-    inverse[key] = held === undefined ? null : held;
+    if (value === null) {
+      // Nothing was there to clear; the key is not this patch's to give back.
+      if (held[key] !== undefined) inverse[key] = held[key];
+      continue;
+    }
+    if (held[key] === undefined) {
+      // A field the patch introduced goes back out through the server's clear
+      // flag: a plain null is read there as "the key was left off".
+      const flag = CLEAR_FLAG_OF[key];
+      if (flag === undefined) inverse[key] = null;
+      else inverse[flag] = true;
+      continue;
+    }
+    inverse[key] = held[key];
   }
   return inverse as ClipPatch;
 }
+
+/** The protocol flag that puts a field back to absent. */
+const CLEAR_FLAG_OF: Record<string, string> = {
+  transform: "clearTransform",
+  freeze: "clearFreeze",
+  reversed: "clearReversed",
+};
 
 /**
  * Everything wrong with one timeline, in a list rather than a throw: a
