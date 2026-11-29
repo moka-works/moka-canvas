@@ -519,3 +519,26 @@ test("a timeline is flattened into another at the menu's moment and undone", asy
 
   forgetHome(home);
 });
+
+test("a speed ramp slices the clip and one undo puts the whole back", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Ramp");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "tiny.wav", "audio/wav", tinyWav(), "Audio 1");
+  await chooseTheClip(page, "Audio 1");
+
+  const before = (await spans(page))[0].durationMs;
+  await page.getByRole("button", { name: "Slow to fast" }).click();
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "6");
+  const ramped = await spans(page);
+  expect(ramped.at(-1)!.startMs + ramped.at(-1)!.durationMs).toBe(
+    (await spans(page))[0].startMs + before,
+  );
+
+  await page.keyboard.press("Control+z");
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
+  expect((await spans(page))[0].durationMs).toBe(before);
+
+  forgetHome(home);
+});
