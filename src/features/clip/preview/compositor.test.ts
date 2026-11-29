@@ -80,6 +80,8 @@ function recordingContext(): {
     "restore",
     "beginPath",
     "roundRect",
+    "rect",
+    "ellipse",
     "fill",
     "stroke",
     "clip",

@@ -250,6 +250,36 @@ export function checkClip(
         );
     }
   }
+  if (clip.mask !== undefined) {
+    const mask = clip.mask;
+    if (clip.kind !== "video")
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.maskNeedsPicture"),
+      );
+    if (
+      (mask.shape !== "rect" && mask.shape !== "ellipse") ||
+      !Number.isFinite(mask.x) ||
+      mask.x < 0 ||
+      mask.x > 1 ||
+      !Number.isFinite(mask.y) ||
+      mask.y < 0 ||
+      mask.y > 1 ||
+      !Number.isFinite(mask.width) ||
+      mask.width <= 0 ||
+      mask.width > 1 ||
+      !Number.isFinite(mask.height) ||
+      mask.height <= 0 ||
+      mask.height > 1 ||
+      !Number.isFinite(mask.feather) ||
+      mask.feather < 0 ||
+      mask.feather > 0.5
+    )
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.maskOutside"),
+      );
+  }
   if (
     !Number.isInteger(clip.fadeInMs) ||
     clip.fadeInMs < 0 ||

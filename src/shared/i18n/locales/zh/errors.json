@@ -196,6 +196,8 @@
     "textEnterInvalid": "文字入场动效不在支持之列",
     "trackLocked": "轨道「{{track}}」已锁定",
     "cropOutside": "裁剪每边在 0–0.45 之间，且不能把画面裁没",
+    "maskNeedsPicture": "只有画面片段能使用遮罩",
+    "maskOutside": "遮罩超出画幅范围",
     "transformNeedsPicture": "只有画面片段可以缩放或裁剪",
     "transformOutside": "缩放 0.05–10，位置 −1–1，旋转 −180–180",
     "transitionClipNotFound": "转场对应的片段不存在",

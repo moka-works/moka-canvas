@@ -972,6 +972,23 @@ describe("moka codec", () => {
     ]);
   });
 
+  it("carries a shaped mask", () => {
+    const cut = buildCutMokaFile();
+    const clip = cut.timelines![0].clips[0];
+    clip.mask = {
+      shape: "ellipse",
+      x: 0.4,
+      y: 0.6,
+      width: 0.5,
+      height: 0.3,
+      feather: 0.08,
+    };
+    const decoded = decodeMokaFile(encodeMokaFile(cut));
+    expect(
+      decoded.timelines![0].clips.find((each) => each.id === clip.id)!.mask,
+    ).toEqual(clip.mask);
+  });
+
   it("carries a LUT look and its mix", () => {
     const cut = buildCutMokaFile();
     const clip = cut.timelines![0].clips[0];

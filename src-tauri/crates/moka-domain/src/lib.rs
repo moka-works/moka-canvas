@@ -1147,6 +1147,20 @@ pub struct ClipCrop {
     pub left: f64,
 }
 
+/// A shaped cut-out, in frame fractions; x and y are the centre.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipMask {
+    /// "rect" or "ellipse".
+    pub shape: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// How far the edge fades inward, as a fraction of the half-size.
+    pub feather: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipTransform {
@@ -1182,6 +1196,9 @@ pub struct TimelineClip {
     /// Position, scale, rotation and crop of a picture; absent means fitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transform: Option<ClipTransform>,
+    /// A shaped cut-out of the picture; absent means the whole frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<ClipMask>,
     /// Holds the frame at the in point for the clip's whole length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze: Option<bool>,

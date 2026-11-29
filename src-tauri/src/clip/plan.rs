@@ -897,6 +897,39 @@ fn picture_filters(clip: &TimelineClip, input: &InputPlan, frame: &PictureFrame<
 pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background}"
         ));
     }
+    if let Some(mask) = &clip.mask {
+        let half_w = mask.width.max(0.001) / 2.0;
+        let half_h = mask.height.max(0.001) / 2.0;
+        let nx = format!(
+            "abs((X/{width}-{cx})/{half_w})",
+            width = width,
+            cx = num(mask.x),
+            half_w = num(half_w)
+        );
+        let ny = format!(
+            "abs((Y/{height}-{cy})/{half_h})",
+            height = height,
+            cy = num(mask.y),
+            half_h = num(half_h)
+        );
+        let edge = if mask.shape == "ellipse" {
+            format!("sqrt(({nx})*({nx})+({ny})*({ny}))")
+        } else {
+            format!("max({nx},{ny})")
+        };
+        let alpha = if mask.feather > 0.001 {
+            let inside = num(1.0 - mask.feather.clamp(0.0, 0.49));
+            format!(
+                "if(lt({edge},{inside}),255,if(gt({edge},1),0,255*(1-{edge})/{feather}))",
+                feather = num(mask.feather.clamp(0.0, 0.49))
+            )
+        } else {
+            format!("if(lte({edge},1),255,0)")
+        };
+        parts.push(format!(
+            "format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{alpha}'"
+        ));
+    }
     if grade_enabled {
         if let Some(adjust) = &clip.adjust {
             parts.push(format!(
@@ -1272,6 +1305,32 @@ mod tests {
         assert!(
             plan.graph
                 .contains("crop=720:1280:(iw-720)*0.25:(ih-1280)*0.75"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
+    fn a_mask_shapes_the_picture_with_an_alpha_cutout() {
+        let world = world(&[video()]);
+        let mut clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 2_000);
+        clip.mask = Some(crate::domain::ClipMask {
+            shape: "ellipse".to_string(),
+            x: 0.5,
+            y: 0.5,
+            width: 0.5,
+            height: 0.4,
+            feather: 0.1,
+        });
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Video)],
+            vec![clip],
+            Vec::new(),
+        );
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert!(
+            plan.graph.contains("geq=r='r(X,Y)'") && plan.graph.contains("sqrt("),
             "{}",
             plan.graph
         );

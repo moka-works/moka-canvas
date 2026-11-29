@@ -7,6 +7,7 @@ import {
   MIN_CLIP_DURATION_MS,
   MIN_CLIP_SPEED,
   defaultTextStyle,
+  type ClipMask,
   type ClipPatch,
   type TextClipData,
   type TextClipStyle,
@@ -325,6 +326,24 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
     );
   };
 
+  const firstMask = transformClips[0]?.mask;
+  const maskDefaults: ClipMask = {
+    shape: "rect",
+    x: 0.5,
+    y: 0.5,
+    width: 0.5,
+    height: 0.5,
+    feather: 0,
+  };
+  const applyMask = (patch: Partial<typeof maskDefaults>) => {
+    commit(
+      transformClips.map((clip) => ({
+        clipId: clip.id,
+        patch: { mask: { ...maskDefaults, ...(clip.mask ?? {}), ...patch } },
+      })),
+    );
+  };
+
   const soundClips = clips.filter(materialHoldsSound);
   const volume = sharedValue(soundClips.map((clip) => clip.volume));
   const muted = sharedValue(soundClips.map((clip) => clip.muted));
@@ -632,6 +651,86 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
           >
             {t("clip:clipFields.resetTransform")}
           </button>
+        </section>
+      )}
+
+      {transformClips.length > 0 && (
+        <section className="inspector-section">
+          <h3>{t("clip:clipFields.maskSection")}</h3>
+          <label className="clip-inspector-field">
+            <span>{t("clip:clipFields.maskShape")}</span>
+            <select
+              onChange={(event) =>
+                applyMask({
+                  shape: event.target.value === "ellipse" ? "ellipse" : "rect",
+                })
+              }
+              value={firstMask?.shape ?? "rect"}
+            >
+              <option value="rect">{t("clip:clipFields.maskRect")}</option>
+              <option value="ellipse">
+                {t("clip:clipFields.maskEllipse")}
+              </option>
+            </select>
+          </label>
+          <div className="clip-inspector-pair">
+            <NumberField
+              label={t("clip:clipFields.maskX")}
+              max={100}
+              min={0}
+              onCommit={(value) => applyMask({ x: value / 100 })}
+              value={Math.round((firstMask?.x ?? 0.5) * 100)}
+            />
+            <NumberField
+              label={t("clip:clipFields.maskY")}
+              max={100}
+              min={0}
+              onCommit={(value) => applyMask({ y: value / 100 })}
+              value={Math.round((firstMask?.y ?? 0.5) * 100)}
+            />
+          </div>
+          <div className="clip-inspector-pair">
+            <NumberField
+              label={t("clip:clipFields.maskWidth")}
+              max={100}
+              min={1}
+              onCommit={(value) => applyMask({ width: value / 100 })}
+              value={Math.round((firstMask?.width ?? 0.5) * 100)}
+            />
+            <NumberField
+              label={t("clip:clipFields.maskHeight")}
+              max={100}
+              min={1}
+              onCommit={(value) => applyMask({ height: value / 100 })}
+              value={Math.round((firstMask?.height ?? 0.5) * 100)}
+            />
+          </div>
+          <NumberField
+            label={t("clip:clipFields.maskFeather")}
+            max={50}
+            min={0}
+            onCommit={(value) => applyMask({ feather: value / 100 })}
+            value={Math.round((firstMask?.feather ?? 0) * 100)}
+          />
+          <div className="clip-inspector-pair">
+            <button onClick={() => applyMask({})} type="button">
+              {t("clip:clipFields.resetMask")}
+            </button>
+            <button
+              disabled={firstMask === undefined}
+              onClick={() =>
+                commit(
+                  transformClips.map((clip) => ({
+                    clipId: clip.id,
+                    patch: { mask: null },
+                  })),
+                )
+              }
+              type="button"
+            >
+              {t("clip:clipFields.removeMask")}
+            </button>
+          </div>
         </section>
       )}
 

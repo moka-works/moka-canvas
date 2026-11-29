@@ -289,6 +289,26 @@ pub fn check_clip(
             }
         }
     }
+    if let Some(mask) = &clip.mask {
+        if clip.kind != TrackKind::Video {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "Only a picture can wear a mask",
+            ));
+        }
+        if !["rect", "ellipse"].contains(&mask.shape.as_str())
+            || !(0.0..=1.0).contains(&mask.x)
+            || !(0.0..=1.0).contains(&mask.y)
+            || !(mask.width > 0.0 && mask.width <= 1.0)
+            || !(mask.height > 0.0 && mask.height <= 1.0)
+            || !(0.0..=0.5).contains(&mask.feather)
+        {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "The mask is outside the frame",
+            ));
+        }
+    }
     if clip.fade_in_ms < 0
         || clip.fade_out_ms < 0
         || clip.fade_in_ms as i128 + clip.fade_out_ms as i128 > clip.duration_ms as i128

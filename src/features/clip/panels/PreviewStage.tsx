@@ -211,6 +211,7 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
         report.coloursSkipped,
         report.lutSkipped,
         report.lineHeightApprox,
+        report.maskApprox,
       ),
       timeline?.tracks.some((track) => track.duckUnder !== undefined)
         ? t("clip:preview.duckingApprox")

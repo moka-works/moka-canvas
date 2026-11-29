@@ -99,6 +99,11 @@ moka --project ./lake tools call clip.find_speech \
   --input '{"timelineId":"tl_1","query":"再试一次"}'
 moka --project ./lake --yes tools call clip.cut_by_text \
   --input '{"timelineId":"tl_1","query":"再试一次","mode":"remove","confirm":"cut-by-text"}'
+# 遮罩：矩形/椭圆，x/y 为中心（0..1），宽高与羽化为比例
+moka --project ./lake tools call clip.update \
+  --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"mask":{"shape":"ellipse","x":0.5,"y":0.5,"width":0.6,"height":0.4,"feather":0.1}}}'
+moka --project ./lake tools call clip.update \
+  --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"mask":null}}'
 moka --project ./lake tools call clip.link \
   --input '{"timelineId":"tl_1","clipIds":["cl_video","cl_audio"]}'
 moka --project ./lake tools call clip.unlink \

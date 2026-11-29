@@ -334,6 +334,17 @@ export interface ClipCrop {
   left: number;
 }
 
+/** A shaped cut-out, in frame fractions; x and y are the centre. */
+export interface ClipMask {
+  shape: "rect" | "ellipse";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** How far the edge fades inward, as a fraction of the half-size. */
+  feather: number;
+}
+
 /** How a picture sits on the frame: fitted at 1, centred at 0, unrotated at 0. */
 export interface ClipTransform {
   scale: number;
@@ -376,6 +387,8 @@ export interface TimelineClip {
   opacity: number;
   /** Position, scale, rotation and crop of a picture; absent means fitted. */
   transform?: ClipTransform;
+  /** A shaped cut-out of the picture; absent means the whole frame. */
+  mask?: ClipMask;
   /** Holds the frame at the in point for the clip's whole length. */
   freeze?: boolean;
   /** Plays the material backwards. */
@@ -1666,7 +1679,13 @@ export interface NodePatch {
 export type ClipPatch = Partial<
   Omit<
     TimelineClip,
-    "adjust" | "filter" | "look" | "lookIntensity" | "gradeEnabled" | "linkId"
+    | "adjust"
+    | "filter"
+    | "look"
+    | "lookIntensity"
+    | "gradeEnabled"
+    | "linkId"
+    | "mask"
   >
 > & {
   adjust?: ClipAdjust | null;
@@ -1675,6 +1694,7 @@ export type ClipPatch = Partial<
   lookIntensity?: number | null;
   gradeEnabled?: boolean | null;
   linkId?: string | null;
+  mask?: ClipMask | null;
 };
 
 /** A change to one clip, named by id, for `updateClips`. */

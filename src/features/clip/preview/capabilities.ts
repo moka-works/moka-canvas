@@ -81,6 +81,7 @@ export function approximateReason(
   coloursSkipped: boolean,
   lutSkipped = false,
   lineHeightApprox = false,
+  maskApprox = false,
 ): string | null {
   const reasons: string[] = [];
   if (engine === "element") {
@@ -98,6 +99,9 @@ export function approximateReason(
   }
   if (lineHeightApprox) {
     reasons.push(i18n.t("clip:preview.lineHeightApprox"));
+  }
+  if (maskApprox) {
+    reasons.push(i18n.t("clip:preview.maskFeatherApprox"));
   }
   return reasons.length > 0 ? reasons.join(" ") : null;
 }

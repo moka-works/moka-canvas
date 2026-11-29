@@ -394,6 +394,15 @@ function encodeClip(clip: TimelineClip): Record<string, unknown> {
   if (clip.freeze === true) doc.freeze = true;
   if (clip.reversed === true) doc.reversed = true;
   if (clip.linkId !== undefined) doc.linkId = clip.linkId;
+  if (clip.mask !== undefined)
+    doc.mask = {
+      shape: clip.mask.shape,
+      x: asDouble(clip.mask.x),
+      y: asDouble(clip.mask.y),
+      width: asDouble(clip.mask.width),
+      height: asDouble(clip.mask.height),
+      feather: asDouble(clip.mask.feather),
+    };
   if (clip.transform !== undefined)
     doc.transform = {
       scale: asDouble(clip.transform.scale),
@@ -1619,6 +1628,23 @@ function decodeClip(value: unknown): TimelineClip {
         "clips[].transform.rotation",
       ),
       ...(crop !== undefined ? { crop } : {}),
+    };
+  }
+  if (doc.mask !== undefined) {
+    const mask = asRecord(doc.mask, "clips[].mask");
+    const shape = asString(mask.shape, "clips[].mask.shape");
+    if (shape !== "rect" && shape !== "ellipse")
+      throw new MokaCodecError(
+        "MOKA_BSON_INVALID",
+        `Clip mask shape "${shape}" is not one this build reads`,
+      );
+    clip.mask = {
+      shape,
+      x: requireField(unwrapNumber(mask.x), "clips[].mask.x"),
+      y: requireField(unwrapNumber(mask.y), "clips[].mask.y"),
+      width: requireField(unwrapNumber(mask.width), "clips[].mask.width"),
+      height: requireField(unwrapNumber(mask.height), "clips[].mask.height"),
+      feather: requireField(unwrapNumber(mask.feather), "clips[].mask.feather"),
     };
   }
   if (doc.filter !== undefined) {

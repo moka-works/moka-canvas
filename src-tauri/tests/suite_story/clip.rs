@@ -95,6 +95,7 @@ fn material(
         muted: false,
         opacity: 1.0,
         transform: None,
+        mask: None,
         freeze: None,
         reversed: None,
         link_id: None,

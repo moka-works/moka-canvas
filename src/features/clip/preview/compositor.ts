@@ -106,6 +106,8 @@ export interface FrameReport {
   lutSkipped: boolean;
   /** Whether words were set with a line height the burn-in cannot spell. */
   lineHeightApprox: boolean;
+  /** Whether a mask's feather was left out of the preview. */
+  maskApprox: boolean;
   /**
    * The material moment of the last video picture drawn, or null when the
    * frame drew none.
@@ -200,6 +202,7 @@ function drawPictureClip(
   coloursSkipped: boolean;
   lutSkipped: boolean;
   lineHeightApprox: boolean;
+  maskApprox: boolean;
   drew: boolean;
 } {
   const alpha = Math.max(0, Math.min(1, clip.opacity)) * fadeFactor(clip, atMs);
@@ -208,6 +211,7 @@ function drawPictureClip(
       coloursSkipped: false,
       lutSkipped: false,
       lineHeightApprox: false,
+      maskApprox: false,
       drew: false,
     };
   const grade = clip.gradeEnabled !== false;
@@ -261,6 +265,26 @@ function drawPictureClip(
   ctx.save();
   ctx.globalAlpha = alpha * carried;
   if (filter) ctx.filter = filter;
+  if (clip.mask) {
+    const mask = clip.mask;
+    const width = frameWidth * mask.width;
+    const height = frameHeight * mask.height;
+    const x = frameWidth * mask.x - width / 2;
+    const y = frameHeight * mask.y - height / 2;
+    ctx.beginPath();
+    if (mask.shape === "ellipse")
+      ctx.ellipse(
+        x + width / 2,
+        y + height / 2,
+        width / 2,
+        height / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
+    else ctx.rect(x, y, width, height);
+    ctx.clip();
+  }
   // The file asks for its turn and WebCodecs never applies it; ffmpeg
   // autorotates from the same matrix, so both sides agree. The clip's own
   // rotation is added to it. A clip with no transform keeps the plain fitted
@@ -313,6 +337,7 @@ function drawPictureClip(
     coloursSkipped,
     lutSkipped: lutWanted && painted === null,
     lineHeightApprox: false,
+    maskApprox: clip.mask?.feather !== undefined && clip.mask.feather > 0.001,
     drew: true,
   };
 }
@@ -357,6 +382,7 @@ interface DrawReport {
   coloursSkipped: boolean;
   lutSkipped: boolean;
   lineHeightApprox: boolean;
+  maskApprox: boolean;
   /** The material moment of the picture it drew, or null when it drew none. */
   materialMs: number | null;
   /** Whether it drew the loading placeholder. */
@@ -428,6 +454,7 @@ export async function composeFrame(
   let coloursSkipped = false;
   let lutSkipped = false;
   let lineHeightApprox = false;
+  let maskApprox = false;
   // The draft's named clips, looked up once per frame rather than per draw.
   const drafted =
     options.adjustDraft && options.adjustDraft.clipIds.length > 0
@@ -489,6 +516,7 @@ export async function composeFrame(
         coloursSkipped: false,
         lutSkipped: false,
         lineHeightApprox: false,
+        maskApprox: false,
         materialMs: null,
         waiting: false,
       };
@@ -511,6 +539,7 @@ export async function composeFrame(
         coloursSkipped: drawn.coloursSkipped,
         lutSkipped: drawn.lutSkipped,
         lineHeightApprox: false,
+        maskApprox: drawn.maskApprox,
         materialMs: drawn.drew ? materialMoment(clip, atMs) : null,
         waiting: false,
       };
@@ -520,6 +549,7 @@ export async function composeFrame(
         coloursSkipped: false,
         lutSkipped: false,
         lineHeightApprox: false,
+        maskApprox: false,
         materialMs: null,
         waiting: drawWaiting(target, clip, atMs, width, height),
       };
@@ -527,6 +557,7 @@ export async function composeFrame(
       coloursSkipped: false,
       lutSkipped: false,
       lineHeightApprox: false,
+      maskApprox: false,
       materialMs: null,
       waiting: false,
     };
@@ -538,6 +569,7 @@ export async function composeFrame(
     coloursSkipped = report.coloursSkipped || coloursSkipped;
     lutSkipped = report.lutSkipped || lutSkipped;
     lineHeightApprox = report.lineHeightApprox || lineHeightApprox;
+    maskApprox = report.maskApprox || maskApprox;
     // The last picture folded in is the topmost drawn — the one the eye is on.
     if (report.materialMs !== null) materialMs = report.materialMs;
     waiting = report.waiting || waiting;
@@ -579,6 +611,7 @@ export async function composeFrame(
     coloursSkipped,
     lutSkipped,
     lineHeightApprox,
+    maskApprox,
     materialMs,
     waiting,
   };
