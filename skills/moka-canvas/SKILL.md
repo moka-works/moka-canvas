@@ -146,7 +146,33 @@ moka tools call clip.add_transition --input ./transition.json --json
 moka tools call timeline.export --input '{"timelineId":"tl_1","destination":"/path/out.mp4","overwrite":false}' --yes --json
 ```
 
+Advanced edits share the same shape:
+
+```bash
+# Picture: transform / grade / LUT / mask / motion / blend in one patch
+moka tools call clip.update --input '{"timelineId":"tl_1","clipId":"cl_1","patch":{"transform":{"scale":1.1,"x":0.05,"y":0,"rotation":0},"adjust":{"brightness":0.1,"contrast":0.05,"saturation":0,"temperature":0,"tint":0},"look":"a_lut","lookIntensity":0.8,"mask":{"shape":"ellipse","x":0.5,"y":0.5,"width":0.6,"height":0.4,"feather":0.1},"keyframes":[{"atMs":0,"scale":1},{"atMs":3000,"scale":1.2}],"blend":"screen"}}' --json
+# A speed ramp replaces the clip with constant-speed slices
+moka tools call clip.speed_ramp --input '{"timelineId":"tl_1","clipId":"cl_1","fromSpeed":0.5,"toSpeed":2,"segments":6}' --json
+moka tools call clip.link --input '{"timelineId":"tl_1","clipIds":["cl_v","cl_a"]}' --json
+moka tools call clip.unlink --input '{"timelineId":"tl_1","clipIds":["cl_v"]}' --json
+# Audio cleanup: measure, then apply; cut quiet stretches
+moka tools call clip.balance_levels --input '{"timelineId":"tl_1","apply":false}' --json
+moka tools call clip.detect_silence --input '{"timelineId":"tl_1","clipIds":["cl_vo"]}' --json
+moka tools call clip.remove_silences --input '{"timelineId":"tl_1","clipIds":["cl_vo"],"confirm":"remove-silences"}' --yes --json
+# Words and pulse
+moka tools call clip.find_speech --input '{"timelineId":"tl_1","query":"再试一次"}' --json
+moka tools call clip.detect_beats --input '{"timelineId":"tl_1","clipId":"cl_music"}' --json
+moka tools call clip.add_beats --input '{"timelineId":"tl_1","clipId":"cl_music"}' --json
+moka tools call clip.cut_to_beats --input '{"timelineId":"tl_1","beatClipId":"cl_music","everyN":2,"confirm":"cut-to-beats"}' --yes --json
+# Structure: multicam switches, or flatten another timeline at a moment
+moka tools call clip.multicam --input '{"timelineId":"tl_1","clipIds":["cl_wide","cl_close"],"switches":[{"atMs":0,"angle":0},{"atMs":4000,"angle":1}],"confirm":"multicam"}' --yes --json
+moka tools call clip.insert_timeline --input '{"timelineId":"tl_1","sourceTimelineId":"tl_intro","atMs":0,"confirm":"insert-timeline"}' --yes --json
+```
+
 - Times are integer milliseconds; `duration * speed = out - in`.
+- Mask, keyframes and blend travel through `clip.update`; a blend needs an opaque picture with no fades or mask.
+- `clip.insert_timeline` copies clips and ripples every track; it refuses a source with transitions.
+- Exports accept `quality` (high/web), `loudness` (-14/-16/-23), `format` (mp4/wav), `subtitles` (burn/soft/none), `width`/`height`/`fps`, and `reframeX`/`reframeY`.
 - Locked tracks reject edits; unlock deliberately with `timeline.update_track`.
 - Exports need a destination and `--yes`.
 - `clip.ripple_delete` and `timeline.remove_range` are destructive; run them only after the user explicitly approves, not by copying the example.
