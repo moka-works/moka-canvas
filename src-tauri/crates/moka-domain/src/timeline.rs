@@ -289,6 +289,20 @@ pub fn check_clip(
             }
         }
     }
+    if let Some(blend) = &clip.blend {
+        if clip.kind != TrackKind::Video
+            || !["multiply", "screen", "overlay"].contains(&blend.as_str())
+            || (clip.opacity - 1.0).abs() > f64::EPSILON
+            || clip.fade_in_ms != 0
+            || clip.fade_out_ms != 0
+            || clip.mask.is_some()
+        {
+            return Err(CommandError::new(
+                "VALIDATION_FAILED",
+                "A blend mode needs an opaque picture with no fades or mask",
+            ));
+        }
+    }
     if let Some(keys) = &clip.keyframes {
         if clip.kind != TrackKind::Video
             || keys.len() < 2

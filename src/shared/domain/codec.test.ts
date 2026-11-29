@@ -972,6 +972,16 @@ describe("moka codec", () => {
     ]);
   });
 
+  it("carries a blend mode", () => {
+    const cut = buildCutMokaFile();
+    const clip = cut.timelines![0].clips[0];
+    clip.blend = "screen";
+    const decoded = decodeMokaFile(encodeMokaFile(cut));
+    expect(
+      decoded.timelines![0].clips.find((each) => each.id === clip.id)!.blend,
+    ).toBe("screen");
+  });
+
   it("carries motion keys", () => {
     const cut = buildCutMokaFile();
     const clip = cut.timelines![0].clips[0];

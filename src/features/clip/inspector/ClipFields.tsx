@@ -7,6 +7,7 @@ import {
   MIN_CLIP_DURATION_MS,
   MIN_CLIP_SPEED,
   defaultTextStyle,
+  type ClipBlend,
   type ClipMask,
   type ClipPatch,
   type TextClipData,
@@ -344,6 +345,15 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
     );
   };
 
+  const firstBlend = transformClips[0]?.blend;
+  const applyBlend = (blend: ClipBlend | null) => {
+    commit(
+      transformClips.map((clip) => ({
+        clipId: clip.id,
+        patch: { blend },
+      })),
+    );
+  };
   const applyMotion = (
     first: { scale?: number; x?: number; y?: number },
     last: { scale?: number; x?: number; y?: number },
@@ -662,6 +672,28 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
               value={Math.round((firstTransform?.y ?? 0) * 100)}
             />
           </div>
+          <label className="clip-inspector-field">
+            <span>{t("clip:clipFields.blend")}</span>
+            <select
+              onChange={(event) =>
+                applyBlend(
+                  event.target.value === "none"
+                    ? null
+                    : (event.target.value as ClipBlend),
+                )
+              }
+              value={firstBlend ?? "none"}
+            >
+              <option value="none">{t("clip:clipFields.blendNormal")}</option>
+              <option value="multiply">
+                {t("clip:clipFields.blendMultiply")}
+              </option>
+              <option value="screen">{t("clip:clipFields.blendScreen")}</option>
+              <option value="overlay">
+                {t("clip:clipFields.blendOverlay")}
+              </option>
+            </select>
+          </label>
           <div className="clip-inspector-pair">
             <button
               onClick={() => applyMotion({ scale: 1 }, { scale: 1.15 })}

@@ -334,6 +334,9 @@ export interface ClipCrop {
   left: number;
 }
 
+/** How an opaque picture mixes with the layer below. */
+export type ClipBlend = "multiply" | "screen" | "overlay";
+
 /** One moment of a picture's scale and position, relative to the clip's head. */
 export interface ClipKeyframe {
   atMs: number;
@@ -399,6 +402,8 @@ export interface TimelineClip {
   mask?: ClipMask;
   /** Scale and position over the clip's own clock; absent is one static transform. */
   keyframes?: ClipKeyframe[];
+  /** How this picture mixes with the layer below; absent is normal over. */
+  blend?: ClipBlend;
   /** Holds the frame at the in point for the clip's whole length. */
   freeze?: boolean;
   /** Plays the material backwards. */
@@ -1697,6 +1702,7 @@ export type ClipPatch = Partial<
     | "linkId"
     | "mask"
     | "keyframes"
+    | "blend"
   >
 > & {
   adjust?: ClipAdjust | null;
@@ -1707,6 +1713,7 @@ export type ClipPatch = Partial<
   linkId?: string | null;
   mask?: ClipMask | null;
   keyframes?: ClipKeyframe[] | null;
+  blend?: ClipBlend | null;
 };
 
 /** A change to one clip, named by id, for `updateClips`. */

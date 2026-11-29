@@ -395,6 +395,7 @@ function encodeClip(clip: TimelineClip): Record<string, unknown> {
   if (clip.freeze === true) doc.freeze = true;
   if (clip.reversed === true) doc.reversed = true;
   if (clip.linkId !== undefined) doc.linkId = clip.linkId;
+  if (clip.blend !== undefined) doc.blend = clip.blend;
   if (clip.keyframes !== undefined)
     doc.keyframes = clip.keyframes.map((key) => ({
       atMs: asLong(key.atMs),
@@ -1637,6 +1638,15 @@ function decodeClip(value: unknown): TimelineClip {
       ),
       ...(crop !== undefined ? { crop } : {}),
     };
+  }
+  if (doc.blend !== undefined) {
+    const blend = asString(doc.blend, "clips[].blend");
+    if (blend !== "multiply" && blend !== "screen" && blend !== "overlay")
+      throw new MokaCodecError(
+        "MOKA_BSON_INVALID",
+        `Clip blend "${blend}" is not one this build reads`,
+      );
+    clip.blend = blend;
   }
   if (doc.keyframes !== undefined) {
     clip.keyframes = asArray(doc.keyframes, "clips[].keyframes").map((key) => {

@@ -397,7 +397,7 @@ pub fn build_plan_with(
     }
 
     // -- the picture ---------------------------------------------------------
-    let mut layers: Vec<String> = Vec::new();
+    let mut layers: Vec<(String, Option<String>)> = Vec::new();
     for track in timeline
         .tracks
         .iter()
@@ -495,7 +495,7 @@ pub fn build_plan_with(
                     from = members[0].0,
                     at = num(chain_start as f64 / 1000.0)
                 ));
-                layers.push(placed);
+                layers.push((placed, members[0].1.blend.clone()));
             } else {
                 let mut carry = members[0].0.clone();
                 for (position, (_, clip)) in members.iter().enumerate().skip(1) {
@@ -525,7 +525,7 @@ offset={offset}[{merged}]",
                     "[{carry}]setpts=PTS+{at}/TB[{placed}]",
                     at = num(chain_start as f64 / 1000.0)
                 ));
-                layers.push(placed);
+                layers.push((placed, members[0].1.blend.clone()));
             }
         }
     }
@@ -542,7 +542,7 @@ offset={offset}[{merged}]",
         lines.push(format!("[{accum}]null[{out}]"));
         accum = out;
     } else {
-        for (position, layer) in layers.iter().enumerate() {
+        for (position, (layer, blend)) in layers.iter().enumerate() {
             let last = position + 1 == layers.len();
             let out = if last && !burn_wanted {
                 "vout".to_string()
@@ -550,8 +550,12 @@ offset={offset}[{merged}]",
                 labels.fresh()
             };
             // Video rows lie over one another in the order the document holds
-            // them, each passing the picture through where it has none.
-            lines.push(format!("[{accum}][{layer}]overlay=eof_action=pass[{out}]"));
+            // them; a row that names a blend mixes with what is below it,
+            // while the ordinary row passes the picture through its gaps.
+            match blend {
+                Some(mode) => lines.push(format!("[{accum}][{layer}]blend=all_mode={mode}[{out}]")),
+                None => lines.push(format!("[{accum}][{layer}]overlay=eof_action=pass[{out}]")),
+            }
             accum = out;
         }
     }
@@ -1379,6 +1383,25 @@ mod tests {
         assert!(
             plan.graph
                 .contains("crop=720:1280:(iw-720)*0.25:(ih-1280)*0.75"),
+            "{}",
+            plan.graph
+        );
+    }
+
+    #[test]
+    fn a_blend_mode_mixes_the_upper_layer() {
+        let world = world(&[video()]);
+        let mut clip = fixtures::material("c1", "t1", TrackKind::Video, "a1", 0, 2_000);
+        clip.blend = Some("multiply".to_string());
+        let timeline = fixtures::timeline(
+            "Cut",
+            vec![fixtures::track("t1", TrackKind::Video)],
+            vec![clip],
+            Vec::new(),
+        );
+        let plan = ok(&world, &timeline, &fixtures::caps(&["fade"], true));
+        assert!(
+            plan.graph.contains("blend=all_mode=multiply"),
             "{}",
             plan.graph
         );

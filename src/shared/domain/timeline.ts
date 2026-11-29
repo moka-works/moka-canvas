@@ -250,6 +250,20 @@ export function checkClip(
         );
     }
   }
+  if (clip.blend !== undefined) {
+    if (
+      clip.kind !== "video" ||
+      !["multiply", "screen", "overlay"].includes(clip.blend) ||
+      clip.opacity !== 1 ||
+      clip.fadeInMs !== 0 ||
+      clip.fadeOutMs !== 0 ||
+      clip.mask !== undefined
+    )
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.blendNotOpaque"),
+      );
+  }
   if (clip.keyframes !== undefined) {
     if (clip.kind !== "video")
       throw new CommandError(

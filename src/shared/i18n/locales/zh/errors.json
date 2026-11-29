@@ -198,6 +198,7 @@
     "cropOutside": "裁剪每边在 0–0.45 之间，且不能把画面裁没",
     "maskNeedsPicture": "只有画面片段能使用遮罩",
     "keyframesNeedPicture": "只有画面片段能使用运动关键帧",
+    "blendNotOpaque": "混合模式需要不透明、无淡化且无遮罩的画面",
     "keyframesOutside": "运动关键帧必须位于片段内且按时间递增",
     "maskOutside": "遮罩超出画幅范围",
     "transformNeedsPicture": "只有画面片段可以缩放或裁剪",

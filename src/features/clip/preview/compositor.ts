@@ -300,6 +300,7 @@ function drawPictureClip(
   ctx.save();
   ctx.globalAlpha = alpha * carried;
   if (filter) ctx.filter = filter;
+  if (clip.blend) ctx.globalCompositeOperation = clip.blend;
   if (clip.mask) {
     const mask = clip.mask;
     const width = frameWidth * mask.width;

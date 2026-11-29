@@ -67,6 +67,7 @@ pub fn clip(
         transform: None,
         mask: None,
         keyframes: None,
+        blend: None,
         freeze: None,
         reversed: None,
         link_id: None,

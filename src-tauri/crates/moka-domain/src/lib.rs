@@ -1215,6 +1215,9 @@ pub struct TimelineClip {
     /// Scale and position over the clip's own clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyframes: Option<Vec<ClipKeyframe>>,
+    /// How this picture mixes with the layer below: multiply, screen or overlay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blend: Option<String>,
     /// Holds the frame at the in point for the clip's whole length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze: Option<bool>,

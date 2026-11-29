@@ -97,6 +97,7 @@ fn material(
         transform: None,
         mask: None,
         keyframes: None,
+        blend: None,
         freeze: None,
         reversed: None,
         link_id: None,
