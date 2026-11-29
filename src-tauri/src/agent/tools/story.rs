@@ -3256,6 +3256,7 @@ fn text_clip(
                 y: None,
                 rotation: None,
                 letter_spacing: None,
+                line_height: None,
                 fade_ms: None,
                 shadow: None,
                 enter: None,

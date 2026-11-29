@@ -352,6 +352,15 @@ export function checkClip(
           i18n.t("errors:timeline.textShadowInvalid"),
         );
     }
+    const lineHeight = clip.text.style.lineHeight;
+    if (
+      lineHeight !== undefined &&
+      (!Number.isFinite(lineHeight) || lineHeight < 0.8 || lineHeight > 2)
+    )
+      throw new CommandError(
+        "VALIDATION_FAILED",
+        i18n.t("errors:timeline.textLineHeightInvalid"),
+      );
     const enter = clip.text.style.enter;
     if (
       enter !== undefined &&

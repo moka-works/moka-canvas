@@ -233,6 +233,7 @@
   "filters": {
     "lut": "LUT",
     "noLut": "No LUT",
+    "lineHeightApprox": "Line spacing is shown in this preview; the burned-in file uses the font's own spacing",
     "duckingApprox": "Ducking is approximated by dialogue timing in this preview",
     "lutIntensity": "LUT strength",
     "gradeOff": "Turn grade off",
@@ -400,6 +401,7 @@
     "volumeLabel": "Volume"
   },
   "textFields": {
+    "lineHeight": "Line height %",
     "enter": "Entrance",
     "enterNone": "None",
     "enterZoom": "Zoom",

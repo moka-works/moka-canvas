@@ -379,6 +379,14 @@ pub fn check_clip(
             ));
         }
         check_hex_color(&text.style.stroke_color)?;
+        if let Some(height) = text.style.line_height {
+            if !(0.8..=2.0).contains(&height) {
+                return Err(CommandError::new(
+                    "VALIDATION_FAILED",
+                    "Text line height runs 0.8–2.0",
+                ));
+            }
+        }
         if let Some(enter) = &text.style.enter {
             if !["none", "zoom", "slideUp", "slideDown"].contains(&enter.as_str()) {
                 return Err(CommandError::new(

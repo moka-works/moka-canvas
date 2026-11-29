@@ -114,7 +114,7 @@ export function textLayout(
     frame.width * TEXT_WIDTH_SHARE,
     letterSpacingPx,
   );
-  const lineHeightPx = fontPx * TEXT_LINE_SHARE;
+  const lineHeightPx = fontPx * (data.style.lineHeight ?? TEXT_LINE_SHARE);
   const width = lines.reduce(
     (widest, line) => Math.max(widest, measureLine(ctx, line, letterSpacingPx)),
     0,

@@ -943,6 +943,7 @@ describe("moka codec", () => {
       shadow: { color: "#112233", offsetX: 2, offsetY: 3, blur: 4 },
       enter: "zoom",
       enterMs: 450,
+      lineHeight: 1.6,
     };
     const decoded = decodeMokaFile(encodeMokaFile(cut));
     const style = decoded.timelines![0].clips.find(
@@ -957,6 +958,7 @@ describe("moka codec", () => {
       style.shadow,
       style.enter,
       style.enterMs,
+      style.lineHeight,
     ]).toEqual([
       0.25,
       0.8,
@@ -966,6 +968,7 @@ describe("moka codec", () => {
       { color: "#112233", offsetX: 2, offsetY: 3, blur: 4 },
       "zoom",
       450,
+      1.6,
     ]);
   });
 

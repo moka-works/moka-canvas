@@ -1102,6 +1102,9 @@ pub struct TextClipStyle {
     /// Extra space between letters, in timeline pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<i32>,
+    /// Line height as a multiple of the font size; absent is 1.25.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
     /// Fade in and out at each end, in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade_ms: Option<i32>,

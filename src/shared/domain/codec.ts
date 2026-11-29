@@ -355,6 +355,8 @@ function encodeTextStyle(style: TextClipStyle): Record<string, unknown> {
   if (style.rotation !== undefined) doc.rotation = asLong(style.rotation);
   if (style.letterSpacing !== undefined)
     doc.letterSpacing = asLong(style.letterSpacing);
+  if (style.lineHeight !== undefined)
+    doc.lineHeight = asDouble(style.lineHeight);
   if (style.fadeMs !== undefined) doc.fadeMs = asLong(style.fadeMs);
   if (style.shadow !== undefined)
     doc.shadow = {
@@ -1500,6 +1502,8 @@ function decodeTextStyle(value: unknown): TextClipStyle {
   if (rotation !== undefined) style.rotation = rotation;
   const letterSpacing = unwrapNumber(doc.letterSpacing);
   if (letterSpacing !== undefined) style.letterSpacing = letterSpacing;
+  const lineHeight = unwrapNumber(doc.lineHeight);
+  if (lineHeight !== undefined) style.lineHeight = lineHeight;
   const fadeMs = unwrapNumber(doc.fadeMs);
   if (fadeMs !== undefined) style.fadeMs = fadeMs;
   if (doc.shadow !== undefined) {

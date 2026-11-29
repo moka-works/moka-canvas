@@ -192,6 +192,7 @@
     "textClipWindow": "A text clip's window is its own duration",
     "textOutlineWidth": "Text outline width is not a whole count of pixels",
     "textShadowInvalid": "Text shadow is outside its range",
+    "textLineHeightInvalid": "Text line height runs 0.8 to 2",
     "textEnterInvalid": "Text entrance is not one this build reads",
     "trackLocked": "The “{{track}}” track is locked",
     "cropOutside": "Crop sides run 0 to 0.45 and leave a picture between them",

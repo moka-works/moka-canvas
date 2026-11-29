@@ -57,7 +57,13 @@ export const TEXT_STYLE_PRESETS: readonly TextStylePreset[] = [
     id: "title",
     label: "Title",
     labelKey: TEXT_STYLE_PRESET_LABELS.title,
-    style: { ...defaultTextStyle(), fontSize: 96, bold: true },
+    style: {
+      ...defaultTextStyle(),
+      fontSize: 96,
+      bold: true,
+      enter: "zoom",
+      enterMs: 500,
+    },
   },
   {
     // A lower third: set left at the foot of the picture, on a plate so it
@@ -113,6 +119,8 @@ export const TEXT_STYLE_PRESETS: readonly TextStylePreset[] = [
       position: "center",
       strokeWidth: 3,
       strokeColor: "#000000",
+      enter: "slideUp",
+      enterMs: 600,
     },
   },
   {
@@ -142,6 +150,8 @@ export const TEXT_STYLE_PRESETS: readonly TextStylePreset[] = [
       position: "bottom",
       strokeWidth: 6,
       strokeColor: "#000000",
+      enter: "zoom",
+      enterMs: 500,
     },
     durationMs: 2_500,
   },
@@ -164,6 +174,15 @@ export function sameStyle(a: TextClipStyle, b: TextClipStyle): boolean {
     a.position === b.position &&
     a.background === b.background &&
     a.strokeWidth === b.strokeWidth &&
-    a.strokeColor === b.strokeColor
+    a.strokeColor === b.strokeColor &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.rotation === b.rotation &&
+    a.letterSpacing === b.letterSpacing &&
+    a.lineHeight === b.lineHeight &&
+    a.fadeMs === b.fadeMs &&
+    JSON.stringify(a.shadow ?? null) === JSON.stringify(b.shadow ?? null) &&
+    a.enter === b.enter &&
+    a.enterMs === b.enterMs
   );
 }

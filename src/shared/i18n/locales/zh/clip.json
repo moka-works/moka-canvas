@@ -233,6 +233,7 @@
   "filters": {
     "lut": "LUT",
     "noLut": "无 LUT",
+    "lineHeightApprox": "预览显示自定义行高；烧录文件使用字体自身行距",
     "duckingApprox": "预览按对白时间近似闪避",
     "lutIntensity": "LUT 强度",
     "gradeOff": "关闭调色",
@@ -400,6 +401,7 @@
     "volumeLabel": "音量"
   },
   "textFields": {
+    "lineHeight": "行高 %",
     "enter": "入场",
     "enterNone": "无",
     "enterZoom": "缩放",

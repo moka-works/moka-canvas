@@ -80,6 +80,7 @@ export function approximateReason(
   engine: PreviewEngine,
   coloursSkipped: boolean,
   lutSkipped = false,
+  lineHeightApprox = false,
 ): string | null {
   const reasons: string[] = [];
   if (engine === "element") {
@@ -94,6 +95,9 @@ export function approximateReason(
   }
   if (lutSkipped) {
     reasons.push(i18n.t("clip:preview.noLut"));
+  }
+  if (lineHeightApprox) {
+    reasons.push(i18n.t("clip:preview.lineHeightApprox"));
   }
   return reasons.length > 0 ? reasons.join(" ") : null;
 }

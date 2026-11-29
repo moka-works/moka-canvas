@@ -286,6 +286,8 @@ export interface TextClipStyle {
   rotation?: number;
   /** Extra space between letters, in timeline pixels. */
   letterSpacing?: number;
+  /** Line height as a multiple of the font size; absent is 1.25. */
+  lineHeight?: number;
   /** Fade in and out at each end, in milliseconds. */
   fadeMs?: number;
   /** A shadow under the words; absent means none. */

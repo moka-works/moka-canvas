@@ -451,6 +451,18 @@ export function TextFields({
           onCommit={(value) => setStyle({ fadeMs: value }, true)}
           value={isMixed("fadeMs") ? null : (style.fadeMs ?? 0)}
         />
+        <NumberStepper
+          labelKey="clip:textFields.lineHeight"
+          max={200}
+          min={80}
+          mixed={isMixed("lineHeight")}
+          onCommit={(value) => setStyle({ lineHeight: value / 100 }, true)}
+          value={
+            isMixed("lineHeight")
+              ? null
+              : Math.round((style.lineHeight ?? 1.25) * 100)
+          }
+        />
       </div>
 
       <div className="clip-text-row">

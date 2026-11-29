@@ -192,6 +192,7 @@
     "textClipWindow": "文本片段的窗口应等于自身时长",
     "textOutlineWidth": "文字描边宽度不是整数像素",
     "textShadowInvalid": "文字阴影超出允许范围",
+    "textLineHeightInvalid": "文字行高必须在 0.8 到 2 之间",
     "textEnterInvalid": "文字入场动效不在支持之列",
     "trackLocked": "轨道「{{track}}」已锁定",
     "cropOutside": "裁剪每边在 0–0.45 之间，且不能把画面裁没",

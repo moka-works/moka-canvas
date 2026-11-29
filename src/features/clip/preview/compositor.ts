@@ -104,6 +104,8 @@ export interface FrameReport {
   coloursSkipped: boolean;
   /** Whether a LUT clip was drawn ungraded because no lookup could run. */
   lutSkipped: boolean;
+  /** Whether words were set with a line height the burn-in cannot spell. */
+  lineHeightApprox: boolean;
   /**
    * The material moment of the last video picture drawn, or null when the
    * frame drew none.
@@ -194,10 +196,20 @@ function drawPictureClip(
   filterEnabled: boolean,
   draftedAdjust: ClipAdjust | undefined,
   lut: CubeLut | undefined,
-): { coloursSkipped: boolean; lutSkipped: boolean; drew: boolean } {
+): {
+  coloursSkipped: boolean;
+  lutSkipped: boolean;
+  lineHeightApprox: boolean;
+  drew: boolean;
+} {
   const alpha = Math.max(0, Math.min(1, clip.opacity)) * fadeFactor(clip, atMs);
   if (alpha <= 0)
-    return { coloursSkipped: false, lutSkipped: false, drew: false };
+    return {
+      coloursSkipped: false,
+      lutSkipped: false,
+      lineHeightApprox: false,
+      drew: false,
+    };
   const grade = clip.gradeEnabled !== false;
   const lutWanted = grade && clip.look !== undefined;
   const painted =
@@ -300,6 +312,7 @@ function drawPictureClip(
   return {
     coloursSkipped,
     lutSkipped: lutWanted && painted === null,
+    lineHeightApprox: false,
     drew: true,
   };
 }
@@ -343,6 +356,7 @@ function drawWaiting(
 interface DrawReport {
   coloursSkipped: boolean;
   lutSkipped: boolean;
+  lineHeightApprox: boolean;
   /** The material moment of the picture it drew, or null when it drew none. */
   materialMs: number | null;
   /** Whether it drew the loading placeholder. */
@@ -413,6 +427,7 @@ export async function composeFrame(
 
   let coloursSkipped = false;
   let lutSkipped = false;
+  let lineHeightApprox = false;
   // The draft's named clips, looked up once per frame rather than per draw.
   const drafted =
     options.adjustDraft && options.adjustDraft.clipIds.length > 0
@@ -473,6 +488,7 @@ export async function composeFrame(
       return {
         coloursSkipped: false,
         lutSkipped: false,
+        lineHeightApprox: false,
         materialMs: null,
         waiting: false,
       };
@@ -494,6 +510,7 @@ export async function composeFrame(
       return {
         coloursSkipped: drawn.coloursSkipped,
         lutSkipped: drawn.lutSkipped,
+        lineHeightApprox: false,
         materialMs: drawn.drew ? materialMoment(clip, atMs) : null,
         waiting: false,
       };
@@ -502,12 +519,14 @@ export async function composeFrame(
       return {
         coloursSkipped: false,
         lutSkipped: false,
+        lineHeightApprox: false,
         materialMs: null,
         waiting: drawWaiting(target, clip, atMs, width, height),
       };
     return {
       coloursSkipped: false,
       lutSkipped: false,
+      lineHeightApprox: false,
       materialMs: null,
       waiting: false,
     };
@@ -518,6 +537,7 @@ export async function composeFrame(
   const fold = (report: DrawReport): void => {
     coloursSkipped = report.coloursSkipped || coloursSkipped;
     lutSkipped = report.lutSkipped || lutSkipped;
+    lineHeightApprox = report.lineHeightApprox || lineHeightApprox;
     // The last picture folded in is the topmost drawn — the one the eye is on.
     if (report.materialMs !== null) materialMs = report.materialMs;
     waiting = report.waiting || waiting;
@@ -558,6 +578,7 @@ export async function composeFrame(
     ),
     coloursSkipped,
     lutSkipped,
+    lineHeightApprox,
     materialMs,
     waiting,
   };
