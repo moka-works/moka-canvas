@@ -664,6 +664,7 @@
     "choose": "Choose a timeline",
     "none": "No other timeline has clips to insert.",
     "summary": "{{count}} clips, {{seconds}}s.",
-    "insert": "Insert sequence"
+    "insert": "Insert sequence",
+    "transitionsOnly": "Only timelines with transitions are left; a flattened copy cannot carry them."
   }
 }

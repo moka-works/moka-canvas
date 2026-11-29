@@ -665,6 +665,7 @@
     "choose": "选择一条时间线",
     "none": "没有其他含片段的时间线可插入。",
     "summary": "{{count}} 个片段，{{seconds}} 秒。",
-    "insert": "插入序列"
+    "insert": "插入序列",
+    "transitionsOnly": "剩下的时间线都含转场，扁平化副本无法保留转场。"
   }
 }

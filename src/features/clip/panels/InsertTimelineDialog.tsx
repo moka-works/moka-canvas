@@ -55,11 +55,11 @@ export function InsertTimelineDialog() {
   const fps =
     moka?.timelines?.find((timeline) => timeline.id === activeId)?.settings
       .fps ?? 30;
-  const sources = (moka?.timelines ?? []).filter(
-    (timeline) =>
-      timeline.id !== activeId &&
-      timeline.clips.length > 0 &&
-      timeline.transitions.length === 0,
+  const candidates = (moka?.timelines ?? []).filter(
+    (timeline) => timeline.id !== activeId && timeline.clips.length > 0,
+  );
+  const sources = candidates.filter(
+    (timeline) => timeline.transitions.length === 0,
   );
   const source = sources.find((timeline) => timeline.id === sourceId);
 
@@ -80,7 +80,13 @@ export function InsertTimelineDialog() {
           {t("clip:insertTimeline.at", { time: formatTimecode(atMs, fps) })}
         </p>
         {sources.length === 0 ? (
-          <p className="dialog-note">{t("clip:insertTimeline.none")}</p>
+          <p className="dialog-note">
+            {t(
+              candidates.length > 0
+                ? "clip:insertTimeline.transitionsOnly"
+                : "clip:insertTimeline.none",
+            )}
+          </p>
         ) : (
           <label className="clip-inspector-field">
             <span>{t("clip:insertTimeline.source")}</span>
