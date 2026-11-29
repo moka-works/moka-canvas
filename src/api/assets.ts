@@ -167,6 +167,20 @@ export function assetUrl(id: AssetId): string {
  * yet. The server clamps the width and answers with the file itself when it
  * cannot draw a picture, so a caller has nothing to check.
  */
+/** The low-bitrate copy a preview reads; the file itself when none is made. */
+/** Makes the low-bitrate copy a preview reads; safe to call again. */
+export async function makeAssetProxy(
+  id: AssetId,
+): Promise<{ made: boolean; path: string }> {
+  return http.request(`/api/v1/projects/current/assets/${id}/proxy`, {
+    method: "POST",
+  });
+}
+
+export function assetProxyUrl(id: AssetId): string {
+  return `${assetUrl(id)}/proxy`;
+}
+
 export function assetThumbUrl(id: AssetId, width: number): string {
   return withProject(`/api/v1/projects/current/assets/${id}?w=${width}`);
 }

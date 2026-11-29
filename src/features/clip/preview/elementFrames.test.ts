@@ -63,7 +63,7 @@ function loaded(entry: Recorded | undefined): void {
 /** The elements a file is read from, in the order they were made. */
 function forAsset(id: AssetId): Recorded[] {
   return made.filter((entry) =>
-    (entry.element.getAttribute("src") ?? "").endsWith(`/assets/${id}`),
+    (entry.element.getAttribute("src") ?? "").endsWith(`/assets/${id}/proxy`),
   );
 }
 

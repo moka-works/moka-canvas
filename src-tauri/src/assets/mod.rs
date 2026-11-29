@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 pub mod audio;
 pub mod frames;
 pub mod probe;
+pub mod proxy;
 pub mod thumbs;
 
 /// Maps a sniffed MIME type to its asset category directory.

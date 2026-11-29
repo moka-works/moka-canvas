@@ -39,7 +39,9 @@
     "ungroup": "取消分组",
     "view": "查看",
     "undo": "撤销",
-    "redo": "重做"
+    "redo": "重做",
+    "proxy": "生成代理",
+    "proxyMade": "预览代理已就绪"
   },
   "field": {
     "about": "简介",

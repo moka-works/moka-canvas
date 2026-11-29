@@ -1105,6 +1105,50 @@ pub async fn stream_asset(
     serve_file(&asset.path, &mime, &headers).await
 }
 
+/// A film's proxy where one has been made, and the film itself otherwise.
+pub async fn stream_asset_proxy(
+    session: ProjectSession,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Problem> {
+    let asset = session.0.asset_file(&id, None).await?;
+    let root = session.0.project_root().await?;
+    let proxy = crate::assets::proxy::proxy_path(&root, &asset.entry);
+    if proxy.is_file() {
+        return serve_file(&proxy, "video/mp4", &headers).await;
+    }
+    let mime = asset
+        .entry
+        .mime
+        .clone()
+        .unwrap_or_else(|| "application/octet-stream".to_string());
+    serve_file(&asset.path, &mime, &headers).await
+}
+
+/// Makes the low-bitrate copy a preview reads, when it is not there yet.
+pub async fn make_asset_proxy(
+    State(state): State<ApiState>,
+    session: ProjectSession,
+    Path(id): Path<String>,
+) -> Result<Json<crate::assets::proxy::ProxyResult>, Problem> {
+    let capabilities = state.clip_capabilities();
+    let program = capabilities.path.clone().ok_or_else(|| {
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "FFMPEG_UNAVAILABLE",
+            capabilities
+                .reason
+                .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+        )
+    })?;
+    let asset = session.0.asset_file(&id, None).await?;
+    let root = session.0.project_root().await?;
+    let made = crate::assets::proxy::make(&program, &root, &asset.entry, &asset.path)
+        .await
+        .map_err(|error| Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "ASSET_INVALID", error))?;
+    Ok(Json(made))
+}
+
 /// The sound of one asset, for the player that only wants to hear it.
 ///
 /// A film's sound read from the film itself is a whole picture file streamed

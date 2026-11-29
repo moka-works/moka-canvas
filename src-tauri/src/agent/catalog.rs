@@ -988,6 +988,9 @@ fn asset_tools() -> Vec<ToolSpec> {
             ("assetId", "string", "Asset id"),
             ("patch", "object", "name, tags, note, favorite, keyword"),
         ])),
+        command("asset.make_proxy", "assets", ToolRisk::Write, "Make a low-bitrate proxy of a film for smoother preview. Exports keep using the original.", schema(&["assetId"], &[
+            ("assetId", "string", "Film asset id"),
+        ])),
         command("asset.detach_references", "assets", ToolRisk::Write, "Clear asset references from canvas nodes so the asset can be deleted. Undoable.", schema(&["assetId"], &[
             ("assetId", "string", "Asset id"),
             ("canvasIds", "array", "Limit to these canvases"),

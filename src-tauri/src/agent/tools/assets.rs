@@ -222,8 +222,8 @@ fn generated(entry: &ResourceEntry) -> bool {
 }
 
 pub async fn command(
-    _state: &ApiState,
-    _root: &std::path::Path,
+    state: &ApiState,
+    root: &std::path::Path,
     moka: &MokaFile,
     name: &str,
     input: &Value,
@@ -314,6 +314,33 @@ pub async fn command(
                     },
                     "delete": {"allowed": blockers.is_empty(), "blockers": blockers},
                 }),
+            ))
+        }
+        "asset.make_proxy" => {
+            let asset_id = args.req_str("assetId")?;
+            let entry = moka
+                .resources
+                .find(asset_id)
+                .ok_or_else(|| ToolError::new("ASSET_NOT_FOUND", "Asset not found"))?;
+            let capabilities = state.clip_capabilities();
+            let program = capabilities.path.clone().ok_or_else(|| {
+                ToolError::new(
+                    "FFMPEG_UNAVAILABLE",
+                    capabilities
+                        .reason
+                        .unwrap_or_else(|| crate::clip::locate::UNAVAILABLE_REASON.to_string()),
+                )
+            })?;
+            let made = crate::assets::proxy::make(&program, root, entry, &root.join(&entry.path))
+                .await
+                .map_err(|error| ToolError::new("PROXY_FAILED", error))?;
+            Ok(ToolOutcome::effect(
+                if made.made {
+                    format!("Made a proxy for {}", entry.name)
+                } else {
+                    format!("The proxy for {} was already there", entry.name)
+                },
+                json!(made),
             ))
         }
         "asset.detach_references" => detach_references(moka, &args),

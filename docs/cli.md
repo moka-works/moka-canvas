@@ -131,6 +131,10 @@ moka --project ./lake tools call canvas.add_node --dry-run \
 # 花钱/删除/导出/整体替换配置需要 --yes（删除类还要求 input.confirm 非空）
 moka --project ./lake --yes tools call canvas.run \
   --input '{"canvasId":"cv_1","nodeIds":["n_1"]}'
+# 代理：为长片生成 720p 低码率预览副本（导出仍用原片）
+moka --project ./lake tools call asset.make_proxy \
+  --input '{"assetId":"a_video"}'
+
 moka --project ./lake --yes tools call timeline.export --wait 300 \
   --input '{"timelineId":"tl_1","destination":"/home/me/lake.mp4","quality":"web"}'
 # 响度标准化（LUFS）与画质可同时给

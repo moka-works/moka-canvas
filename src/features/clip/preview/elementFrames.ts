@@ -1,5 +1,5 @@
 import type { AssetId, ClipId } from "../../../shared/domain";
-import { assetUrl } from "../../../api";
+import { assetProxyUrl } from "../../../api";
 
 /**
  * The picture when there is no decoder to be had: a `<video>` walked to the
@@ -194,7 +194,7 @@ function slotFor(
     evictQuietest(assetId);
     const made = createSlot(key, assetId);
     if (!made) return null;
-    made.element.src = assetUrl(assetId);
+    made.element.src = assetProxyUrl(assetId);
     made.element.load();
     slots.set(key, made);
     slot = made;

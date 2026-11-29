@@ -7,7 +7,7 @@ import {
   findResource,
   type ResourceEntry,
 } from "../../../shared/domain";
-import { assetUrl } from "../../../api";
+import { assetUrl, makeAssetProxy } from "../../../api";
 import { AssetPreviewSection } from "../../editor/panels/AssetFacts";
 import { kindOfShelf } from "../../editor/panels/shelfFilter";
 import { shelfOf } from "../../editor/panels/canvasAssets";
@@ -17,6 +17,7 @@ import {
   requestDeleteAsset,
   revealAsset,
 } from "../../editor/interactions/actions";
+import { useAppStore } from "../../editor/stores/appStore";
 import { useProjectStore } from "../../editor/stores/projectStore";
 import { openUse } from "../goToHolder";
 import { useAssetsStore } from "../stores/assetsStore";
@@ -126,6 +127,24 @@ function ChosenFile({ entry }: { entry: ResourceEntry }) {
           <a download={entry.name} href={assetUrl(entry.id)}>
             {t("editor:action.download")}
           </a>
+          {entry.mime?.startsWith("video/") && (
+            <button
+              onClick={() =>
+                void makeAssetProxy(entry.id)
+                  .then(() =>
+                    useAppStore
+                      .getState()
+                      .pushToast("success", t("editor:action.proxyMade")),
+                  )
+                  .catch((problem: Error) =>
+                    useAppStore.getState().pushToast("error", problem.message),
+                  )
+              }
+              type="button"
+            >
+              {t("editor:action.proxy")}
+            </button>
+          )}
           <button
             className="danger"
             onClick={() => void requestDeleteAsset(entry.id)}

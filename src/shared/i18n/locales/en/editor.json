@@ -39,7 +39,9 @@
     "ungroup": "Ungroup",
     "view": "View",
     "undo": "Undo",
-    "redo": "Redo"
+    "redo": "Redo",
+    "proxy": "Make proxy",
+    "proxyMade": "The preview proxy is ready"
   },
   "field": {
     "about": "About",

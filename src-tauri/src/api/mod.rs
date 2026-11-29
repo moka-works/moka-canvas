@@ -346,6 +346,12 @@ pub fn router() -> axum::Router<ApiState> {
             "/api/v1/projects/current/assets/{id}/frame",
             get(routes::stream_asset_frame),
         )
+        // A low-bitrate copy for the preview, made on request; the file
+        // itself answers where no proxy has been made.
+        .route(
+            "/api/v1/projects/current/assets/{id}/proxy",
+            get(routes::stream_asset_proxy).post(routes::make_asset_proxy),
+        )
         .route(
             "/api/v1/projects/current/assets/{id}/reveal",
             post(routes::reveal_asset),

@@ -281,6 +281,7 @@ pub async fn run_command(
         | "clip.remove_transition" => clip::command(Some(state), root, moka, name, input).await,
         "asset.list"
         | "asset.get"
+        | "asset.make_proxy"
         | "asset.detach_references"
         | "asset.place_in_canvas"
         | "asset.place_in_timeline"
