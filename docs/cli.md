@@ -95,6 +95,9 @@ moka --project ./lake tools call clip.add_beats \
 # 踩点切：以音乐片段测得的拍点切开所选片段（每 2 拍一刀）
 moka --project ./lake --yes tools call clip.cut_to_beats \
   --input '{"timelineId":"tl_1","beatClipId":"cl_music","clipIds":["cl_1"],"everyN":2,"confirm":"cut-to-beats"}'
+# 多机位：按切换点把多条同步角度物化成一条机位轨（角度顺序即 clipIds 顺序）
+moka --project ./lake --yes tools call clip.multicam \
+  --input '{"timelineId":"tl_1","clipIds":["cl_wide","cl_close"],"switches":[{"atMs":0,"angle":0},{"atMs":4000,"angle":1}],"confirm":"multicam"}'
 moka --project ./lake tools call clip.find_speech \
   --input '{"timelineId":"tl_1","query":"再试一次"}'
 moka --project ./lake --yes tools call clip.cut_by_text \

@@ -808,6 +808,13 @@ fn clip_tools() -> Vec<ToolSpec> {
             ("atMs", "integer", "The frame to hold"),
             ("durationMs", "integer", "How long to hold it, default 2000"),
         ])),
+        command("clip.multicam", "clip", ToolRisk::Destroy, "Cut between synchronized camera angles, materialising the switches on one track. Requires confirm.", schema(&["timelineId", "clipIds", "confirm"], &[
+            ("timelineId", "string", "Timeline id"),
+            ("clipIds", "array", "Angle clips, in angle order"),
+            ("switches", "array", "Objects {atMs, angle}; omitted gives angle 0 throughout"),
+            ("trackId", "string", "Track to land the cut on; default is angle 0's track"),
+            ("confirm", "string", "Must be given"),
+        ])),
         command("clip.cut_to_beats", "clip", ToolRisk::Destroy, "Cut the chosen clips at every Nth beat of a measured track. Requires confirm.", schema(&["timelineId", "beatClipId", "confirm"], &[
             ("timelineId", "string", "Timeline id"),
             ("beatClipId", "string", "Clip whose pulse is measured"),

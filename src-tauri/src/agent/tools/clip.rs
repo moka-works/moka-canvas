@@ -1585,6 +1585,130 @@ fn clip_find_speech(moka: &MokaFile, args: &Args<'_>, cut: bool) -> Result<ToolO
     ))
 }
 
+fn clip_multicam(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
+    args.confirmed()?;
+    let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
+    let angle_ids = args.req_strings("clipIds")?;
+    if angle_ids.len() < 2 {
+        return Err(ToolError::validation("multicam needs at least two angles"));
+    }
+    let angles: Vec<TimelineClip> = angle_ids
+        .iter()
+        .map(|id| clip_of(timeline, id).cloned())
+        .collect::<Result<_, _>>()?;
+    let first = &angles[0];
+    if angles.iter().any(|clip| {
+        clip.kind != TrackKind::Video
+            || clip.start_ms != first.start_ms
+            || clip.duration_ms != first.duration_ms
+            || clip.reversed == Some(true)
+            || clip.freeze == Some(true)
+    }) {
+        return Err(ToolError::validation(
+            "angles must be synchronized, forward-playing pictures",
+        ));
+    }
+    let target_id = args
+        .opt_str("trackId")
+        .map(str::to_string)
+        .unwrap_or_else(|| first.track_id.clone());
+    ensure_unlocked(timeline, &target_id)?;
+    for angle in &angles {
+        ensure_unlocked(timeline, &angle.track_id)?;
+    }
+    let end = first.start_ms + first.duration_ms;
+    let mut switches: Vec<(i64, usize)> = vec![(first.start_ms, 0)];
+    if let Some(rows) = args.raw("switches").and_then(Value::as_array) {
+        for row in rows {
+            let at = row
+                .get("atMs")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| ToolError::validation("a switch needs atMs"))?;
+            let angle = row
+                .get("angle")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| ToolError::validation("a switch needs angle"))?
+                as usize;
+            if angle >= angles.len() || at < first.start_ms || at >= end {
+                return Err(ToolError::validation("a switch is outside the angles"));
+            }
+            switches.push((at, angle));
+        }
+    }
+    switches.sort_by_key(|(at, _)| *at);
+    switches.dedup_by_key(|(at, _)| *at);
+    let mut segments = Vec::new();
+    let now = now_iso();
+    for (index, (at, angle_index)) in switches.iter().enumerate() {
+        let next = switches
+            .get(index + 1)
+            .map(|(next, _)| *next)
+            .unwrap_or(end);
+        if next <= *at {
+            continue;
+        }
+        let angle = &angles[*angle_index];
+        let offset = (*at - angle.start_ms) as f64 * angle.speed;
+        let duration = next - *at;
+        let mut segment = angle.clone();
+        segment.id = crate::domain::new_id();
+        segment.track_id = target_id.clone();
+        segment.start_ms = *at;
+        segment.duration_ms = duration;
+        segment.in_point_ms = angle.in_point_ms + offset.round() as i64;
+        segment.out_point_ms = segment.in_point_ms + (duration as f64 * angle.speed).round() as i64;
+        segment.fade_in_ms = 0;
+        segment.fade_out_ms = 0;
+        segment.updated_at = now.clone();
+        segments.push(segment);
+    }
+    if segments.len() < 2 {
+        return Err(ToolError::validation("the switches leave only one angle"));
+    }
+    let angle_set: std::collections::HashSet<&str> =
+        angles.iter().map(|clip| clip.id.as_str()).collect();
+    let removing: Vec<String> = angles.iter().map(|clip| clip.id.clone()).collect();
+    let mut transitions = Vec::new();
+    for transition in &timeline.transitions {
+        let follower = timeline
+            .clips
+            .iter()
+            .find(|clip| clip.id == transition.after_clip_id)
+            .and_then(|leader| crate::domain::timeline::follower_of(timeline, leader))
+            .map(|clip| clip.id.as_str());
+        if angle_set.contains(transition.after_clip_id.as_str())
+            || follower.is_some_and(|id| angle_set.contains(id))
+        {
+            transitions.push(transition.id.clone());
+        }
+    }
+    let mut commands = Vec::new();
+    if !transitions.is_empty() {
+        commands.push(DocumentCommand::RemoveTransitions {
+            timeline_id: timeline.id.clone(),
+            transition_ids: transitions,
+        });
+    }
+    commands.push(DocumentCommand::RemoveClips {
+        timeline_id: timeline.id.clone(),
+        clip_ids: removing,
+    });
+    commands.push(DocumentCommand::AddClips {
+        timeline_id: timeline.id.clone(),
+        clips: segments.clone(),
+        seams: None,
+    });
+    Ok(ToolOutcome::write(
+        format!(
+            "Cut between {} angles in {} shots",
+            angles.len(),
+            segments.len()
+        ),
+        json!({"clipIds": segments.iter().map(|clip| clip.id.clone()).collect::<Vec<_>>()}),
+        commands,
+    ))
+}
+
 fn clip_remove(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
     args.confirmed()?;
     let timeline = super::timeline_of(moka, args.req_str("timelineId")?)?;
@@ -2429,6 +2553,7 @@ pub async fn effect(
         "clip.detect_beats" => detect_beats(state, session, input, false).await,
         "clip.add_beats" => detect_beats(state, session, input, true).await,
         "clip.cut_to_beats" => cut_to_beats(state, session, input).await,
+        "clip.multicam" => clip_multicam(moka, &Args::new("clip.multicam", input)?),
         "clip.remove_silences" => detect_silence(state, session, input, true).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
