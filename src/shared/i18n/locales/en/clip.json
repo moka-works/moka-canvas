@@ -140,7 +140,8 @@
     "trackName": "Track name",
     "trackText": "Text track",
     "trackVideo": "Video track",
-    "insertTimeline": "Insert a timeline here…"
+    "insertTimeline": "Insert a timeline here…",
+    "freezeNeedsFilm": "Only a moving picture has a frame to hold"
   },
   "tabs": {
     "add": "Add timeline",
@@ -573,7 +574,8 @@
     "sequenceTooMany": "At most {{count}} clips can be inserted at once",
     "trackVideo": "video track",
     "trackAudio": "audio track",
-    "trackText": "text track"
+    "trackText": "text track",
+    "freezeNeedsFilm": "Only a moving picture has a frame to hold"
   },
   "cues": {
     "editor": "Subtitle text",

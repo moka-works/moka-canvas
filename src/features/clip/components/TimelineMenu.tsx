@@ -8,6 +8,7 @@ import type {
 } from "../../../shared/domain";
 import { useClampedMenuPosition } from "../../editor/panels/useClampedMenuPosition";
 import { useEditorStore } from "../../editor/stores/editorStore";
+import { useProjectStore } from "../../editor/stores/projectStore";
 import { PlusIcon } from "./ClipIcons";
 import {
   addTrackOfKind,
@@ -97,6 +98,15 @@ export function TimelineMenu({
   const { t } = useTranslation();
   const selection = useClipStore((state) => state.selection);
   const playheadMs = useClipStore((state) => state.playheadMs);
+  const resources = useProjectStore((state) => state.moka?.resources);
+  const movingAtPlayhead = clipsCrossingPlayhead(timeline, playheadMs).some(
+    (clip) => {
+      const mime = Object.values(resources ?? {})
+        .flat()
+        .find((entry) => entry.id === clip.assetId)?.mime;
+      return clip.kind === "video" && mime?.startsWith("video/") === true;
+    },
+  );
   if (target.kind === "track") {
     const track = timeline.tracks.find((row) => row.id === target.trackId);
     if (!track) return null;
@@ -227,8 +237,9 @@ export function TimelineMenu({
             }}
           />
           <MenuItem
-            disabled={!crosses}
+            disabled={!movingAtPlayhead}
             label={t("clip:menu.freezeFrame")}
+            title={t("clip:menu.freezeNeedsFilm")}
             onSelect={() => {
               onClose();
               freezeAtPlayhead();
@@ -515,16 +526,19 @@ function MenuItem({
   label,
   disabled = false,
   onSelect,
+  title,
 }: {
   label: string;
   disabled?: boolean;
   onSelect: () => void;
+  title?: string;
 }) {
   return (
     <button
       disabled={disabled}
       onClick={onSelect}
       role="menuitem"
+      title={disabled ? title : undefined}
       type="button"
     >
       {label}

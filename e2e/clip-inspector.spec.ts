@@ -603,3 +603,28 @@ test("a transform brought in by a scale is cleared again by undo", async ({
 
   forgetHome(home);
 });
+
+test("a still has no frame to freeze, so the menu says why", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Freeze");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "look.png", "image/png", TINY_PNG, "Video 1");
+
+  const box = await canvasBox(page);
+  const row = await rowCenter(page, "Video 1");
+  await page.mouse.click(box.x + BODY_X, row.y, { button: "right" });
+  const freeze = page.getByRole("menuitem", {
+    name: "Freeze frame at the playhead",
+    exact: true,
+  });
+  await expect(freeze).toBeDisabled();
+  await expect(freeze).toHaveAttribute(
+    "title",
+    "Only a moving picture has a frame to hold",
+  );
+  await page.keyboard.press("Escape");
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
+
+  forgetHome(home);
+});

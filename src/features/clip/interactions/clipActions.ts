@@ -689,11 +689,17 @@ export function freezeAtPlayhead(): void {
     timeline.settings.fps,
   );
   const chosen = new Set(useClipStore.getState().selection.clipIds);
-  const crossing = clipsCrossingPlayhead(timeline, playhead);
-  const source =
-    crossing.find((clip) => chosen.has(clip.id) && clip.kind === "video") ??
-    crossing.find((clip) => clip.kind === "video");
-  if (!source) return;
+  const held = useProjectStore.getState().moka?.resources;
+  const entries = held === undefined ? [] : Object.values(held).flat();
+  const moving = clipsCrossingPlayhead(timeline, playhead).filter((clip) => {
+    const mime = entries.find((entry) => entry.id === clip.assetId)?.mime;
+    return clip.kind === "video" && mime?.startsWith("video/") === true;
+  });
+  const source = moving.find((clip) => chosen.has(clip.id)) ?? moving[0];
+  if (!source) {
+    toast("error", i18n.t("clip:actions.freezeNeedsFilm"));
+    return;
+  }
   const sourceMs = source.reversed
     ? Math.max(
         source.inPointMs,

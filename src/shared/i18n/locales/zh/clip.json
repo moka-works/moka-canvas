@@ -140,7 +140,8 @@
     "trackName": "轨道名称",
     "trackText": "文字轨道",
     "trackVideo": "视频轨道",
-    "insertTimeline": "在此插入另一条时间线…"
+    "insertTimeline": "在此插入另一条时间线…",
+    "freezeNeedsFilm": "只有影片才有可定格的画面"
   },
   "tabs": {
     "add": "添加时间线",
@@ -573,7 +574,8 @@
     "sequenceTooMany": "一次最多插入 {{count}} 个片段",
     "trackVideo": "视频轨道",
     "trackAudio": "音频轨道",
-    "trackText": "字幕轨道"
+    "trackText": "字幕轨道",
+    "freezeNeedsFilm": "只有影片才有可定格的画面"
   },
   "cues": {
     "editor": "字幕文字",
