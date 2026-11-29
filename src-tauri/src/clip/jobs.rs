@@ -168,6 +168,19 @@ impl ExportRegistry {
         Ok(entry.task.clone())
     }
 
+    /// Every export this process is still tracking that has not ended.
+    pub fn pending(&self) -> Vec<ExportTask> {
+        let tasks = self.tasks.read().expect("a panic left this unlocked");
+        let now = Instant::now();
+        let mut held: Vec<ExportTask> = tasks
+            .values()
+            .filter(|entry| entry.forget_after > now && !entry.task.status.terminal())
+            .map(|entry| entry.task.clone())
+            .collect();
+        held.sort_by(|a, b| a.id.cmp(&b.id));
+        held
+    }
+
     /// Says the render has started.
     pub fn set_running(&self, id: &str) {
         self.edit(id, |task| {

@@ -2748,6 +2748,12 @@ pub async fn clip_levels(
     Ok(Json(report))
 }
 
+pub async fn list_clip_exports(
+    State(state): State<ApiState>,
+) -> Json<Vec<crate::clip::jobs::ExportTask>> {
+    Json(state.exports.pending())
+}
+
 pub async fn start_clip_export(
     State(state): State<ApiState>,
     session: ProjectSession,

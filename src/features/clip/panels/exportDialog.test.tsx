@@ -30,6 +30,7 @@ vi.mock("../api", async (importOriginal) => {
       start: vi.fn(),
       status: vi.fn(),
       cancel: vi.fn(),
+      exports: vi.fn(),
     },
   };
 });
@@ -85,6 +86,7 @@ beforeEach(() => {
     ass: true,
   });
   vi.mocked(clipApi.start).mockResolvedValue(task());
+  vi.mocked(clipApi.exports).mockResolvedValue([]);
   vi.mocked(clipApi.status).mockResolvedValue(task({ status: "running" }));
   vi.mocked(clipApi.cancel).mockResolvedValue(task({ status: "cancelled" }));
   useAppStore.setState({ config: CONFIG, toasts: [] });

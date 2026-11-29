@@ -12921,3 +12921,34 @@ button > .story-spin {
   background: transparent;
   color: var(--ink);
 }
+
+.clip-export-queue {
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.clip-export-queue p {
+  margin: 0;
+}
+
+.clip-export-queue ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  padding: 0;
+}
+
+.clip-export-queue li {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}

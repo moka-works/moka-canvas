@@ -7,7 +7,7 @@ import { formatDuration } from "../../editor/canvas/mediaCards";
 import { askSavePath, fileSafeName } from "../../editor/launcher/savePath";
 import { useProjectStore } from "../../editor/stores/projectStore";
 import { clipApi } from "../api";
-import type { ClipCapabilities } from "../api";
+import type { ClipCapabilities, ClipExportTask } from "../api";
 import { useClipStore } from "../stores/clipStore";
 import { useExportStore } from "../stores/exportStore";
 
@@ -42,6 +42,7 @@ export function ExportDialog() {
   const [quality, setQuality] = useState<"high" | "web">("high");
   const [loudness, setLoudness] = useState<-14 | -16 | -23 | null>(null);
   const [format, setFormat] = useState<"mp4" | "wav">("mp4");
+  const [queue, setQueue] = useState<ClipExportTask[]>([]);
   const [subtitles, setSubtitles] = useState<"burn" | "soft" | "none">("burn");
   const [frame, setFrame] = useState("source");
   const [fps, setFps] = useState<"source" | 24 | 25 | 30 | 60>("source");
@@ -57,6 +58,21 @@ export function ExportDialog() {
   const timeline =
     (moka?.timelines ?? []).find((held) => held.id === activeTimelineId) ??
     null;
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      clipApi
+        .exports()
+        .then((answer) => live && setQueue(answer))
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 1_500);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   const close = () => useExportStore.getState().setOpen(false);
 
   // What this machine can do, asked once each time the dialog is opened: the
@@ -141,7 +157,7 @@ export function ExportDialog() {
         ? t("clip:exportDialog.noAss")
         : null;
 
-  const start = async () => {
+  const start = async (another = false) => {
     setBusy(true);
     useExportStore.getState().setError(null);
     try {
@@ -149,7 +165,8 @@ export function ExportDialog() {
       // was going; a new export starts by asking, as does one after a finished
       // render — a file that is already there is not quietly written over.
       const held = useExportStore.getState();
-      const again = held.task !== null && held.task.status !== "done";
+      const again =
+        !another && held.task !== null && held.task.status !== "done";
       let destination = again ? held.destination : null;
       if (destination === null) {
         destination = await askSavePath({
@@ -172,6 +189,10 @@ export function ExportDialog() {
           : { reframeX: reframe.x, reframeY: reframe.y }),
       });
       useExportStore.getState().setTask(started);
+      void clipApi
+        .exports()
+        .then(setQueue)
+        .catch(() => undefined);
     } catch (problem) {
       useExportStore
         .getState()
@@ -195,6 +216,20 @@ export function ExportDialog() {
       setBusy(false);
     }
   };
+
+  const cancelQueued = async (id: string) => {
+    try {
+      await clipApi.cancel(id);
+      setQueue(await clipApi.exports());
+    } catch (problem) {
+      useExportStore
+        .getState()
+        .setError(problem instanceof Error ? problem.message : String(problem));
+    }
+  };
+  const waiting = queue.filter((each) => each.id !== task?.id);
+  const timelineName = (id: string) =>
+    moka?.timelines?.find((each) => each.id === id)?.name ?? id;
 
   const states = summary(timeline, totalMs);
   // What the dialog says went wrong: a refusal to start, or a render that
@@ -247,6 +282,25 @@ export function ExportDialog() {
           </div>
         ) : null}
 
+        {waiting.length > 0 && (
+          <div className="clip-export-queue" data-testid="clip-export-queue">
+            <p>{t("clip:exportDialog.queued", { count: waiting.length })}</p>
+            <ul>
+              {waiting.map((each) => (
+                <li key={each.id}>
+                  <span>{timelineName(each.timelineId)}</span>
+                  <span>{each.status}</span>
+                  <button
+                    onClick={() => void cancelQueued(each.id)}
+                    type="button"
+                  >
+                    {t("clip:exportDialog.cancelQueued")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {savedTo !== undefined ? (
           <p className="clip-export-done" data-testid="clip-export-done">
             {t("clip:exportDialog.saved", { path: savedTo })}
@@ -404,9 +458,22 @@ export function ExportDialog() {
         </label>
         <div className="dialog-actions">
           {live ? (
-            <button disabled={busy} onClick={() => void cancel()} type="button">
-              {t("clip:common.cancel")}
-            </button>
+            <>
+              <button
+                disabled={busy}
+                onClick={() => void cancel()}
+                type="button"
+              >
+                {t("clip:common.cancel")}
+              </button>
+              <button
+                disabled={busy || blocked !== null}
+                onClick={() => void start(true)}
+                type="button"
+              >
+                {t("clip:exportDialog.queueAnother")}
+              </button>
+            </>
           ) : (
             <button onClick={close} type="button">
               {task?.status === "done"

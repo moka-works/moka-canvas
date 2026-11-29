@@ -124,6 +124,10 @@ export const clipApi = {
     });
   },
 
+  exports(signal?: AbortSignal): Promise<ClipExportTask[]> {
+    return http.request<ClipExportTask[]>("/api/v1/clip/exports", { signal });
+  },
+
   status(id: string, signal?: AbortSignal): Promise<ClipExportTask> {
     return http.request<ClipExportTask>(
       `/api/v1/clip/export/${encodeURIComponent(id)}`,
