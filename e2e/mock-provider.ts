@@ -132,6 +132,8 @@ export interface ProviderCall {
    */
   voice: string;
   count: number;
+  /** How many images travelled in the chat content parts. */
+  images: number;
   /** Whether a request arrived carrying a credential, never what it was. */
   credentialed: boolean;
 }
@@ -605,6 +607,21 @@ export async function startMockProvider(): Promise<MockProvider> {
     void answer(request, response);
   });
 
+  /** How many image parts a chat body carried. */
+  function imageParts(body: Record<string, unknown>): number {
+    const messages = body.messages;
+    if (!Array.isArray(messages)) return 0;
+    let count = 0;
+    for (const message of messages) {
+      const content = (message as { content?: unknown }).content;
+      if (!Array.isArray(content)) continue;
+      for (const part of content) {
+        if ((part as { type?: unknown }).type === "image_url") count += 1;
+      }
+    }
+    return count;
+  }
+
   async function answer(request: IncomingMessage, response: ServerResponse) {
     const path = new URL(
       request.url ?? "/",
@@ -684,6 +701,7 @@ export async function startMockProvider(): Promise<MockProvider> {
       prompt,
       voice: multipart ? "" : String(body.voice ?? ""),
       count: multipart ? 1 : Number(body.n ?? 1),
+      images: multipart ? 0 : imageParts(body),
       credentialed: Boolean(request.headers.authorization),
     });
 
@@ -787,7 +805,12 @@ export async function startMockProvider(): Promise<MockProvider> {
         const answer = inPieces("Added the note through the canvas tool.");
         return streamText(response, false, answer);
       }
-      const json = jsonAnswer(prompt);
+      // A tagging ask reads pictures and answers with the tag JSON the tool
+      // expects; the rest of the text answers keep their usual stand-in.
+      const tagAnswer = raw.includes("Label this shot")
+        ? '{"tags":["rain","street","medium shot"],"summary":"Rainy street"}'
+        : undefined;
+      const json = tagAnswer ?? jsonAnswer(prompt);
       if (body.stream !== true) {
         return send(200, {
           choices: [
