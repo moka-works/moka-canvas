@@ -183,6 +183,8 @@ moka tools call clip.insert_timeline --input '{"timelineId":"tl_1","sourceTimeli
 moka tools call asset.list --input '{"unused":true}' --json
 moka tools call asset.get --input '{"assetId":"a_1","include":["uses"]}' --json
 moka tools call asset.update --input '{"assetId":"a_1","patch":{"tags":["unused"]}}' --json
+# Manual only; frames go to the visual model and tags land with an auto: prefix.
+moka --yes tools call asset.auto_tag --input '{"assetId":"a_1","language":"zh"}' --json
 moka tools call asset.detach_references --input '{"assetId":"a_1"}' --json
 moka tools call asset.delete --input '{"assetIds":["a_1"],"confirm":"delete-assets"}' --yes --json
 ```

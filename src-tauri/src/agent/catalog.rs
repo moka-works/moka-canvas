@@ -1001,6 +1001,11 @@ fn asset_tools() -> Vec<ToolSpec> {
             ("assetId", "string", "Asset id"),
             ("patch", "object", "name, tags, note, favorite, keyword"),
         ])),
+        effect("asset.auto_tag", "assets", ToolRisk::Spend, "Look at a picture, or a film's first and last frames, with the default or named text model and write auto: tags. Manual only; frames leave the machine. Not undoable.", schema(&["assetId"], &[
+            ("assetId", "string", "Picture or film asset id"),
+            ("model", "string", "Text model configuration id; default when omitted"),
+            ("language", "string", "Language for tags and summary, default zh"),
+        ])),
         command("asset.make_proxy", "assets", ToolRisk::Write, "Make a low-bitrate proxy of a film for smoother preview. Exports keep using the original.", schema(&["assetId"], &[
             ("assetId", "string", "Film asset id"),
         ])),

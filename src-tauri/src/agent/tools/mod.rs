@@ -358,7 +358,7 @@ pub async fn run_effect(
             )
             .await
         }
-        "asset.update" | "asset.delete" | "asset.copy" => {
+        "asset.update" | "asset.delete" | "asset.copy" | "asset.auto_tag" => {
             assets::effect(
                 state,
                 session.ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?,

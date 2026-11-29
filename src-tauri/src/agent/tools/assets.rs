@@ -12,7 +12,9 @@ use serde_json::{json, Value};
 
 use crate::api::{ApiState, ProjectSession};
 use crate::domain::commands::make_node;
+use crate::domain::validate::{MAX_ASSET_TAGS, MAX_ASSET_TAG_LENGTH};
 use crate::domain::{DocumentCommand, MokaFile, NodeKind, NodePatch, ResourceEntry};
+use crate::generate::{Cancel, DeltaSink, GenerateInput, GenerateRequest, InputRole};
 use crate::project::{AssetShelfEdit, ProjectStore};
 
 use super::super::error::ToolError;
@@ -518,13 +520,14 @@ async fn place_in_story(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome,
 }
 
 pub async fn effect(
-    _state: &ApiState,
+    state: &ApiState,
     session: &ProjectSession,
     name: &str,
     input: &Value,
     moka: &MokaFile,
 ) -> Result<ToolOutcome, ToolError> {
     match name {
+        "asset.auto_tag" => auto_tag(state, session, input, moka).await,
         "asset.update" => {
             let args = Args::new(name, input)?;
             let asset_id = args.req_str("assetId")?.to_string();
@@ -642,7 +645,7 @@ pub async fn effect(
             ))
         }
         "asset.import_path" => {
-            if !super::local_paths_allowed(_state) {
+            if !super::local_paths_allowed(state) {
                 return Err(ToolError::new(
                     "VALIDATION_FAILED",
                     "path imports are only available when the server is bound to loopback",
@@ -723,5 +726,209 @@ pub async fn effect(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not an asset effect"),
         )),
+    }
+}
+
+/// Reads a model's tag answer, with or without a fenced JSON wrapper.
+fn parse_tag_reply(text: &str) -> Option<(Vec<String>, String)> {
+    let trimmed = text.trim();
+    let body = if let Some(start) = trimmed.find('{') {
+        let end = trimmed.rfind('}')?;
+        &trimmed[start..=end]
+    } else {
+        trimmed
+    };
+    let value: Value = serde_json::from_str(body).ok()?;
+    let tags: Vec<String> = value
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|tags| {
+            tags.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|tag| !tag.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let summary = value
+        .get("summary")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(300)
+        .collect();
+    Some((tags, summary))
+}
+
+/// The tags an asset carries after one tagging run: the reader's own kept,
+/// the previous automatic ones replaced, and the new ones marked `auto:`.
+fn tagged(held: Option<&Vec<String>>, fresh: &[String]) -> Result<Vec<String>, ToolError> {
+    let mut kept: Vec<String> = held
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|tag| !tag.to_ascii_lowercase().starts_with("auto:"))
+        .collect();
+    for tag in fresh {
+        let bare = tag
+            .trim()
+            .trim_start_matches('#')
+            .trim()
+            .trim_start_matches("auto:");
+        if bare.is_empty() {
+            continue;
+        }
+        let room = MAX_ASSET_TAG_LENGTH.saturating_sub("auto:".len());
+        let bare: String = bare.chars().take(room).collect();
+        if bare.is_empty() {
+            continue;
+        }
+        let tag = format!("auto:{bare}");
+        if kept.iter().any(|seen| seen.eq_ignore_ascii_case(&tag)) {
+            continue;
+        }
+        if kept.len() >= MAX_ASSET_TAGS {
+            break;
+        }
+        kept.push(tag);
+    }
+    Ok(kept)
+}
+
+/// Labels one picture or film by looking at its frames, on demand.
+async fn auto_tag(
+    state: &ApiState,
+    session: &ProjectSession,
+    input: &Value,
+    moka: &MokaFile,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new("asset.auto_tag", input)?;
+    let asset_id = args.req_str("assetId")?.to_string();
+    let entry = moka
+        .resources
+        .find(&asset_id)
+        .ok_or_else(|| ToolError::not_found(format!("asset {asset_id} is not on the shelf")))?;
+    let category = moka.resources.category_of(&asset_id);
+    let mime = entry.mime.as_deref().unwrap_or_default();
+    let frames = if mime.starts_with("image/") || category == Some("images") {
+        vec![(InputRole::Reference, None)]
+    } else if mime.starts_with("video/") || category == Some("videos") {
+        vec![
+            (
+                InputRole::Reference,
+                Some(crate::assets::frames::FrameEdge::First),
+            ),
+            (
+                InputRole::Reference,
+                Some(crate::assets::frames::FrameEdge::Last),
+            ),
+        ]
+    } else {
+        return Err(ToolError::validation(
+            "only a picture or a film can be tagged from its frames",
+        ));
+    };
+    let language = args.opt_str("language").unwrap_or("zh");
+    let prompt = format!(
+        "Label this shot for a video editor. Look at the attached picture(s) and answer in {language}. \
+Reply with JSON only, no prose: {{\"tags\":[\"…\"],\"summary\":\"one sentence\"}}. \
+Give 8 to 16 short searchable tags covering: place and setting, indoor/outdoor, time of day and weather, \
+shot size (wide/medium/close), number of people, main action, and mood. \
+Do not guess names or stories; leave out anything the pictures do not show."
+    );
+    let request = GenerateRequest {
+        capability: crate::domain::Capability::Text,
+        model: args.opt_str("model").unwrap_or_default().to_string(),
+        prompt,
+        system: Some(
+            "You tag footage for a cutting room. Be concrete, visual and terse. \
+             Tags are search keys, not a review."
+                .to_string(),
+        ),
+        params: serde_json::Map::new(),
+        inputs: frames
+            .into_iter()
+            .map(|(role, frame)| GenerateInput {
+                role,
+                asset_id: asset_id.clone(),
+                window: None,
+                frame,
+            })
+            .collect(),
+        ..GenerateRequest::default()
+    };
+    let result = state
+        .gateway
+        .text(&session.0, request, &DeltaSink::default(), &Cancel::new())
+        .await?;
+    let answer = result.text.unwrap_or_default();
+    let (tags, summary) = parse_tag_reply(&answer).ok_or_else(|| {
+        ToolError::new(
+            "PROVIDER_NO_OUTPUT",
+            format!("the model's answer was not the tag JSON that was asked for: {answer}"),
+        )
+    })?;
+    if tags.is_empty() {
+        return Err(ToolError::new(
+            "PROVIDER_NO_OUTPUT",
+            "the model saw the pictures but named no tags",
+        ));
+    }
+    let merged = tagged(entry.tags.as_ref(), &tags)?;
+    let change = session
+        .0
+        .update_asset_shelf(
+            &asset_id,
+            AssetShelfEdit {
+                tags: Some(merged.clone()),
+                note: None,
+                favorite: None,
+                keyword: None,
+                name: None,
+            },
+        )
+        .await?;
+    Ok(ToolOutcome {
+        summary: if summary.is_empty() {
+            format!("Tagged {}", change.entry.name)
+        } else {
+            format!("Tagged {}: {summary}", change.entry.name)
+        },
+        data: json!({
+            "assetId": asset_id,
+            "tags": merged,
+            "summary": summary,
+        }),
+        assets_updated: vec![change.entry],
+        revision: Some(change.revision),
+        updated_at: Some(change.updated_at),
+        ..ToolOutcome::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_tags_from_fenced_json_and_replaces_old_automatic_ones() {
+        let (tags, summary) = parse_tag_reply(
+            "```json\n{\"tags\":[\"rain\", \"#street\", \"auto:night\"],\"summary\":\"Rainy street\"}\n```",
+        )
+        .expect("a tag answer");
+        assert_eq!(tags, vec!["rain", "#street", "auto:night"]);
+        assert_eq!(summary, "Rainy street");
+        let held = vec!["keeper".to_string(), "auto:old".to_string()];
+        assert_eq!(
+            tagged(Some(&held), &tags).unwrap(),
+            vec!["keeper", "auto:rain", "auto:street", "auto:night"]
+        );
+    }
+
+    #[test]
+    fn refuses_a_reply_that_is_not_json() {
+        assert!(parse_tag_reply("a street at night").is_none());
     }
 }

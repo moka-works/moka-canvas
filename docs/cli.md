@@ -188,6 +188,15 @@ moka --project ./lake audit list
 - `--wait <秒>` 是 CLI 侧轮询 `task.get`，不是工具在服务端等待。
 - `--dry-run` 只对 command 工具有效；effect 返回 `DRY_RUN_UNSUPPORTED`。
 
+## 画面自动标签（手动）
+
+`asset.auto_tag` 只在显式调用时运行，不会在导入或浏览时自动触发。图片取整图，视频取首尾帧，交给默认文本模型（也可用 `model` 指定）生成标签与一句摘要；帧会离开本机，按模型调用计费。标签以 `auto:` 前缀写入素材，重跑只替换旧的自动标签，保留人工标签。
+
+```sh
+moka --project ./lake --yes tools call asset.auto_tag \
+  --input '{"assetId":"a_1","language":"zh"}'
+```
+
 ## 配置备份
 
 设置里的「配置备份」（全部模型配置、各能力默认模型、生成偏好）也可以从命令行搬运：
