@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { assetThumbUrl, assetUrl } from "../../../api/assets";
 import { relativeTime } from "../relativeTime";
+import { StoryLightbox } from "./StoryLightbox";
 import type { StoryTake } from "../../../shared/domain/types";
 
 /** How wide a take's tile is asked for: the tile is a few hundred
@@ -17,7 +18,9 @@ const PICK_THUMB_WIDTH = 320;
  * shown here is the place's history, newest at the bottom, with the current
  * take marked. Choosing one moves it to the end of the list, which is what
  * every other part of the room reads as "the take of this place". A picture is
- * looked at; a clip is watched, and chosen by the press beside its player.
+ * looked at and enlarged before it is kept: pressing a drawing picks it, and
+ * the press under the list confirms. A clip is watched, and chosen by the press
+ * beside its player.
  *
  * An old drawing is also thrown away from here, and that is not the same act as
  * choosing: the take leaves the place and its file leaves the shelf. Only the
@@ -55,6 +58,8 @@ export function StoryPicks({
   const [asking, setAsking] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [zoomed, setZoomed] = useState<string | null>(null);
   // A drawing is a picture of a place; a clip or a recording is a take heard
   // before it is kept, and is asked about in the words a take is asked in.
   const isTake = kind !== "picture";
@@ -77,7 +82,9 @@ export function StoryPicks({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      // A drawing enlarged over the list answers Escape first: the list is
+      // still a decision to come back to.
+      if (event.key === "Escape" && zoomed === null) close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -90,10 +97,13 @@ export function StoryPicks({
 
   const confirmRemove = async () => {
     if (asking === null) return;
+    const removed = asking;
     setRemoving(true);
     try {
-      const line = await onRemove(asking);
+      const line = await onRemove(removed);
       setNotice(line ?? null);
+      // A drawing that has left cannot be the one the list goes on to keep.
+      if (picked === removed) setPicked(undefined);
     } finally {
       setRemoving(false);
       setAsking(null);
@@ -123,10 +133,13 @@ export function StoryPicks({
             label,
           })}
         </h2>
+        {kind === "picture" && (
+          <p className="story-hint">{t("story:panels.picksHint")}</p>
+        )}
         <div
           className={`story-picks-grid${kind === "clip" ? " is-clip" : kind === "audio" ? " is-audio" : ""}`}
         >
-          {takes.map((take) => {
+          {takes.map((take, at) => {
             // A take is known by the file it opens on: an act filmed in pieces
             // keeps several, and the first is what the list marks and chooses.
             const file = take.assetIds[0];
@@ -135,27 +148,42 @@ export function StoryPicks({
             return (
               <div className="story-pick-tile" key={file}>
                 {kind === "picture" ? (
-                  <button
-                    className={`story-pick${state}`}
-                    data-testid={`story-pick-${file}`}
-                    onClick={() => onChoose(file)}
-                    type="button"
-                  >
-                    <img
-                      alt={label}
-                      src={assetThumbUrl(file, PICK_THUMB_WIDTH)}
-                    />
-                    <span className="story-pick-foot">
-                      {take.createdAt === undefined
-                        ? t("story:panels.pickUndated")
-                        : relativeTime(take.createdAt)}
-                      {keeping && (
-                        <span className="story-pick-current">
-                          {t("story:panels.pickCurrent")}
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                  <>
+                    <button
+                      aria-pressed={picked === file}
+                      className={`story-pick${state}${picked === file ? " is-picked" : ""}`}
+                      data-testid={`story-pick-${file}`}
+                      onClick={() => setPicked(file)}
+                      type="button"
+                    >
+                      <img
+                        alt={label}
+                        src={assetThumbUrl(file, PICK_THUMB_WIDTH)}
+                      />
+                      <span className="story-pick-foot">
+                        {take.createdAt === undefined
+                          ? t("story:panels.pickUndated")
+                          : relativeTime(take.createdAt)}
+                        {keeping && (
+                          <span className="story-pick-current">
+                            {t("story:panels.pickCurrent")}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      aria-label={t("story:panels.enlargeTake", {
+                        label,
+                        at: at + 1,
+                      })}
+                      className="story-pick-zoom"
+                      data-testid={`story-pick-zoom-${file}`}
+                      onClick={() => setZoomed(file)}
+                      type="button"
+                    >
+                      {t("story:panels.zoom")}
+                    </button>
+                  </>
                 ) : (
                   <div
                     className={`story-pick${kind === "clip" ? " is-clip" : " is-audio"}${state}`}
@@ -247,7 +275,27 @@ export function StoryPicks({
           <button onClick={close} type="button">
             {t("story:panels.close")}
           </button>
+          {kind === "picture" && (
+            <button
+              className="primary"
+              data-testid="story-picks-confirm"
+              disabled={picked === undefined}
+              onClick={() => {
+                if (picked !== undefined) onChoose(picked);
+              }}
+              type="button"
+            >
+              {t("story:panels.pickConfirm")}
+            </button>
+          )}
         </div>
+        {zoomed !== null && (
+          <StoryLightbox
+            assetIds={[zoomed]}
+            label={label}
+            onClose={() => setZoomed(null)}
+          />
+        )}
         {asking !== null && (
           <div
             aria-label={removeAsk}

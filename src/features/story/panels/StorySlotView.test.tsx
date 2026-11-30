@@ -228,7 +228,7 @@ describe("a place with a picture", () => {
 });
 
 describe("choosing between what has been drawn", () => {
-  it("marks the one being kept and hands the choice on", () => {
+  it("marks the one being kept, and keeps a pressed drawing only on confirm", () => {
     const { onChoose } = draw({ slot: slot(["asset-a", "asset-b"]) });
     fireEvent.click(screen.getByTestId("story-slot-main-pick"));
 
@@ -238,10 +238,37 @@ describe("choosing between what has been drawn", () => {
     expect(screen.getByTestId("story-pick-asset-a").className).not.toContain(
       "is-current",
     );
+    expect(
+      (screen.getByTestId("story-picks-confirm") as HTMLButtonElement).disabled,
+    ).toBe(true);
 
+    // A press marks the drawing to keep; nothing is switched yet.
     fireEvent.click(screen.getByTestId("story-pick-asset-a"));
+    expect(screen.getByTestId("story-pick-asset-a").className).toContain(
+      "is-picked",
+    );
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("story-picks")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("story-picks-confirm"));
     expect(onChoose).toHaveBeenCalledWith("asset-a");
     expect(screen.queryByTestId("story-picks")).toBeNull();
+  });
+
+  it("enlarges a drawing over the list, and Escape leaves only the enlargement", () => {
+    draw({ slot: slot(["asset-a", "asset-b"]) });
+    fireEvent.click(screen.getByTestId("story-slot-main-pick"));
+    fireEvent.click(screen.getByTestId("story-pick-zoom-asset-a"));
+
+    const lightbox = screen.getByTestId("story-lightbox");
+    expect(lightbox.querySelector("img")?.getAttribute("src")).toBe(
+      "/api/v1/projects/current/assets/asset-a",
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("story-lightbox")).toBeNull();
+    // The list is a decision still to make, so it stays to come back to.
+    expect(screen.getByTestId("story-picks")).toBeTruthy();
   });
 });
 

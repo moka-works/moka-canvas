@@ -9380,6 +9380,12 @@ button > .story-spin {
   border-color: var(--success);
 }
 
+/* A drawing pressed but not yet kept: it is the one the press under the list
+   would keep, so it is marked unlike the one the place is still using. */
+.story-pick.is-picked {
+  border-color: var(--primary);
+}
+
 .story-pick.is-asking {
   border-color: var(--danger);
 }
@@ -9456,6 +9462,24 @@ button > .story-spin {
 
 .story-pick-remove:hover {
   color: var(--danger);
+}
+
+.story-pick-zoom {
+  background: rgb(0 0 0 / 55%);
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  color: var(--ink);
+  cursor: zoom-in;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 8px;
+  position: absolute;
+  left: 12px;
+  top: 12px;
+}
+
+.story-pick-zoom:hover {
+  color: var(--primary);
 }
 
 /* The ask, standing at the bottom of the list it is asked about: the grid

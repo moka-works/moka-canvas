@@ -1376,6 +1376,10 @@ describe("the pictures of an element", () => {
       "is-current",
     );
     fireEvent.click(screen.getByTestId("story-pick-asset-hero-b"));
+    expect(slotOf("林", "main")?.takes.map((take) => take.assetIds[0])).toEqual(
+      [ids.heroMain, "asset-hero-b", "asset-hero-c"],
+    );
+    fireEvent.click(screen.getByTestId("story-picks-confirm"));
 
     expect(slotOf("林", "main")?.takes.map((take) => take.assetIds[0])).toEqual(
       [ids.heroMain, "asset-hero-c", "asset-hero-b"],
