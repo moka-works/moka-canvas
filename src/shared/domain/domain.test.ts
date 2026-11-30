@@ -25,6 +25,7 @@ import {
 import {
   boundsForShape,
   capabilityServes,
+  completeGenerationSpec,
   createCanvas,
   createNode,
   createProject,
@@ -1043,6 +1044,38 @@ describe("a spec rebuilt from what an asset recorded", () => {
     expect(generationSpecFromSnapshot(spoken, "image")).toBeNull();
     expect(generationSpecFromSnapshot(asked, "audio")).toBeNull();
     expect(generationSpecFromSnapshot(spoken, "group")).toBeNull();
+  });
+});
+
+describe("an ask the wire left half-written", () => {
+  const wire = {
+    capability: "image",
+    mode: "generate",
+    model: "painter",
+    prompt: "A lantern.",
+    inputMode: "upstream",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  } as unknown as GenerationSpec;
+
+  it("is completed where it is read, without every reader guarding it", () => {
+    const complete = completeGenerationSpec(wire);
+    expect(complete.params).toEqual({});
+    expect(complete.referenceNodeIds).toEqual([]);
+    // A whole ask is handed back as it is, not copied again.
+    expect(completeGenerationSpec(complete)).toBe(complete);
+  });
+
+  it("is completed on a node a command carries in", () => {
+    const node = createNode("image", { x: 0, y: 0 });
+    node.data = { generation: wire } as never;
+    const { next } = applyCommands(buildGoldenMokaFile(), [
+      { type: "addNode", canvasId: goldenNodeIds().canvasMain, node },
+    ]);
+    const stored = next.canvas[0].nodes.find((entry) => entry.id === node.id);
+    const generation = (stored?.data as { generation?: GenerationSpec })
+      .generation;
+    expect(generation?.params).toEqual({});
+    expect(generation?.referenceNodeIds).toEqual([]);
   });
 });
 

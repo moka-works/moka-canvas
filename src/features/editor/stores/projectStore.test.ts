@@ -3,7 +3,11 @@ import {
   buildGoldenMokaFile,
   goldenNodeIds,
 } from "../../../shared/domain/fixtures";
-import { HISTORY_LIMIT, type MokaFile } from "../../../shared/domain";
+import {
+  HISTORY_LIMIT,
+  type GenerationSpec,
+  type MokaFile,
+} from "../../../shared/domain";
 import { i18n } from "../../../shared/i18n";
 import { execute, historyBoundary, redo, undo } from "../commands/execute";
 import { useAppStore } from "./appStore";
@@ -265,6 +269,32 @@ describe("reading the stored document back in", () => {
     moka,
     selfCheck: { ok: true, issues: [] },
     selfCheckVerified: true,
+  });
+
+  it("completes asks the server sent without their empty fields", async () => {
+    const stored = buildGoldenMokaFile();
+    const node = stored.canvas[0].nodes.find(
+      (entry) => entry.id === goldenNodeIds().image,
+    )!;
+    (node.data as { generation?: Record<string, unknown> }).generation = {
+      capability: "image",
+      mode: "generate",
+      model: "painter",
+      prompt: "A lantern.",
+      inputMode: "upstream",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    useProjectStore.getState().hydrate(opened(stored));
+
+    const held = useProjectStore
+      .getState()
+      .moka?.canvas[0].nodes.find(
+        (entry) => entry.id === goldenNodeIds().image,
+      );
+    const generation = (held?.data as { generation?: GenerationSpec })
+      .generation;
+    expect(generation?.params).toEqual({});
+    expect(generation?.referenceNodeIds).toEqual([]);
   });
 
   it("lands what is waiting before the stored document replaces it", async () => {

@@ -423,6 +423,33 @@ export function defaultGenerationSpec(kind: NodeKind): GenerationSpec | null {
 }
 
 /**
+ * A stored ask with the two fields the wire may leave out filled in.
+ *
+ * The server keeps `params` and `referenceNodeIds` optional and does not send
+ * them when they hold nothing, while the editors read a spec as whole. Filling
+ * them once, at the door a document or a command comes in by, keeps every
+ * reader from guarding the same two fields.
+ */
+export function completeGenerationSpec(spec: GenerationSpec): GenerationSpec {
+  const params = spec.params ?? {};
+  const referenceNodeIds = spec.referenceNodeIds ?? [];
+  if (params === spec.params && referenceNodeIds === spec.referenceNodeIds) {
+    return spec;
+  }
+  return { ...spec, params, referenceNodeIds };
+}
+
+/** The same completion for a node that carries an ask. */
+export function completeNodeGeneration(node: WorkflowNode): WorkflowNode {
+  const data = node.data as { generation?: GenerationSpec };
+  const generation = data.generation;
+  if (!generation) return node;
+  const complete = completeGenerationSpec(generation);
+  if (complete === generation) return node;
+  return { ...node, data: { ...data, generation: complete } };
+}
+
+/**
  * The bounds a node takes when it is asked for a shape, around the centre it
  * already has.
  *

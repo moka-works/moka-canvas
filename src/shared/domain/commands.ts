@@ -124,7 +124,7 @@ import {
   transitionsOfSeams,
   validateTimeline,
 } from "./timeline";
-import { emptyStorySlot } from "./factories";
+import { completeNodeGeneration, emptyStorySlot } from "./factories";
 import {
   STORY_STEPS,
   actGranularity,
@@ -1212,9 +1212,10 @@ function applyOne(
           "VALIDATION_FAILED",
           i18n.t("errors:command.nodeTitleTooLong"),
         );
+      const node = completeNodeGeneration(command.node);
       const next: CanvasDocument = {
         ...canvas,
-        nodes: [...canvas.nodes, command.node],
+        nodes: [...canvas.nodes, node],
       };
       return {
         next: replaceCanvas(moka, next),
@@ -1248,7 +1249,7 @@ function applyOne(
       if (command.patch.title !== undefined) inversePatch.title = node.title;
       if (command.patch.zIndex !== undefined) inversePatch.zIndex = node.zIndex;
       if (command.patch.data !== undefined) inversePatch.data = node.data;
-      const updated: WorkflowNode = {
+      const updated: WorkflowNode = completeNodeGeneration({
         ...node,
         ...(command.patch.title !== undefined
           ? { title: command.patch.title }
@@ -1259,7 +1260,7 @@ function applyOne(
         ...(command.patch.data !== undefined
           ? { data: command.patch.data }
           : {}),
-      };
+      });
       const next: CanvasDocument = {
         ...canvas,
         nodes: canvas.nodes.map((n) => (n.id === node.id ? updated : n)),
@@ -1881,7 +1882,10 @@ function applyOne(
         moka.canvas.length,
       );
       const list = [...moka.canvas];
-      list.splice(index, 0, command.canvas);
+      list.splice(index, 0, {
+        ...command.canvas,
+        nodes: command.canvas.nodes.map(completeNodeGeneration),
+      });
       return {
         next: { ...moka, canvas: list },
         inverse: [{ type: "removeCanvas", canvasId: command.canvas.id }],

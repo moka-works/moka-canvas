@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   applyCommands as applyToDocument,
   CommandError,
+  completeNodeGeneration,
   nextCanvasName,
   PROJECT_ASSET_CATEGORIES,
   type AssetCategory,
@@ -301,6 +302,24 @@ function rebaseHeldCommands(
   };
 }
 
+/**
+ * The stored document with every ask made whole.
+ *
+ * The server leaves `params` and `referenceNodeIds` out of the asks that hold
+ * nothing, while the rooms read them as present; completing them where the
+ * document is taken up is what keeps a click on such a node from breaking the
+ * screen.
+ */
+function withCompletedAsks(moka: MokaFile): MokaFile {
+  return {
+    ...moka,
+    canvas: moka.canvas.map((canvas) => ({
+      ...canvas,
+      nodes: canvas.nodes.map(completeNodeGeneration),
+    })),
+  };
+}
+
 function activeCanvasOf(moka: MokaFile, activeCanvasId: CanvasId | null) {
   return (
     moka.canvas.find((canvas) => canvas.id === activeCanvasId) ??
@@ -328,7 +347,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
       if (get().moka?.metadata.id !== before.metadata.id) return null;
       const additions = assetAdditions(before, opened.moka);
       if (additions === null) return null;
-      syncedMoka = opened.moka;
+      syncedMoka = withCompletedAsks(opened.moka);
       set((state) => ({
         moka: state.moka
           ? {
@@ -424,7 +443,8 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
     pending: [],
 
     hydrate(opened) {
-      syncedMoka = opened.moka;
+      const moka = withCompletedAsks(opened.moka);
+      syncedMoka = moka;
       if (flushTimer) clearTimeout(flushTimer);
       flushTimer = null;
       appliedChangeSets.clear();
@@ -436,29 +456,28 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
       // Every request from this window is about what the window is looking
       // at, from here on: two windows on one server are two readers, and one
       // opening a project must not move the other off its own.
-      nameProject(opened.moka.metadata.id);
+      nameProject(moka.metadata.id);
       // Which boards this machine was left looking at is kept beside the
       // project rather than in it, so taking up the document takes up that list
       // too and opens onto the board the work was left on.
-      const openedOnto = useOpenCanvases.getState().adopt(opened.moka);
+      const openedOnto = useOpenCanvases.getState().adopt(moka);
       // A read of a document that is already open is not a reopening: a run
       // files what it made by rewriting the document, and a reader who was
       // looking at one board when that happened has not asked to be moved to
       // another. So the board being looked at is kept where it still exists, and
       // only a project opened for the first time lands where it was left.
       const before = get();
-      const sameProject = before.moka?.metadata.id === opened.moka.metadata.id;
+      const sameProject = before.moka?.metadata.id === moka.metadata.id;
       const staying =
         sameProject &&
         before.activeCanvasId !== null &&
-        opened.moka.canvas.some((canvas) => canvas.id === before.activeCanvasId)
+        moka.canvas.some((canvas) => canvas.id === before.activeCanvasId)
           ? before.activeCanvasId
           : null;
       set({
         root: opened.root,
-        moka: opened.moka,
-        activeCanvasId:
-          staying ?? openedOnto ?? opened.moka.canvas[0]?.id ?? null,
+        moka,
+        activeCanvasId: staying ?? openedOnto ?? moka.canvas[0]?.id ?? null,
         selfCheck: opened.selfCheck,
         selfCheckVerified: opened.selfCheckVerified,
         saveStatus: "saved",

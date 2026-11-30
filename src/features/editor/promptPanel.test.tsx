@@ -399,6 +399,35 @@ describe("the generation panel", () => {
     );
   });
 
+  it("comes up on a node whose stored ask left out its empty fields", async () => {
+    // A tool writes an ask with only what it was given; the server sends it
+    // back without params and referenceNodeIds, which every reader expects.
+    const stored = buildGoldenMokaFile();
+    const image = stored.canvas[0].nodes.find(
+      (entry) => entry.id === ids.image,
+    )!;
+    (image.data as { generation?: Record<string, unknown> }).generation = {
+      capability: "image",
+      mode: "generate",
+      model: "painter",
+      prompt: "A lantern.",
+      inputMode: "upstream",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    api.moka = () => stored;
+
+    await openEditor();
+    selectNode(ids.image);
+    await settle();
+    expect(screen.queryByText(/could not be initialized/)).toBeNull();
+    expect(panel()).toBeTruthy();
+    expect(
+      within(panel()).getByRole("textbox", {
+        name: "Prompt for Reference image",
+      }).textContent,
+    ).toBe("A lantern.");
+  });
+
   it("does not come up for a node nothing can generate", async () => {
     await openEditor();
     selectNode(ids.operation);
