@@ -59,12 +59,6 @@ let pictures: Record<string, string[]> = {};
 let deleted: string[] = [];
 /** Whether the shelf refuses every removal, as one still in use is refused. */
 let shelfRefuses = false;
-/** What each voice try-out asked for, in the order it asked. */
-let speechAsks: Array<{
-  model?: string;
-  prompt?: string;
-  params?: Record<string, unknown>;
-}> = [];
 
 /**
  * The server under the test: the project as it stands, the batches the room
@@ -85,15 +79,6 @@ function serving(): void {
           new Response(JSON.stringify(payload), {
             status,
             headers: { "Content-Type": "application/json" },
-          }),
-        );
-      // A generation that is wanted whole still travels a stream, so the
-      // local connection can say it is still there while the model works.
-      const sse = (payload: unknown) =>
-        Promise.resolve(
-          new Response(`event: done\ndata: ${JSON.stringify(payload)}\n\n`, {
-            status: 200,
-            headers: { "Content-Type": "text/event-stream" },
           }),
         );
       if (url.includes("/story/jobs")) {
@@ -179,27 +164,6 @@ function serving(): void {
         return json({
           revision: useProjectStore.getState().moka?.metadata.revision ?? 1,
           updatedAt: "2026-01-05T00:00:00Z",
-        });
-      }
-      if (url.includes("/api/v1/generate/speech")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as {
-          model?: string;
-          prompt?: string;
-          params?: Record<string, unknown>;
-        };
-        speechAsks.push(body);
-        // A try-out writes nothing into the project, so the answer carries the
-        // sound itself rather than naming a file on the shelf.
-        return sse({
-          status: "succeeded",
-          outputs: [
-            {
-              kind: "speech",
-              mime: "audio/mpeg",
-              bytes: 6,
-              data: btoa("moka!!"),
-            },
-          ],
         });
       }
       if (url.includes("/api/v1/projects/current")) {
@@ -359,7 +323,6 @@ beforeEach(() => {
   pictures = {};
   deleted = [];
   shelfRefuses = false;
-  speechAsks = [];
   useModelStore.setState({ view: null });
   serving();
   resetUiPrefs();
@@ -2184,10 +2147,6 @@ describe("the voice of a character", () => {
         secretStorage: "unset",
       },
     });
-    Object.assign(URL, {
-      createObjectURL: vi.fn(() => "blob:voice"),
-      revokeObjectURL: vi.fn(),
-    });
   });
 
   it("writes the tone a reader types as one step of the history", async () => {
@@ -2328,31 +2287,65 @@ describe("the voice of a character", () => {
     expect(story().narrator).toBeUndefined();
   });
 
-  it("hears a character read a real line, filing nothing on the shelf", async () => {
+  it("plays the reference recording the row resolves to, asking for no read", () => {
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockResolvedValue(undefined);
     const moka = buildStoryMokaFile();
-    const held = moka.resources.voice.length;
+    // A recording the hero's voice copies from: the play press hears that file
+    // as it stands rather than asking a model to read a line.
+    moka.resources.voice.push({
+      id: "asset-hero-voice",
+      name: "lin.wav",
+      path: "assets/voice/lin-00000000.wav",
+      mime: "audio/wav",
+      bytes: 10,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+    moka.stories![0]!.elements[0] = {
+      ...moka.stories![0]!.elements[0]!,
+      voice: { model: "", voice: "", referenceAssetId: "asset-hero-voice" },
+    };
     openAtElements(moka);
     openVoice("林");
 
-    fireEvent.click(screen.getByTestId("story-voice-林-try"));
-    await waitFor(() => {
-      expect(speechAsks).toHaveLength(1);
-    });
-    // The hero's own first line, with the tone it is said in, read in the
-    // voice the chain resolves rather than a sample sentence.
-    expect(speechAsks[0]?.prompt).toBe("车已经停运了。");
-    expect(speechAsks[0]?.params?.voice).toBe("alloy");
-    expect(String(speechAsks[0]?.params?.instructions)).toContain("平静");
+    const button = screen.getByTestId(
+      "story-voice-林-play",
+    ) as HTMLButtonElement;
+    expect(button.textContent).toBe("Play");
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
 
-    const player = await screen.findByTestId("story-voice-林-try-player");
-    expect(player.getAttribute("src")).toBe("blob:voice");
-    // Nothing was filed: a try-out is heard, not kept.
-    expect(story().elements[0]?.voice).toBeUndefined();
-    expect(useProjectStore.getState().moka?.resources.voice).toHaveLength(held);
+    const player = screen.getByTestId(
+      "story-voice-林-play-player",
+    ) as HTMLAudioElement;
+    expect(player.getAttribute("src")).toBe(
+      `/api/v1/projects/current/assets/asset-hero-voice?project=${goldenNodeIds().project}`,
+    );
+    expect(play).toHaveBeenCalledTimes(1);
+    // The recording is heard in place; nothing is generated or filed.
+    expect(story().elements[0]?.voice?.referenceAssetId).toBe(
+      "asset-hero-voice",
+    );
     expect(deleted).toEqual([]);
   });
 
-  it("will not hear a voice whose model this machine no longer has", async () => {
+  it("will not play a voice with no reference recording", () => {
+    openAtElements(buildStoryMokaFile());
+    openVoice("林");
+
+    const button = screen.getByTestId(
+      "story-voice-林-play",
+    ) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("title")).toBe(
+      "No reference recording to play yet",
+    );
+    expect(screen.queryByTestId("story-voice-林-play-player")).toBeNull();
+  });
+
+  it("says so when the card names a model this machine no longer has", () => {
     const moka = buildStoryMokaFile();
     // A voice written while the model still stood, on a machine that has since
     // lost it: the setting is still in force, so the card says so rather than
@@ -2373,13 +2366,6 @@ describe("the voice of a character", () => {
         .map((option) => option.textContent),
     ).toContain("reader-gone (unavailable)");
 
-    const button = screen.getByTestId(
-      "story-voice-林-try",
-    ) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute("title")).toBe(
-      "This machine does not have that model; lines fall back to the next layer",
-    );
     expect(screen.getByTestId("story-voice-林-state").textContent).toBe(
       "This machine does not have that model",
     );

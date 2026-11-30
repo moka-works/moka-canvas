@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -7,7 +7,7 @@ import {
   VOICE_RATE_MAX,
   VOICE_RATE_MIN,
 } from "../../../shared/domain/constants";
-import { firstLineOf, lineCountFor, voiceNamed } from "../../../shared/domain";
+import { lineCountFor, voiceNamed } from "../../../shared/domain";
 import type {
   StoryDocument,
   StoryVoiceProfile,
@@ -15,7 +15,7 @@ import type {
 import { ModelPicker } from "../../settings/ModelPicker";
 import { modelOptionsFor, useModelStore } from "../../settings/modelStore";
 import { VoiceReferencePicker } from "./VoiceReferencePicker";
-import { VoiceTryout } from "./VoiceTryout";
+import { VoiceReferencePlay } from "./VoiceReferencePlay";
 import { useField } from "./useField";
 
 /** The empty voice a card starts from before its first field is written. */
@@ -62,8 +62,6 @@ export function VoiceFields({
   const tone = useField(held.voice, (value) =>
     write({ ...held, voice: value }),
   );
-  const toneField = useRef<HTMLInputElement>(null);
-  const referenceButton = useRef<HTMLButtonElement>(null);
   const manner = useField(held.instructions ?? "", (value) =>
     write(withManner(held, value)),
   );
@@ -74,8 +72,6 @@ export function VoiceFields({
 
   const lines =
     characterId === undefined ? undefined : lineCountFor(story, characterId);
-  const line =
-    characterId === undefined ? undefined : firstLineOf(story, characterId);
   return (
     <div className="story-voice" data-testid={testId}>
       <div className="story-voice-row">
@@ -93,7 +89,6 @@ export function VoiceFields({
           <input
             data-testid={`${testId}-tone`}
             onBlur={tone.commit}
-            ref={toneField}
             onChange={(event) => tone.set(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
@@ -107,11 +102,16 @@ export function VoiceFields({
       </div>
       <div className="story-voice-row">
         <VoiceReferencePicker
-          buttonRef={referenceButton}
           fallbackVoice={fallbackVoice}
           onWrite={write}
           testId={`${testId}-reference`}
           voice={held}
+        />
+      </div>
+      <div className="story-voice-row">
+        <VoiceReferencePlay
+          assetId={fallbackVoice.referenceAssetId}
+          testId={`${testId}-play`}
         />
       </div>
       <div className="story-voice-row">
@@ -164,21 +164,6 @@ export function VoiceFields({
               : t("story:elements.voiceLines", { count: lines })}
           </span>
         )}
-        <VoiceTryout
-          disabledReason={
-            orphan ? t("story:elements.voiceOrphanNote") : undefined
-          }
-          // A try-out refused for want of a voice is answered where it was
-          // raised: the field on this very card is the first link of the
-          // chain the refusal is about, and so is the recording row.
-          onVoiceMissing={() => toneField.current?.focus()}
-          onReferenceMissing={() => referenceButton.current?.click()}
-          sample={line?.text.trim() ?? t("story:voice.sample")}
-          story={story}
-          testId={`${testId}-try`}
-          tone={line?.tone}
-          voice={fallbackVoice}
-        />
       </div>
     </div>
   );
