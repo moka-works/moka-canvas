@@ -399,6 +399,10 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
   const soundClips = clips.filter(materialHoldsSound);
   const volume = sharedValue(soundClips.map((clip) => clip.volume));
   const muted = sharedValue(soundClips.map((clip) => clip.muted));
+  const isMuted = muted === true;
+  const muteLabel = t(
+    isMuted ? "clip:clipFields.unmute" : "clip:clipFields.mute",
+  );
   const [heldVolume, setHeldVolume] = useState<number | null>(null);
   const volumeShown = heldVolume ?? volume ?? 1;
 
@@ -889,19 +893,19 @@ export function ClipFields({ timeline, clips }: ClipFieldsProps) {
             />
           </div>
           <button
-            aria-label={t("clip:clipFields.mute")}
-            aria-pressed={muted === true}
+            aria-label={muteLabel}
+            aria-pressed={isMuted}
             onClick={() =>
               commit(
                 soundClips.map((clip) => ({
                   clipId: clip.id,
-                  patch: { muted: muted !== true },
+                  patch: { muted: !isMuted },
                 })),
               )
             }
             type="button"
           >
-            {t("clip:clipFields.mute")}
+            {muteLabel}
           </button>
         </section>
       )}

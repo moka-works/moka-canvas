@@ -202,6 +202,34 @@ describe("drawing a screen of the timeline", () => {
       ),
     ).toBe(true);
   });
+
+  it("paints a silenced sound grey, by its own mute or its row's", () => {
+    const source = cut();
+    const audio = source.clips.find((clip) => clip.kind === "audio")!;
+    const fills = (timeline: TimelineDocument) => {
+      const { ctx, calls } = recordingContext();
+      renderTimeline(ctx, model({ timeline }));
+      return named(calls, "fill").map((call) => call.fillStyle);
+    };
+
+    const byClip = fills({
+      ...source,
+      clips: source.clips.map((clip) =>
+        clip.id === audio.id ? { ...clip, muted: true } : clip,
+      ),
+    });
+    expect(byClip).toContain(TIMELINE_PALETTE.clipMuted);
+    expect(byClip).not.toContain(TIMELINE_PALETTE.clip.audio);
+
+    const byRow = fills({
+      ...source,
+      tracks: source.tracks.map((track) =>
+        track.id === audio.trackId ? { ...track, muted: true } : track,
+      ),
+    });
+    expect(byRow).toContain(TIMELINE_PALETTE.clipMuted);
+    expect(byRow).not.toContain(TIMELINE_PALETTE.clip.audio);
+  });
 });
 
 describe("drawing what a gesture has in hand", () => {

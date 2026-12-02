@@ -314,7 +314,7 @@ function drawClips(
       if (rect.x + rect.width < 0 || rect.x > width) continue;
       ctx.save();
       ctx.globalAlpha = row.track.hidden ? 0.45 : 1;
-      drawClip(ctx, clip, rect, model, palette);
+      drawClip(ctx, clip, rect, model, palette, row.track.muted);
       ctx.restore();
     }
   }
@@ -326,11 +326,16 @@ function drawClip(
   rect: { x: number; y: number; width: number; height: number },
   model: TimelineRenderModel,
   palette: TimelinePalette,
+  rowMuted: boolean,
 ): void {
   const selected = model.selection.clipIds.includes(clip.id);
+  // A sound is grey when nothing of it will be heard: its own mute or the
+  // mute on the row it lies on. The picture of a muted shot still shows.
+  const silent = clip.kind === "audio" && (clip.muted || rowMuted);
+  const fill = silent ? palette.clipMuted : palette.clip[clip.kind];
   ctx.beginPath();
   ctx.roundRect(rect.x, rect.y + 0.5, rect.width, rect.height - 1, CLIP_RADIUS);
-  ctx.fillStyle = palette.clip[clip.kind];
+  ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = selected ? 2 : 1;
   ctx.strokeStyle = selected ? palette.selection : palette.clipStroke;
@@ -346,7 +351,7 @@ function drawClip(
 
   if (clip.kind === "audio") {
     // A sound wears its own shape, read by the material's clock.
-    drawWaveform(ctx, clip, rect, model, palette);
+    drawWaveform(ctx, clip, rect, model, palette, silent);
   } else if (clip.kind === "video") {
     const thumb = thumbOf(clip, model);
     if (thumb && rect.height >= 26) {
@@ -355,7 +360,7 @@ function drawClip(
   }
   if (clip.kind === "text") drawTextMark(ctx, rect, palette);
 
-  drawLabel(ctx, clip, rect, palette);
+  drawLabel(ctx, clip, rect, palette, fill);
   if (clip.speed !== 1) drawSpeedBadge(ctx, clip, rect, palette);
 }
 
@@ -398,6 +403,7 @@ function drawWaveform(
   rect: { x: number; y: number; width: number; height: number },
   model: TimelineRenderModel,
   palette: TimelinePalette,
+  silent: boolean,
 ): void {
   const drawing = model.decor?.waveform(clip) ?? null;
   if (!drawing) return;
@@ -418,7 +424,7 @@ function drawWaveform(
     // A sound that would not decode is a flat line at the block's own level:
     // a picture of a sound, not a report of a failure.
     ctx.globalAlpha = 0.5;
-    ctx.fillStyle = palette.waveform;
+    ctx.fillStyle = silent ? palette.waveformMuted : palette.waveform;
     ctx.fillRect(from, centre - 1, visibleWidth, 2);
     ctx.restore();
     return;
@@ -436,7 +442,7 @@ function drawWaveform(
     from: firstBucket,
     to: lastBucket,
   });
-  ctx.fillStyle = palette.waveform;
+  ctx.fillStyle = silent ? palette.waveformMuted : palette.waveform;
   for (let column = 0; column < columns; column += 1) {
     const low = centre - max[column] * half;
     const high = centre - min[column] * half;
@@ -451,6 +457,7 @@ function drawLabel(
   clip: TimelineClip,
   rect: { x: number; y: number; width: number; height: number },
   palette: TimelinePalette,
+  fill: string,
 ): void {
   const left = clip.kind === "text" ? rect.x + 24 : rect.x + 8;
   const labelWidth = rect.x + rect.width - 8 - left;
@@ -467,7 +474,7 @@ function drawLabel(
     // Pictures and waveform spans would eat the words: the label sits on a
     // small plate of the block's own colour.
     ctx.globalAlpha = 0.72;
-    ctx.fillStyle = palette.clip[clip.kind];
+    ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.roundRect(
       left - 4,

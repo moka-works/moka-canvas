@@ -258,6 +258,38 @@ function isColour(pixel: number[], wanted: number[], tolerance: number) {
   );
 }
 
+/** The pixel at a canvas-relative point on the timeline, read back. */
+async function timelinePixelAt(
+  page: Page,
+  position: { x: number; y: number },
+): Promise<number[]> {
+  return page.locator(".clip-tl-canvas").evaluate((element, at) => {
+    const canvas = element as unknown as {
+      width: number;
+      height: number;
+      getBoundingClientRect(): { width: number; height: number };
+      getContext(type: "2d"): {
+        getImageData(
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+        ): { data: ArrayLike<number> };
+      } | null;
+    };
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("the timeline canvas has no 2d context");
+    const rect = canvas.getBoundingClientRect();
+    const data = context.getImageData(
+      Math.floor((at.x * canvas.width) / rect.width),
+      Math.floor((at.y * canvas.height) / rect.height),
+      1,
+      1,
+    ).data;
+    return [data[0], data[1], data[2]];
+  }, position);
+}
+
 test("a speed preset changes how long a sound runs, and undo puts it back", async ({
   page,
 }) => {
@@ -277,6 +309,64 @@ test("a speed preset changes how long a sound runs, and undo puts it back", asyn
 
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await spans(page))[0].durationMs).toBe(before);
+
+  forgetHome(home);
+});
+
+test("a sound's mute greys its block and turns the button into unmute", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Inspector Mute");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "tiny.wav", "audio/wav", tinyWav(), "Audio 1");
+  await chooseTheClip(page, "Audio 1");
+
+  const fields = page.getByTestId("clip-fields");
+  const mute = fields.getByRole("button", { name: "Mute", exact: true });
+  await expect(mute).toBeVisible();
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+
+  // A point inside the block, clear of the waveform's centre line and edges.
+  const box = await canvasBox(page);
+  const row = await rowCenter(page, "Audio 1");
+  const inside = { x: BODY_X + 80, y: row.y - box.y - 8 };
+
+  const savedMuted = () =>
+    page.evaluate(async () => {
+      const response = await fetch("/api/v1/projects/current");
+      const body = (await response.json()) as {
+        moka?: { timelines?: { clips?: { muted?: boolean }[] }[] };
+      };
+      return body.moka?.timelines?.[0]?.clips?.[0]?.muted ?? null;
+    });
+
+  await expect
+    .poll(async () =>
+      isColour(await timelinePixelAt(page, inside), [44, 102, 86], 8),
+    )
+    .toBe(true);
+
+  await mute.click();
+  await expect(
+    fields.getByRole("button", { name: "Unmute", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(savedMuted).toBe(true);
+  await expect
+    .poll(async () =>
+      isColour(await timelinePixelAt(page, inside), [74, 76, 85], 8),
+    )
+    .toBe(true);
+
+  await fields.getByRole("button", { name: "Unmute", exact: true }).click();
+  await expect(
+    fields.getByRole("button", { name: "Mute", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(savedMuted).toBe(false);
+  await expect
+    .poll(async () =>
+      isColour(await timelinePixelAt(page, inside), [44, 102, 86], 8),
+    )
+    .toBe(true);
 
   forgetHome(home);
 });

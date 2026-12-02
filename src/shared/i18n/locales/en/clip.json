@@ -384,6 +384,7 @@
     "labelField": "Label",
     "manyClips": "{{count}} clips",
     "mute": "Mute",
+    "unmute": "Unmute",
     "nameSection": "Name",
     "notATimecode": "Not a timecode",
     "opacityLabel": "Opacity",

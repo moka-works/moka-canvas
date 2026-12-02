@@ -384,6 +384,7 @@
     "labelField": "标签",
     "manyClips": "{{count}} 个片段",
     "mute": "静音",
+    "unmute": "取消静音",
     "nameSection": "名称",
     "notATimecode": "不是时间码",
     "opacityLabel": "不透明度",
