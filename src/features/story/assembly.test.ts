@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandError } from "../../shared/domain/commands";
+import { applyCommands, CommandError } from "../../shared/domain/commands";
 import { i18n } from "../../shared/i18n";
 import { buildStoryMokaFile, storyIds } from "../../shared/domain/fixtures";
 import { createAct, createKeyframe } from "../../shared/domain/factories";
@@ -8,6 +8,7 @@ import type {
   MokaFile,
   ResourceEntry,
   StoryChapter,
+  TimelineClip,
 } from "../../shared/domain";
 import {
   assemblyCommands,
@@ -595,6 +596,20 @@ function sound(id: string, durationMs: number): ResourceEntry {
   };
 }
 
+/** Fails when two clips of a cut hold the same moment on one row. */
+function expectNoOverlap(clips: TimelineClip[]): void {
+  for (const clip of clips) {
+    const clash = clips.find(
+      (other) =>
+        other.id !== clip.id &&
+        other.trackId === clip.trackId &&
+        other.startMs < clip.startMs + clip.durationMs &&
+        clip.startMs < other.startMs + other.durationMs,
+    );
+    expect(clash).toBeUndefined();
+  }
+}
+
 /** The same telling, with its first act voiced and scored. */
 function sounded(): MokaFile {
   const moka = filmed({ secondAct: true });
@@ -749,6 +764,79 @@ describe("a telling whose lines are read one by one", () => {
       command.timeline.clips.filter((clip) => clip.kind === "audio"),
     ).toHaveLength(2);
   });
+
+  it("puts a reading that runs into the next on a row of its own", () => {
+    const moka = voiced();
+    // Read slower than its share of the shot, the first line is sped up as far
+    // as a voice may be and still reaches into the second line's window.
+    moka.resources.voice = [sound("said-a", 2_000), sound("said-b", 400)];
+    const held = story(moka);
+    const plan = planAssembly(held, moka);
+    const { commands } = assemblyCommands(held, moka, plan, {
+      withSubtitles: false,
+    });
+    const command = commands[0];
+    if (command?.type !== "addTimeline") throw new Error("a timeline is added");
+    const rows = command.timeline.tracks.filter(
+      (track) => track.kind === "audio",
+    );
+    expect(rows.map((track) => track.name)).toEqual([
+      i18n.t("story:edit.voiceTrack"),
+      i18n.t("story:edit.voiceTrackN", { n: 2 }),
+    ]);
+    const audio = command.timeline.clips.filter(
+      (clip) => clip.kind === "audio",
+    );
+    expect(audio.map((clip) => clip.assetId)).toEqual(["said-a", "said-b"]);
+    // The second line is not refused for sharing a moment with the first: it
+    // is laid on the row beside it.
+    expect(new Set(audio.map((clip) => clip.trackId)).size).toBe(2);
+    expectNoOverlap(command.timeline.clips);
+    expect(() => applyCommands(moka, commands)).not.toThrow();
+  });
+
+  it("reuses the second row when another pair of lines runs together", () => {
+    const moka = voiced();
+    moka.resources.voice = [
+      sound("said-a", 2_000),
+      sound("said-b", 400),
+      sound("said-c", 2_000),
+      sound("said-d", 400),
+    ];
+    const held = story(moka);
+    const second = held.chapters[0]!.acts[0]!.keyframes[1]!;
+    second.dialogue = [
+      { id: "line-c", speaker: "Keeper", text: "Third." },
+      { id: "line-d", speaker: "", text: "Fourth." },
+    ];
+    second.voices = [
+      {
+        lineId: "line-c",
+        text: "Third.",
+        voice: "Reader",
+        slot: { takes: [{ assetIds: ["said-c"], createdAt: T0 }] },
+      },
+      {
+        lineId: "line-d",
+        text: "Fourth.",
+        voice: "",
+        slot: { takes: [{ assetIds: ["said-d"], createdAt: T0 }] },
+      },
+    ];
+    const plan = planAssembly(held, moka);
+    const { commands } = assemblyCommands(held, moka, plan, {
+      withSubtitles: false,
+    });
+    const command = commands[0];
+    if (command?.type !== "addTimeline") throw new Error("a timeline is added");
+    // Two pairs running together, a shot apart, still need only two rows: the
+    // row the first pair left behind is the one the second pair uses.
+    expect(
+      command.timeline.tracks.filter((track) => track.kind === "audio"),
+    ).toHaveLength(2);
+    expectNoOverlap(command.timeline.clips);
+    expect(() => applyCommands(moka, commands)).not.toThrow();
+  });
 });
 
 describe("a telling that has been voiced and scored", () => {
@@ -870,5 +958,58 @@ describe("a telling that has been voiced and scored", () => {
     expect(second.commands.some((command) => command.type === "addTrack")).toBe(
       false,
     );
+  });
+
+  it("keeps two whole-act readings apart on rows of their own", () => {
+    const moka = sounded();
+    // The first act's reading outlasts its act and runs into the next one's.
+    moka.resources.voice = [
+      sound("asset-act-voice", 9_000),
+      sound("asset-act-voice-2", 4_000),
+    ];
+    const held = story(moka);
+    held.chapters[1]!.acts[0]!.voice = {
+      takes: [{ assetIds: ["asset-act-voice-2"], createdAt: T0 }],
+    };
+    const plan = planAssembly(held, moka);
+    const { commands, clipByAct } = assemblyCommands(held, moka, plan, {
+      withSubtitles: false,
+    });
+    const command = commands[0];
+    if (command?.type !== "addTimeline") throw new Error("a timeline is added");
+    const rows = command.timeline.tracks.filter(
+      (track) => track.kind === "audio",
+    );
+    // The spare row follows the rows the telling already had, so the first
+    // voice row and the first score row stay where the next assembly looks.
+    expect(rows.map((track) => track.name)).toEqual([
+      i18n.t("story:edit.voiceTrack"),
+      i18n.t("story:edit.musicTrack"),
+      i18n.t("story:edit.voiceTrackN", { n: 2 }),
+    ]);
+    expectNoOverlap(command.timeline.clips);
+    expect(() => applyCommands(moka, commands)).not.toThrow();
+
+    // Assembling again finds the two rows where they were and reuses the spare
+    // one, rather than laying the score on the spare row.
+    moka.timelines = [command.timeline];
+    const again = story(moka);
+    const second = assemblyCommands(again, moka, planAssembly(again, moka), {
+      withSubtitles: false,
+      cut: {
+        chapterId: again.chapters[0]!.id,
+        timelineId: command.timeline.id,
+        clipByAct,
+      },
+    });
+    expect(second.commands.some((other) => other.type === "addTrack")).toBe(
+      false,
+    );
+    const added = second.commands.find((other) => other.type === "addClips");
+    if (added?.type !== "addClips") throw new Error("clips are added");
+    const music = added.clips.find(
+      (clip) => clip.assetId === "asset-act-music",
+    );
+    expect(music?.trackId).toBe(rows[1]?.id);
   });
 });

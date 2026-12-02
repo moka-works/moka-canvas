@@ -374,6 +374,20 @@ function actsOfPlan(story: StoryDocument, plan: AssemblyPlan): StoryAct[] {
 }
 
 /**
+ * The rows of a cut, with the rows an assembly had to spill onto after them.
+ *
+ * They go at the end rather than beside the row they share a kind with: the
+ * first voice row and the first score row are how the next assembly finds its
+ * two rows again, so nothing may be put between them.
+ */
+function spillRows(
+  tracks: TimelineTrack[],
+  spilled: SpillRows,
+): TimelineTrack[] {
+  return [...tracks, ...spilled.voice, ...spilled.music];
+}
+
+/**
  * What assembling one episode writes, as the one batch of commands it is.
  *
  * An episode assembled for the first time brings a timeline of its own with
@@ -421,16 +435,19 @@ export function assemblyCommands(
     // A timeline this episode is making can have its rows named for what they
     // carry; one a reader has worked on keeps whatever names it was given.
     const sound = soundRows(acts, timeline.tracks);
-    const tracks = [...timeline.tracks, ...sound.added].map((track) =>
-      track.id === sound.rows.voice
-        ? { ...track, name: i18n.t("story:edit.voiceTrack") }
-        : track,
-    );
-    const { clips, clipByAct } = layDown(story, moka, plan, {
-      tracks,
+    const { clips, clipByAct, spilled } = layDown(story, moka, plan, {
+      tracks: [...timeline.tracks, ...sound.added],
       rows: sound.rows,
       withSubtitles: options.withSubtitles,
     });
+    const tracks = spillRows(
+      [...timeline.tracks, ...sound.added].map((track) =>
+        track.id === sound.rows.voice
+          ? { ...track, name: i18n.t("story:edit.voiceTrack") }
+          : track,
+      ),
+      spilled,
+    );
     return {
       commands: [
         { type: "addTimeline", timeline: { ...timeline, tracks, clips } },
@@ -456,19 +473,22 @@ export function assemblyCommands(
     };
   }
 
+  // Only what this episode's assembly put there: a clip the reader added by
+  // hand is not this episode's to take away, and what stays on the timeline is
+  // still there when the new readings look for a row to sit on.
+  const mine = (options.cut?.clipByAct ?? [])
+    .map((entry) => entry.clipId)
+    .filter((clipId) => target.clips.some((clip) => clip.id === clipId));
+  const mineIds = new Set(mine);
   const sound = soundRows(acts, target.tracks);
-  const { clips, clipByAct } = layDown(story, moka, plan, {
+  const { clips, clipByAct, spilled } = layDown(story, moka, plan, {
     tracks: [...target.tracks, ...sound.added],
     rows: sound.rows,
+    kept: target.clips.filter((clip) => !mineIds.has(clip.id)),
     withSubtitles: options.withSubtitles,
   });
 
   const commands: DocumentCommand[] = [];
-  // Only what this episode's assembly put there: a clip the reader added by
-  // hand is not this episode's to take away.
-  const mine = (options.cut?.clipByAct ?? [])
-    .map((entry) => entry.clipId)
-    .filter((clipId) => target.clips.some((clip) => clip.id === clipId));
   if (mine.length > 0) {
     commands.push({
       type: "removeClips",
@@ -476,9 +496,15 @@ export function assemblyCommands(
       clipIds: mine,
     });
   }
-  for (const track of sound.added) {
-    commands.push({ type: "addTrack", timelineId: target.id, track });
-  }
+  // Rows this telling brings with it — the score's own, and any a reading had
+  // to spill onto — are added after the rows already there.
+  const known = new Set(target.tracks.map((track) => track.id));
+  spillRows([...target.tracks, ...sound.added], spilled).forEach(
+    (track, index) => {
+      if (known.has(track.id)) return;
+      commands.push({ type: "addTrack", timelineId: target.id, track, index });
+    },
+  );
   commands.push({ type: "addClips", timelineId: target.id, clips });
   const { width, height } = target.settings;
   if (width !== size.width || height !== size.height) {
@@ -577,6 +603,44 @@ export function importTimelineCommands(
   };
 }
 
+/** The rows an assembly had to make for itself, by the sound they carry. */
+interface SpillRows {
+  voice: TimelineTrack[];
+  music: TimelineTrack[];
+}
+
+/**
+ * A row of one kind of sound while a plan is filling it.
+ *
+ * `endMs` is where the last reading this plan put on the row ends, and `held`
+ * is what stays on it from before: a reading has to clear both. Readings are
+ * put on rows in start order, so the row that has been free longest is the one
+ * a later reading shares — a telling gets as many rows as the most voices it
+ * speaks at once, and no more.
+ */
+interface SoundLane {
+  id: string;
+  endMs: number;
+  held: Array<{ startMs: number; endMs: number }>;
+}
+
+/** Whether a reading can sit on a row without touching what is on it. */
+function laneFits(lane: SoundLane, clip: TimelineClip): boolean {
+  const startMs = clip.startMs;
+  const endMs = clip.startMs + clip.durationMs;
+  if (lane.endMs > startMs) return false;
+  return lane.held.every(
+    (held) => !(startMs < held.endMs && held.startMs < endMs),
+  );
+}
+
+/** One piece of sound of a plan, made and waiting for the row it sits on. */
+interface SoundPlacement {
+  clip: TimelineClip;
+  actId: string;
+  keyframeId: string;
+}
+
 /** The clips a plan makes, and where each of them came from. */
 function layDown(
   story: StoryDocument,
@@ -585,16 +649,20 @@ function layDown(
   options: {
     tracks: TimelineDocument["tracks"];
     rows: { voice?: string; music?: string };
+    /** What stays on the timeline from before, which new sound must clear. */
+    kept?: TimelineClip[];
     withSubtitles: boolean;
   },
 ): {
   clips: TimelineClip[];
   clipByAct: NonNullable<StoryEdit["clipByAct"]>;
+  spilled: SpillRows;
 } {
   const clips: TimelineClip[] = [];
   const clipByAct: NonNullable<StoryEdit["clipByAct"]> = [];
+  const spilled: SpillRows = { voice: [], music: [] };
   const videoTrack = options.tracks.find((track) => track.kind === "video");
-  if (videoTrack === undefined) return { clips, clipByAct };
+  if (videoTrack === undefined) return { clips, clipByAct, spilled };
   const textTrack = options.tracks.find((track) => track.kind === "text");
 
   for (const unit of plan.units) {
@@ -623,6 +691,7 @@ function layDown(
     plan.units,
     (assetId) => findResource(moka, assetId)?.probe?.durationMs,
   );
+  const readings: SoundPlacement[] = [];
   if (options.rows.voice !== undefined) {
     for (const cue of dubbing.cues) {
       const resource = findResource(moka, cue.assetId);
@@ -632,26 +701,26 @@ function layDown(
         options.rows.voice,
         cue.startMs,
       );
-      clips.push({
-        ...clip,
-        kind: "audio",
-        durationMs: cue.durationMs,
-        inPointMs: 0,
-        // What is played: the file's own length, or — unmeasured — as much of
-        // it as the window holds.
-        outPointMs: cue.materialMs ?? cue.durationMs,
-        speed: cue.speed,
-      });
-      clipByAct.push({
+      readings.push({
         actId: cue.actId,
         keyframeId: cue.keyframeId,
-        clipId: clip.id,
+        clip: {
+          ...clip,
+          kind: "audio",
+          durationMs: cue.durationMs,
+          inPointMs: 0,
+          // What is played: the file's own length, or — unmeasured — as much
+          // of it as the window holds.
+          outPointMs: cue.materialMs ?? cue.durationMs,
+          speed: cue.speed,
+        },
       });
     }
   }
 
   // The score, and the older whole-act readings of tellings that have not been
   // read line by line: cued to the act, since the whole of it is what they are.
+  const score: SoundPlacement[] = [];
   for (const cue of soundCues(story, plan)) {
     const trackId =
       cue.kind === "voice" ? options.rows.voice : options.rows.music;
@@ -659,13 +728,104 @@ function layDown(
     const resource = findResource(moka, cue.take.assetIds[0]);
     if (resource === undefined) continue;
     const clip = createClipFromAsset(resource, trackId, cue.startMs);
-    clips.push({ ...clip, kind: "audio" });
-    clipByAct.push({
+    const placement = {
       actId: cue.actId,
       // An empty id says this clip is a piece of the whole act rather than one
       // shot of it, which is what a re-assembly has to take back too.
       keyframeId: "",
-      clipId: clip.id,
+      clip,
+    };
+    if (cue.kind === "voice") readings.push(placement);
+    else score.push(placement);
+  }
+
+  // Two readings that share a moment cannot share a row. Rather than refuse the
+  // whole cut, the later one is put on another row: the rows are filled in
+  // start order and reused once they have fallen free, so a telling gets as
+  // many rows as the most voices it speaks at once — and no more than that.
+  const kept = options.kept ?? [];
+  const audio = options.tracks.filter((track) => track.kind === "audio");
+  // Rows to spill onto are the ones beside the two primaries that a reader has
+  // left free for sound to go on: a locked row would refuse the work, and a
+  // muted one would take a reading nobody hears.
+  const spare = audio
+    .filter(
+      (track) =>
+        track.id !== options.rows.voice &&
+        track.id !== options.rows.music &&
+        !track.locked &&
+        !track.muted,
+    )
+    .map((track) => track.id);
+  const usedNames = new Set(options.tracks.map((track) => track.name));
+  const numberedName = (family: "voice" | "music") => {
+    const key =
+      family === "voice" ? "story:edit.voiceTrackN" : "story:edit.musicTrackN";
+    let n = 2;
+    let name = i18n.t(key, { n });
+    while (usedNames.has(name)) {
+      n += 1;
+      name = i18n.t(key, { n });
+    }
+    usedNames.add(name);
+    return name;
+  };
+  const fill = (family: "voice" | "music", placements: SoundPlacement[]) => {
+    const primary =
+      family === "voice" ? options.rows.voice : options.rows.music;
+    if (primary === undefined || placements.length === 0) return;
+    const lanes: SoundLane[] = [];
+    const addLane = (id: string) => {
+      lanes.push({
+        id,
+        endMs: 0,
+        held: kept
+          .filter((clip) => clip.trackId === id)
+          .map((clip) => ({
+            startMs: clip.startMs,
+            endMs: clip.startMs + clip.durationMs,
+          })),
+      });
+    };
+    addLane(primary);
+    for (const placement of [...placements].sort(
+      (a, b) => a.clip.startMs - b.clip.startMs,
+    )) {
+      let lane = lanes.find((held) => laneFits(held, placement.clip));
+      while (lane === undefined) {
+        if (spare.length > 0) {
+          addLane(spare.shift()!);
+        } else {
+          const track: TimelineTrack = {
+            id: newId(),
+            kind: "audio",
+            name: numberedName(family),
+            muted: false,
+            hidden: false,
+            locked: false,
+            createdAt: nowIso(),
+          };
+          spilled[family].push(track);
+          addLane(track.id);
+        }
+        lane = lanes[lanes.length - 1]!;
+      }
+      lane.endMs = Math.max(
+        lane.endMs,
+        placement.clip.startMs + placement.clip.durationMs,
+      );
+      placement.clip.trackId = lane.id;
+    }
+  };
+  fill("voice", readings);
+  fill("music", score);
+
+  for (const placement of [...readings, ...score]) {
+    clips.push(placement.clip);
+    clipByAct.push({
+      actId: placement.actId,
+      keyframeId: placement.keyframeId,
+      clipId: placement.clip.id,
     });
   }
 
@@ -681,7 +841,7 @@ function layDown(
       });
     }
   }
-  return { clips, clipByAct };
+  return { clips, clipByAct, spilled };
 }
 
 /**
