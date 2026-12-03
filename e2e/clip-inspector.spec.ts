@@ -200,6 +200,7 @@ async function dropOne(
   mimeType: string,
   buffer: Buffer,
   trackName: string,
+  expectedClips = 1,
 ) {
   await importFile(page, name, mimeType, buffer);
   const assetId = await filedId(page, name);
@@ -207,7 +208,10 @@ async function dropOne(
   const box = await canvasBox(page);
   const row = await rowCenter(page, trackName);
   await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: row.y - box.y });
-  await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
+  await expect(timeline(page)).toHaveAttribute(
+    "data-clip-count",
+    String(expectedClips),
+  );
   return assetId;
 }
 
@@ -520,7 +524,8 @@ test("a text clip offers no sound controls, and a sound offers no opacity", asyn
   await expect(fields.getByLabel("Volume")).toHaveCount(0);
 
   await page.getByTestId("clip-face-cut").click();
-  await dropOne(page, "tiny.wav", "audio/wav", tinyWav(), "Audio 1");
+  // The caption made a moment ago is still on the cut, so this drop is its second.
+  await dropOne(page, "tiny.wav", "audio/wav", tinyWav(), "Audio 1", 2);
   await chooseTheClip(page, "Audio 1");
 
   await expect(
