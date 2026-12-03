@@ -204,6 +204,35 @@ describe("the pictures prepared ahead of the clock", () => {
     expect(made.every((run) => run.closed)).toBe(true);
   });
 
+  it("prepares a piece at the moment its own clock shows first", async () => {
+    fileAssets("asset-a", "asset-back");
+    const sources = createFrameSources();
+    const timeline = cut(
+      [track("v1")],
+      [
+        clip({ id: "a", trackId: "v1", assetId: "asset-a", startMs: 0 }),
+        clip({
+          id: "back",
+          trackId: "v1",
+          assetId: "asset-back",
+          startMs: 5_000,
+          inPointMs: 1_000,
+          outPointMs: 4_000,
+          reversed: true,
+        }),
+      ],
+    );
+    await sources.frameFor(timeline.clips[0], 3_000);
+    sources.prepareAhead(timeline, 3_000);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // A backwards piece shows its tail first: the run is opened there, not at
+    // the in point it does not reach until the piece ends.
+    expect(made.map((run) => [run.assetId, run.fromMs])).toContainEqual([
+      "asset-back",
+      3_999,
+    ]);
+  });
+
   it("leaves the pieces beyond the window, the hidden rows and the sound alone", async () => {
     fileAssets("asset-a", "asset-far", "asset-hidden", "asset-sound");
     const sources = createFrameSources();

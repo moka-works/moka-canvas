@@ -101,6 +101,9 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const generationRef = useRef(0);
+  // Whether a composition has reached the canvas: only then can a late
+  // picture be answered by holding the frame that is already there.
+  const paintedRef = useRef(false);
   const sources = previewFrames();
   const capabilities = previewCapabilities();
   const quality = useClipStore((state) => state.quality);
@@ -193,6 +196,9 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
         textDraft,
         luts,
         isCurrent: () => generation === generationRef.current,
+        // A running clock holds the picture it has rather than flashing a
+        // loading place at a cut; a stopped one still says it is loading.
+        holdForWaiting: useClipStore.getState().playing && paintedRef.current,
       });
     } catch {
       // A frame that cannot be composed leaves the one already on the canvas
@@ -200,6 +206,7 @@ export function PreviewStage({ timeline }: PreviewStageProps) {
       return;
     }
     if (!report) return;
+    paintedRef.current = true;
     const drawn = frameEngine(report.clips, (assetId) =>
       sources.engineOf(assetId),
     );

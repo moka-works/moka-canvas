@@ -571,6 +571,48 @@ describe("drawing the frame under the playhead", () => {
     expect(blank?.materialMs).toBeNull();
   });
 
+  it("holds the frame rather than drawing a loading place while it runs", async () => {
+    const timeline = cut(
+      [track("v1", "video")],
+      [clip({ id: "piece", trackId: "v1" })],
+    );
+    const { ctx, calls } = recordingContext();
+    const report = await composeFrame(ctx, {
+      width: 1000,
+      height: 1000,
+      timeline,
+      atMs: 100,
+      sources: sourcesFor(() => ({ kind: "waiting" })),
+      filter: true,
+      holdForWaiting: true,
+    });
+    // Nothing reached the canvas: the frame already there stands, where a
+    // loading place would have flashed over a cut.
+    expect(report).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it("does not hold for a loading place the fades leave out", async () => {
+    const timeline = cut(
+      [track("v1", "video")],
+      [clip({ id: "faded", trackId: "v1", opacity: 0 })],
+    );
+    const { ctx } = recordingContext();
+    const report = await composeFrame(ctx, {
+      width: 1000,
+      height: 1000,
+      timeline,
+      atMs: 100,
+      sources: sourcesFor(() => ({ kind: "waiting" })),
+      filter: true,
+      holdForWaiting: true,
+    });
+    // A piece at nothing shows nothing: the frame behind it is the honest
+    // one, and it is drawn rather than held for a picture nobody can see.
+    expect(report).not.toBeNull();
+    expect(report?.waiting).toBe(false);
+  });
+
   it("reports no material moment for a picture the fades left out", async () => {
     const timeline = cut(
       [track("v1", "video")],

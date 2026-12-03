@@ -322,10 +322,11 @@ export function createFrameSources(): PreviewFrameSources {
         if (!covering && clip.startMs > atMs + lookAheadMs) continue;
         if (covering && clip.startMs + clip.durationMs <= atMs) continue;
         // The moment the clip will be read at: where the clock stands in it if
-        // it is on screen, and its own first frame if it is not yet.
+        // it is on screen, and the moment its own clock shows first if it is
+        // not yet — its in point, or the tail it is played from backwards.
         const materialMs = covering
           ? materialMoment(clip, atMs)
-          : clip.inPointMs;
+          : materialMoment(clip, clip.startMs);
         const engine = engines.get(clip.assetId);
         if (engine !== undefined) {
           prepareRun(clip, engine, materialMs);

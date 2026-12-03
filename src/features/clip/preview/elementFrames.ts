@@ -133,10 +133,33 @@ function createSlot(key: string, assetId: AssetId): Slot | null {
     ready: false,
     watching: false,
   };
+  /**
+   * Writes the prepared moment again once the file has data.
+   *
+   * A position written before the element has metadata is one a browser may
+   * drop, which would leave a prepared element at the head of its file and
+   * begin the cut on the wrong picture. Only an element that is not playing
+   * is moved: a run in progress is the clock's to carry.
+   */
+  const settlePosition = (): void => {
+    if (slot.askedMs === null || !slot.element.paused) return;
+    if (
+      Math.abs(slot.element.currentTime * 1_000 - slot.askedMs) <=
+      SEEK_TOLERANCE_MS
+    )
+      return;
+    slot.ready = false;
+    try {
+      slot.element.currentTime = slot.askedMs / 1_000;
+    } catch {
+      // An element that will not take a position yet takes the next one.
+    }
+  };
   // A picture arriving is what wakes the preview up; a seek is only the walk
   // towards one, so the frame that shows is drawn once the element has data.
   element.addEventListener("loadeddata", () => {
     slot.ready = true;
+    settlePosition();
     notifyArrive();
   });
   element.addEventListener("seeked", () => {
@@ -281,6 +304,20 @@ export function startPlayingElement(
   slot.primedAtMs = null;
   if (primed) {
     slot.askedMs = Math.max(0, materialMs);
+    // A prepared position is trusted only where the element really stands: a
+    // seek the browser dropped while the file was loading would otherwise
+    // play this piece from the head of its file rather than its first moment.
+    if (
+      Math.abs(slot.element.currentTime * 1_000 - materialMs) >
+      SEEK_TOLERANCE_MS
+    ) {
+      slot.ready = false;
+      try {
+        slot.element.currentTime = slot.askedMs / 1_000;
+      } catch {
+        // An element with no data yet takes the position once it has some.
+      }
+    }
   } else if (beginning || slot.askedMs === null) {
     slot.askedMs = Math.max(0, materialMs);
     // The picture it already holds stands while the seek lands: a run's start

@@ -25,6 +25,8 @@ interface Recorded {
 
 const made: Recorded[] = [];
 let loadCalls = 0;
+/** Whether the stand-in browser drops positions written before it has data. */
+let dropSeeksBeforeData = false;
 
 function record(element: HTMLVideoElement): Recorded {
   const entry: Recorded = { element, seeks: [], readyState: 0 };
@@ -32,6 +34,7 @@ function record(element: HTMLVideoElement): Recorded {
   Object.defineProperty(element, "currentTime", {
     get: () => time,
     set: (value: number) => {
+      if (dropSeeksBeforeData && entry.readyState === 0) return;
       time = value;
       entry.seeks.push(value);
     },
@@ -90,6 +93,7 @@ const realCreate = Document.prototype.createElement;
 beforeEach(() => {
   made.length = 0;
   loadCalls = 0;
+  dropSeeksBeforeData = false;
   vi.spyOn(document, "createElement").mockImplementation(function (
     this: Document,
     tag: string,
@@ -223,6 +227,41 @@ describe("the elements a file is read from", () => {
     );
     expect(spare.seeks).toEqual([5]);
     expect(playing).toBe(element.element);
+  });
+
+  it("puts a prepared element on its moment once the file has data", () => {
+    const engine = elementEngine();
+    const asset = assetId("asset-early-seek");
+    // A position written before the element has metadata is one the browser
+    // may drop, leaving the prepared element at the head of its file.
+    dropSeeksBeforeData = true;
+    engine.prepare(asset, clipId("clip"), 2_000);
+    const element = forAsset(asset)[0];
+    expect(element.seeks).toEqual([]);
+
+    dropSeeksBeforeData = false;
+    loaded(element);
+    // The moment is written again as the picture arrives, so the cut begins
+    // on the frame that was promised rather than the file's head.
+    expect(element.seeks).toEqual([2]);
+  });
+
+  it("does not trust a prepared position the element never took", () => {
+    const engine = elementEngine();
+    const asset = assetId("asset-unmoved-cut");
+    dropSeeksBeforeData = true;
+    engine.prepare(asset, clipId("clip"), 2_000);
+    const element = forAsset(asset)[0];
+    dropSeeksBeforeData = false;
+    // The file has data, but nothing has moved the element from the head yet.
+    element.readyState = 2;
+
+    engine.beginFrame();
+    const playing = engine.startPlaying(asset, clipId("clip"), 2_010, 1);
+    expect(playing).toBe(element.element);
+    // The cut makes the position right itself rather than playing the piece
+    // from a place the room never asked for.
+    expect(element.seeks[0]).toBeCloseTo(2.01);
   });
 
   it("leaves a playing run alone when the window prepares for its own clip", () => {

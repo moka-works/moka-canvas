@@ -139,6 +139,29 @@ describe("the stage and the clock over it", () => {
     expect(stage.getAttribute("data-frame-ms")).toBe("1000");
   });
 
+  it("holds the painted frame only while the clock runs", async () => {
+    render(<PreviewStage timeline={timeline} />);
+    await painted();
+    // The mock's signature names no arguments, so the call is read the way
+    // the stage made it rather than the way the stub was typed.
+    const lastHold = () => {
+      const call = frame.composeFrame.mock.calls.at(-1) as unknown as
+        [unknown, { holdForWaiting?: boolean }?] | undefined;
+      return call?.[1]?.holdForWaiting;
+    };
+    // A stopped room may say it is loading: the loading place is the honest
+    // picture then, not a frame held from before.
+    expect(lastHold()).toBe(false);
+
+    act(() => {
+      useClipStore.setState({ playing: true, playheadMs: 1_000 });
+    });
+    await painted();
+    // A running room holds what it has: a picture a frame late is a still to
+    // keep rather than a loading place to flash at a cut.
+    expect(lastHold()).toBe(true);
+  });
+
   it("renders again for a change the picture is made with", async () => {
     render(<PreviewStage timeline={timeline} />);
     await painted();

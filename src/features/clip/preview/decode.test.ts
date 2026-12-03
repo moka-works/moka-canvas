@@ -275,6 +275,41 @@ describe("the failures a busy preview meets", () => {
     stream?.close();
   });
 
+  it("keeps the picture its start sits on, deep in the file's group", async () => {
+    serveFixture();
+    const assetId = notAnMp4("asset-deep-start");
+    // Four seconds of picture behind one keyframe: a start at 3.9s sits behind
+    // the whole group, and every frame before it is pre-roll.
+    const stream = streamFrom(assetId, 3_900);
+    expect(stream).not.toBeNull();
+    const pictures: Awaited<ReturnType<typeof decodeFrameAt>>[] = [];
+    await settle(() => {
+      const picture = stream?.frameAt(3_900) ?? null;
+      if (picture) pictures.push(picture);
+      return picture !== null;
+    }, 2_000);
+    // The frame the start stands on, not the last one that fit in the queue:
+    // pre-roll is let go of rather than paid for by the moment a cut shows.
+    expect(pictures[0]?.frame.timestamp).toBe(3_900_000);
+    stream?.close();
+  });
+
+  it("shows the frame a start between frames sits on", async () => {
+    serveFixture();
+    const assetId = notAnMp4("asset-between-frames");
+    // Between the frames at 3.9s and 4.0s there is no sample of its own: the
+    // run owes the earlier one, and the pre-roll before it is still pre-roll.
+    const stream = streamFrom(assetId, 3_960);
+    const pictures: Awaited<ReturnType<typeof decodeFrameAt>>[] = [];
+    await settle(() => {
+      const picture = stream?.frameAt(3_960) ?? null;
+      if (picture) pictures.push(picture);
+      return picture !== null;
+    }, 2_000);
+    expect(pictures[0]?.frame.timestamp).toBe(3_900_000);
+    stream?.close();
+  });
+
   it("does not walk a run back when the picture is behind the clock", async () => {
     serveFixture();
     const assetId = notAnMp4("asset-clocked-back");

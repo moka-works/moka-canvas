@@ -96,6 +96,17 @@ export interface ComposeFrameOptions {
    * the reader has already moved past is dropped rather than painted.
    */
   isCurrent?: () => boolean;
+  /**
+   * Whether a picture still on its way holds the frame rather than being
+   * answered with a loading place.
+   *
+   * While the clock runs, a picture a frame or two late is a still to keep:
+   * the frame already on the canvas stands until the coming picture is in
+   * hand, so a cut reads as one continuous picture rather than as a flash.
+   * The stage passes true only once it has painted something, so a cold start
+   * still shows the loading place rather than an empty canvas.
+   */
+  holdForWaiting?: boolean;
 }
 
 export interface FrameReport {
@@ -457,6 +468,37 @@ export async function composeFrame(
       ? options.sources.frameFor(clip, materialMoment(clip, atMs))
       : Promise.resolve(null);
 
+  /** Whether a clip would draw a loading place over the picture this moment. */
+  const waitsVisibly = (
+    clip: TimelineClip,
+    picture: FramePicture | null,
+  ): boolean =>
+    clip.kind === "video" &&
+    picture?.kind === "waiting" &&
+    Math.max(0, Math.min(1, clip.opacity)) * fadeFactor(clip, atMs) > 0;
+  /** Which sides of a seam the moment's blend really draws. */
+  const seamsDrawn = (
+    seam: SeamMoment,
+  ): { leader: boolean; follower: boolean } => {
+    const p = Math.max(0, Math.min(1, seam.progress));
+    if (p <= 0) return { leader: true, follower: false };
+    if (p >= 1) return { leader: false, follower: true };
+    if (seam.kind === "dipToBlack" || seam.kind === "dipToWhite")
+      return p < 0.5
+        ? { leader: true, follower: false }
+        : { leader: false, follower: true };
+    return { leader: true, follower: true };
+  };
+  const layerWaitsVisibly = (layer: FrameLayer): boolean => {
+    if (layer.kind === "clip") return waitsVisibly(layer.clip, layer.picture);
+    const drawn = seamsDrawn(layer.seam);
+    return (
+      (drawn.leader && waitsVisibly(layer.seam.leader, layer.leaderPicture)) ||
+      (drawn.follower &&
+        waitsVisibly(layer.seam.follower, layer.followerPicture))
+    );
+  };
+
   // Everything read from here until the next composition belongs to this one
   // picture, which is the news a source's own pool counts on.
   options.sources.beginFrame?.();
@@ -483,6 +525,10 @@ export async function composeFrame(
     chosen.push({ kind: "clip", clip, picture: await pictureOf(clip) });
   }
   if (options.isCurrent && !options.isCurrent()) return null;
+  // A loading place is the one thing a running clock never shows: the frame
+  // already on the canvas stands until the coming picture is in hand.
+  if (options.holdForWaiting === true && chosen.some(layerWaitsVisibly))
+    return null;
 
   ctx.fillStyle = timeline.settings.background;
   ctx.fillRect(0, 0, width, height);

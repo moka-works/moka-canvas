@@ -892,6 +892,16 @@ class SequentialStream implements FrameStream {
   /** The next sample to fetch, one past the window in hand. */
   private next = 0;
   private rotationDeg = 0;
+  /**
+   * The first picture the run owes, in microseconds.
+   *
+   * Decoding starts at the keyframe behind the run's moment, so everything
+   * between that keyframe and the moment is pre-roll: frames there only carry
+   * the decoder to the picture the run will show, and keeping them would fill
+   * the queue with moments the picture has already passed — leaving the
+   * moment a cut is waiting on undecoded. They are let go of as they arrive.
+   */
+  private beginUs = 0;
   private queue: QueuedFrame[] = [];
   /** Chunks handed to the decoder whose frames have not come back yet. */
   private inFlight = 0;
@@ -1077,6 +1087,9 @@ class SequentialStream implements FrameStream {
         return;
       }
       this.samples = video.samples;
+      // The run owes the sample its start sits on, not the exact millisecond:
+      // a moment between two frames shows the earlier one.
+      this.beginUs = this.samples[target].ctsUs;
       this.next = target;
       while (this.next > 0 && !this.samples[this.next].key) this.next -= 1;
       void this.pump();
@@ -1095,6 +1108,13 @@ class SequentialStream implements FrameStream {
     }
     // A frame out is the run working: earlier trouble was the moment's, not the file's.
     cleared(this.assetId);
+    // Pre-roll is decoded only to carry the decoder to the run's start: it is
+    // let go of here, so the queue's ceiling is paid by the frames a cut is
+    // about to show rather than by the group behind them.
+    if (frame.timestamp < this.beginUs) {
+      frame.close();
+      return;
+    }
     // A B-frame run arrives out of decode order and the moment is found by
     // presentation time, so the queue is kept in that order.
     let at = this.queue.length;
