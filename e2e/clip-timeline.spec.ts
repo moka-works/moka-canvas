@@ -138,6 +138,28 @@ test("the ruler places the playhead, and the wheel moves the view under it", asy
   forgetHome(home);
 });
 
+test("a click on a blank row places the playhead, not only the ruler", async ({
+  page,
+}) => {
+  const home = await clippedProject(page);
+  await newTimeline(page, "Timeline 1");
+
+  const canvas = page.locator(".clip-tl-canvas");
+  // The text row sits just under the ruler and holds nothing on a new cut.
+  await canvas.click({ position: { x: 300, y: 46 } });
+  await expect
+    .poll(async () => Math.abs((await readPlayhead(page)) - 5_000))
+    .toBeLessThanOrEqual(1_000 / 30 + 1);
+
+  // A deeper row is the same hand-hold: there is no trip back to the ruler.
+  await canvas.click({ position: { x: 420, y: 150 } });
+  await expect
+    .poll(async () => Math.abs((await readPlayhead(page)) - 7_000))
+    .toBeLessThanOrEqual(1_000 / 30 + 1);
+
+  forgetHome(home);
+});
+
 test("the rail's selector opens a cut from the list", async ({ page }) => {
   const home = await clippedProject(page);
   await newTimeline(page, "Timeline 1");

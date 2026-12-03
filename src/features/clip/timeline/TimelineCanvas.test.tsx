@@ -114,6 +114,55 @@ describe("the timeline canvas", () => {
     expect(useClipStore.getState().playheadMs).toBe(10_000);
   });
 
+  it("puts the playhead under a click on a blank stretch, and leaves a drag to the marquee", () => {
+    const { container } = render(<Harness timeline={cut()} />);
+    const canvas = canvasOf(container);
+
+    // A gap in a row: the audio clip ends at 8s, so 600px is blank there.
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      clientX: 600,
+      clientY: 80,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(canvas, {
+      clientX: 600,
+      clientY: 80,
+      pointerId: 1,
+    });
+    expect(useClipStore.getState().playheadMs).toBe(10_000);
+
+    // Past the last row there is no block at all, and the clock still follows.
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      clientX: 300,
+      clientY: 200,
+      pointerId: 2,
+    });
+    fireEvent.pointerUp(canvas, {
+      clientX: 300,
+      clientY: 200,
+      pointerId: 2,
+    });
+    expect(useClipStore.getState().playheadMs).toBe(5_000);
+
+    // The same blank, dragged: the marquee is the gesture and the playhead
+    // keeps its place.
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      clientX: 600,
+      clientY: 80,
+      pointerId: 3,
+    });
+    fireEvent.pointerMove(canvas, {
+      clientX: 300,
+      clientY: 90,
+      pointerId: 3,
+    });
+    fireEvent.pointerUp(canvas, { clientX: 300, clientY: 90, pointerId: 3 });
+    expect(useClipStore.getState().playheadMs).toBe(5_000);
+  });
+
   it("leaves a press below the ruler to the packages that act on clips", () => {
     const { container } = render(<Harness timeline={cut()} />);
     const canvas = canvasOf(container);

@@ -1000,6 +1000,11 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
         Math.abs(local.x - gesture.x) >= CLICK_SLOP_PX ||
         Math.abs(local.y - gesture.y) >= CLICK_SLOP_PX;
       if (wandered) return;
+      // A click on a blank stretch seeks where it fell: the ruler is a
+      // hand-hold, not the only one, and a crowded stack of rows should not
+      // stand between the reader and the clock. A drag from the same blank
+      // stays a marquee.
+      if (gesture.hit.kind === "empty") seek(local.x);
       // An empty seam is a click and not a choice: it lays the default
       // transition down and chooses it, so the card opens on the new seam.
       if (gesture.hit.kind === "seam") {
