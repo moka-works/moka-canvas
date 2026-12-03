@@ -2722,7 +2722,9 @@ fn assemble(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
                             let duration = resource_duration(moka, asset_id)
                                 .unwrap_or(window.1)
                                 .max(100);
-                            clips.push(audio_clip(track_id, asset_id, window.0, duration, &now));
+                            clips.push(audio_clip(
+                                track_id, asset_id, window.0, duration, &now, "Voice",
+                            ));
                             edit_clips.push(StoryEditClip {
                                 act_id: act.id.clone(),
                                 keyframe_id: Some(keyframe.id.clone()),
@@ -2737,7 +2739,9 @@ fn assemble(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
                         continue;
                     }
                     let duration = resource_duration(moka, asset_id).unwrap_or(act_duration(act));
-                    clips.push(audio_clip(track_id, asset_id, act_start, duration, &now));
+                    clips.push(audio_clip(
+                        track_id, asset_id, act_start, duration, &now, "Voice",
+                    ));
                     edit_clips.push(StoryEditClip {
                         act_id: act.id.clone(),
                         keyframe_id: Some(String::new()),
@@ -2753,7 +2757,9 @@ fn assemble(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> 
                         continue;
                     }
                     let duration = resource_duration(moka, asset_id).unwrap_or(act_duration(act));
-                    clips.push(audio_clip(track_id, asset_id, act_start, duration, &now));
+                    clips.push(audio_clip(
+                        track_id, asset_id, act_start, duration, &now, "Music",
+                    ));
                     edit_clips.push(StoryEditClip {
                         act_id: act.id.clone(),
                         keyframe_id: Some(String::new()),
@@ -3173,12 +3179,13 @@ fn audio_clip(
     start_ms: i64,
     duration_ms: i64,
     now: &str,
+    label: &str,
 ) -> TimelineClip {
     TimelineClip {
         id: crate::domain::new_id(),
         track_id: track_id.to_string(),
         kind: TrackKind::Audio,
-        label: String::new(),
+        label: label.to_string(),
         start_ms,
         duration_ms,
         in_point_ms: 0,
@@ -4505,6 +4512,19 @@ mod split_tests {
         assert_eq!(reading.chapters[0].title, "第一章 开始");
         assert!(reading.chapters[0].body.contains("甲。"));
         assert!(reading.chapters[1].body.contains("乙。"));
+    }
+}
+
+#[cfg(test)]
+mod assemble_tests {
+    use super::*;
+
+    #[test]
+    fn an_audio_clip_carries_its_track_label() {
+        let voice = audio_clip("track", "asset", 0, 1000, "now", "Voice");
+        assert_eq!(voice.label, "Voice");
+        let music = audio_clip("track", "asset", 0, 1000, "now", "Music");
+        assert_eq!(music.label, "Music");
     }
 }
 
