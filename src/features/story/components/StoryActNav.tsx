@@ -15,6 +15,13 @@ const JUMP_GAP = 12;
 /** How far down the window an act's head has to reach to be the act read. */
 const READING_LINE = 32;
 
+/** The rail's sticky top, and the room kept under it, in the step's window. */
+const RAIL_TOP = 20;
+const RAIL_BOTTOM = 20;
+
+/** The fewest a rail may shrink to, however short the step's window. */
+const RAIL_MIN_HEIGHT = 120;
+
 /**
  * The rail of act numbers beside a long board.
  *
@@ -48,10 +55,22 @@ export function StoryActNav({
     if (scroller === null || list === null) return;
 
     let frame = 0;
+    // The rail is sized to the window it stands in rather than to the page: a
+    // head that wraps its title, or a banner above the board, makes the window
+    // shorter than a viewport figure guessed on a quiet page — and a rail
+    // taller than the window puts its last numbers out of reach until the
+    // board itself is scrolled to the end.
+    const fit = () => {
+      const element = rail.current;
+      if (element === null) return;
+      const room = scroller.clientHeight - RAIL_TOP - RAIL_BOTTOM;
+      element.style.maxHeight = `${Math.max(RAIL_MIN_HEIGHT, room)}px`;
+    };
     const measure = () => {
       frame = 0;
       const { rows } = boardOf(rail.current);
       if (rows.length === 0) return;
+      fit();
       const line = scroller.getBoundingClientRect().top + READING_LINE;
       let at = 0;
       rows.forEach((row, index) => {
@@ -66,6 +85,8 @@ export function StoryActNav({
         at = rows.length - 1;
       }
       setActive(at);
+      // The window may just have shrunk under the mark being read.
+      keepChipInView(rail.current, chips.current[at]);
     };
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure);
@@ -80,6 +101,8 @@ export function StoryActNav({
         ? new ResizeObserver(schedule)
         : null;
     observer?.observe(list);
+    // The window itself shrinks with the head above it and with the browser.
+    observer?.observe(scroller);
     window.addEventListener("resize", schedule);
     return () => {
       if (frame !== 0) cancelAnimationFrame(frame);
@@ -113,15 +136,7 @@ export function StoryActNav({
   // The mark being read is kept inside the rail's own window, so a long board
   // does not leave it scrolled away above or below.
   useEffect(() => {
-    const element = rail.current;
-    const chip = chips.current[active];
-    if (element === null || chip === undefined || chip === null) return;
-    const top = chip.offsetTop;
-    const bottom = top + chip.offsetHeight;
-    if (top < element.scrollTop) element.scrollTop = top;
-    else if (bottom > element.scrollTop + element.clientHeight) {
-      element.scrollTop = bottom - element.clientHeight;
-    }
+    keepChipInView(rail.current, chips.current[active]);
   }, [active]);
 
   if (acts.length < STORY_ACT_NAV_MIN) return null;
@@ -163,6 +178,21 @@ export function StoryActNav({
     </nav>
   );
 }
+
+/** Puts a number back inside the rail's own window when it has left it. */
+function keepChipInView(
+  rail: HTMLElement | null,
+  chip: HTMLButtonElement | null | undefined,
+) {
+  if (rail === null || chip === null || chip === undefined) return;
+  const top = chip.offsetTop;
+  const bottom = top + chip.offsetHeight;
+  if (top < rail.scrollTop) rail.scrollTop = top;
+  else if (bottom > rail.scrollTop + rail.clientHeight) {
+    rail.scrollTop = bottom - rail.clientHeight;
+  }
+}
+
 /** The step's scroller, the board inside it, and the board's act rows. */
 function boardOf(rail: HTMLElement | null): {
   scroller: HTMLElement | null;

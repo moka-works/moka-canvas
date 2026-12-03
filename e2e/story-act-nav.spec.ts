@@ -96,3 +96,71 @@ test("jumps to any act of a long board, and keeps its footing when acts fold", a
     forgetHome(home);
   }
 });
+
+test("keeps the tail of a long rail inside the step's window", async ({
+  page,
+}) => {
+  const home = projectHome("story-act-nav-tail");
+  await forgetProjects();
+  await configureTheWholeStudio();
+  try {
+    await openSeededStory(page, home, false);
+    await page.getByTestId("story-step-storyboard").click();
+    await expect(page.getByTestId("story-act-0")).toBeVisible({
+      timeout: 60_000,
+    });
+
+    const cards = page.locator(".story-acts > li.story-act");
+    while ((await cards.count()) < 40) {
+      const before = await cards.count();
+      await page.locator(".story-acts .story-insert button").last().click();
+      await expect(cards).toHaveCount(before + 1);
+    }
+
+    // A head that wraps its title — or any banner above the board — takes room
+    // from the step's window. The rail has to fit that window, not the page,
+    // or its last numbers sit past the window's edge and cannot be pressed
+    // until the board itself is scrolled to its end.
+    await page.addStyleTag({ content: ".story-head { min-height: 200px; }" });
+    await page.getByTestId("story-step-body-storyboard").evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await page.waitForTimeout(400);
+    await page.getByTestId("story-act-nav").evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await page.waitForTimeout(200);
+
+    const tail = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>(".story-step-body");
+      const chips = Array.from(
+        document.querySelectorAll<HTMLElement>(".story-act-nav button"),
+      );
+      const last = chips[chips.length - 1];
+      if (scroller === null || last === undefined) return null;
+      const rect = last.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        (rect.left + rect.right) / 2,
+        (rect.top + rect.bottom) / 2,
+      );
+      return {
+        hit: hit?.getAttribute("data-testid") ?? null,
+        lastBottom: rect.bottom,
+        windowBottom: scroller.getBoundingClientRect().bottom,
+      };
+    });
+
+    expect(tail).not.toBeNull();
+    expect(tail?.lastBottom).toBeLessThanOrEqual(tail?.windowBottom ?? 0);
+    expect(tail?.hit).toBe("story-act-nav-39");
+
+    // The last number is a way to the last act, not merely a picture of it.
+    await page.getByTestId("story-act-nav-39").click();
+    await expect(page.getByTestId("story-act-nav-39")).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  } finally {
+    forgetHome(home);
+  }
+});

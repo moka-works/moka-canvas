@@ -9748,6 +9748,9 @@ button > .story-spin {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  /* Only the first frame: the rail measures the step's own window and fits
+     itself to it, since a wrapped title or a banner makes that window shorter
+     than any viewport figure chosen here. */
   max-height: calc(100vh - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
