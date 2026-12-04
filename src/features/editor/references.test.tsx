@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import type {
@@ -136,6 +137,7 @@ const move = vi.fn();
 const point = vi.fn();
 const tookAsset = vi.fn();
 const tookFiles = vi.fn();
+const tookLocal = vi.fn();
 
 function Bar({
   canvas = SHEET,
@@ -164,6 +166,7 @@ function Bar({
       onPoint={point}
       onTakeAsset={tookAsset}
       onTakeFiles={tookFiles}
+      onTakeLocalFiles={tookLocal}
       resources={RESOURCES}
       spec={{ ...stored, inputMode, referenceNodeIds }}
     />
@@ -203,7 +206,7 @@ function carryingFiles(files: File[]) {
 const FILE = new File(["x"], "lantern.png", { type: "image/png" });
 
 beforeEach(() => {
-  for (const spy of [cut, find, move, point, tookAsset, tookFiles]) {
+  for (const spy of [cut, find, move, point, tookAsset, tookFiles, tookLocal]) {
     spy.mockClear();
   }
   useEditorStore.setState({ assetPicker: null });
@@ -464,5 +467,49 @@ describe("choosing a file off the shelf", () => {
       mode: "reference",
       nodeId: FILM.id,
     });
+  });
+});
+
+describe("choosing a file from this machine", () => {
+  function chooser() {
+    return within(bar()).getByLabelText(
+      "Choose a file on this machine",
+    ) as HTMLInputElement;
+  }
+
+  it("is offered beside the shelf, taking one picture for a picture node", () => {
+    render(<Bar />);
+    expect(
+      within(bar()).getByRole("button", { name: "From this computer…" }),
+    ).toBeDefined();
+    expect(chooser().type).toBe("file");
+    expect(chooser().accept).toBe("image/*");
+    expect(chooser().multiple).toBe(false);
+  });
+
+  it("takes several files for a card that is given them rather than holding one", () => {
+    render(<Bar node={FILM} />);
+    expect(chooser().accept).toBe("");
+    expect(chooser().multiple).toBe(true);
+  });
+
+  it("hands the chosen files over and settles back", async () => {
+    tookLocal.mockImplementation(async () => {});
+    render(<Bar />);
+    const input = chooser();
+    fireEvent.change(input, { target: { files: [FILE] } });
+    await waitFor(() => expect(tookLocal).toHaveBeenCalledWith([FILE]));
+    await waitFor(() =>
+      expect(
+        within(bar()).getByRole("button", { name: "From this computer…" }),
+      ).toBeDefined(),
+    );
+  });
+
+  it("is not offered where the prompt decides", () => {
+    render(<Bar inputMode="mentions" />);
+    expect(
+      within(bar()).queryByRole("button", { name: "From this computer…" }),
+    ).toBeNull();
   });
 });

@@ -629,7 +629,10 @@
     "dragToReorder": "Drag to change the order",
     "takeOutOfList": "Take {{name}} out of the list",
     "mentionOrder": "What the prompt points at with @ is what will be sent, in the order it is written",
-    "fromAssets": "From assets…"
+    "fromAssets": "From assets…",
+    "fromFile": "From this computer…",
+    "fromFileAria": "Choose a file on this machine",
+    "importing": "Reading it in…"
   },
   "mention": {
     "gone": "A node that is gone",
@@ -846,6 +849,7 @@
     "readBack": "Read {{name}} back as words",
     "linked": "Linked {{name}}",
     "importFailed": "Import failed",
+    "notForImageNode": "That file is not a picture, so the picture node keeps its own",
     "replaced": "Replaced {{title}} with {{name}}",
     "showingResult": "Showing result {{index}} of {{count}}",
     "movedOne": "Moved 1 node",

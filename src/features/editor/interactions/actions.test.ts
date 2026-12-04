@@ -37,6 +37,7 @@ import {
   fileNodeAsAsset,
   groupSelection,
   importFiles,
+  importFilesForNode,
   marqueeSelect,
   moveNodes,
   pasteAt,
@@ -1088,5 +1089,109 @@ describe("importing files", () => {
     expect(said?.detail).toBe(
       "Changes are still being saved — try again in a moment",
     );
+  });
+
+  it("puts a picture chosen from this machine in place of the node's own", async () => {
+    const ids = goldenNodeIds();
+    hydrate();
+    const upload = vi.spyOn(assetsApi, "upload").mockResolvedValue({
+      entry: {
+        id: "asset-local",
+        name: "local.png",
+        path: "assets/images/local.png",
+        mime: "image/png",
+        bytes: 8,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      revision: 10,
+      updatedAt: "2026-01-01T00:00:03Z",
+    });
+    const before = useProjectStore.getState().moka!.canvas[0].nodes.length;
+
+    await importFilesForNode(ids.image, [
+      new File(["x"], "local.png", { type: "image/png" }),
+    ]);
+
+    expect(upload).toHaveBeenCalledTimes(1);
+    const moka = useProjectStore.getState().moka!;
+    expect(moka.resources.images.map((entry) => entry.id)).toContain(
+      "asset-local",
+    );
+    // In place: the node stays where it is and gains the picture, rather than
+    // a second card arriving beside it.
+    const node = findNode(moka.canvas[0], ids.image)!;
+    expect((node.data as { assetId?: string }).assetId).toBe("asset-local");
+    expect(moka.canvas[0].nodes).toHaveLength(before);
+  });
+
+  it("keeps a picture node's own picture when the file is not one", async () => {
+    const ids = goldenNodeIds();
+    hydrate();
+    vi.spyOn(assetsApi, "upload").mockResolvedValue({
+      entry: {
+        id: "asset-clip",
+        name: "clip.mp4",
+        path: "assets/videos/clip.mp4",
+        mime: "video/mp4",
+        bytes: 8,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      revision: 10,
+      updatedAt: "2026-01-01T00:00:03Z",
+    });
+    const before = (
+      findNode(useProjectStore.getState().moka!.canvas[0], ids.image)!.data as {
+        assetId?: string;
+      }
+    ).assetId;
+
+    await importFilesForNode(ids.image, [
+      new File(["x"], "clip.mp4", { type: "video/mp4" }),
+    ]);
+
+    const node = findNode(
+      useProjectStore.getState().moka!.canvas[0],
+      ids.image,
+    )!;
+    expect((node.data as { assetId?: string }).assetId).toBe(before);
+    expect(
+      useAppStore
+        .getState()
+        .toasts.some((toast) => toast.message.includes("is not a picture")),
+    ).toBe(true);
+  });
+
+  it("lays a file from this machine beside a card that is given references", async () => {
+    const ids = goldenNodeIds();
+    hydrate();
+    vi.spyOn(assetsApi, "upload").mockResolvedValue({
+      entry: {
+        id: "asset-clip",
+        name: "clip.mp4",
+        path: "assets/videos/clip.mp4",
+        mime: "video/mp4",
+        bytes: 8,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      revision: 10,
+      updatedAt: "2026-01-01T00:00:03Z",
+    });
+    const before = useProjectStore.getState().moka!.canvas[0].nodes.length;
+
+    await importFilesForNode(ids.text, [
+      new File(["x"], "clip.mp4", { type: "video/mp4" }),
+    ]);
+
+    const canvas = useProjectStore.getState().moka!.canvas[0];
+    expect(canvas.nodes).toHaveLength(before + 1);
+    const made = canvas.nodes.find((node) => node.title === "clip.mp4");
+    expect(made?.kind).toBe("video");
+    // What the text card is given gains a reference to the new card.
+    const target = findNode(canvas, ids.text)!;
+    const spec = (target.data as { generation?: GenerationSpec }).generation;
+    expect(spec?.referenceNodeIds).toContain(made!.id);
   });
 });

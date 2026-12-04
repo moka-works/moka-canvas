@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   findNode,
@@ -132,6 +132,8 @@ export interface ReferenceBarProps {
   onTakeAsset: (assetId: AssetId) => void;
   /** Takes files dropped here from this machine, filed then listed. */
   onTakeFiles: (files: File[]) => void;
+  /** Files chosen from this machine beside the shelf: filed, then put in place. */
+  onTakeLocalFiles: (files: File[]) => void | Promise<void>;
 }
 
 /**
@@ -154,10 +156,13 @@ export function ReferenceBar({
   onPoint,
   onTakeAsset,
   onTakeFiles,
+  onTakeLocalFiles,
 }: ReferenceBarProps) {
   const { t } = useTranslation();
   const [dragged, setDragged] = useState<number | null>(null);
   const [hovered, setHovered] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const localFiles = useRef<HTMLInputElement>(null);
 
   const arrivals = arrivalsAt(canvas, node, resources, issues, maskAllowed);
   const pointed = spec.referenceNodeIds;
@@ -374,22 +379,51 @@ export function ReferenceBar({
       )}
 
       {takes && (
-        <button
-          className="reference-add"
-          onClick={() =>
-            useEditorStore.getState().openAssetPicker(
-              // A picture node is the picture it holds, so a file chosen
-              // here takes the node's own place rather than arriving beside
-              // it as a reference to itself.
-              node.kind === "image"
-                ? { mode: "replace", nodeId: node.id }
-                : { mode: "reference", nodeId: node.id },
-            )
-          }
-          type="button"
-        >
-          {t("editor:referenceBar.fromAssets")}
-        </button>
+        <div className="reference-actions">
+          <button
+            className="reference-add"
+            onClick={() =>
+              useEditorStore.getState().openAssetPicker(
+                // A picture node is the picture it holds, so a file chosen
+                // here takes the node's own place rather than arriving beside
+                // it as a reference to itself.
+                node.kind === "image"
+                  ? { mode: "replace", nodeId: node.id }
+                  : { mode: "reference", nodeId: node.id },
+              )
+            }
+            type="button"
+          >
+            {t("editor:referenceBar.fromAssets")}
+          </button>
+          <button
+            className="reference-add"
+            disabled={importing}
+            onClick={() => localFiles.current?.click()}
+            type="button"
+          >
+            {importing
+              ? t("editor:referenceBar.importing")
+              : t("editor:referenceBar.fromFile")}
+          </button>
+          <input
+            accept={node.kind === "image" ? "image/*" : undefined}
+            aria-label={t("editor:referenceBar.fromFileAria")}
+            hidden
+            multiple={node.kind !== "image"}
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              event.target.value = "";
+              if (files.length === 0) return;
+              setImporting(true);
+              void Promise.resolve(onTakeLocalFiles(files)).finally(() =>
+                setImporting(false),
+              );
+            }}
+            ref={localFiles}
+            type="file"
+          />
+        </div>
       )}
     </div>
   );

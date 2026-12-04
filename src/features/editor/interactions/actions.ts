@@ -2255,6 +2255,35 @@ export async function importFiles(
   return imported;
 }
 
+/**
+ * Files from this machine, filed and put on the canvas where choosing them from
+ * the shelf would have put them: in place of a picture the node holds, or
+ * beside anything else as what it is given.
+ */
+export async function importFilesForNode(
+  nodeId: NodeId,
+  files: File[],
+): Promise<void> {
+  const canvas = activeCanvas();
+  const node = canvas ? findNode(canvas, nodeId) : undefined;
+  if (!node) return;
+  const imported = await importFiles(files);
+  if (imported.length === 0) return;
+  if (node.kind === "image") {
+    // The dialog asks for pictures, but a file of another kind chosen past its
+    // filter would be filed and then silently fail to take the node's place.
+    const { moka } = useProjectStore.getState();
+    const entry = moka ? buildResourceIndex(moka).get(imported[0]) : undefined;
+    if (entry === undefined || kindOfAsset(entry) !== "image") {
+      toastError(i18n.t("editor:interactions.notForImageNode"));
+      return;
+    }
+    await replaceNodeWithAsset(nodeId, imported[0]);
+    return;
+  }
+  await attachAssetsToNode(nodeId, imported);
+}
+
 /** What a node of each kind holds, so a file can be told what it could fill. */
 const NODES_HOLDING_FILES: readonly NodeKind[] = [
   "text",

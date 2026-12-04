@@ -249,9 +249,8 @@ test("a read-aloud ask refused for a missing recording carries the one given", a
     await expect(note).toBeVisible({ timeout: 10_000 });
     await expect(note).toContainText("reference recording");
 
-    // The repair, the way a reader does it: the recording is filed through the
-    // shelf first, because the card's picker offers what the project holds and
-    // has no door of its own for a file on this machine.
+    // The repair, the way a reader does it here: the recording is filed through
+    // the shelf first, then pointed at from the card's own panel.
     await showAssets(page);
     await page.getByLabel("Import files", { exact: true }).setInputFiles({
       name: "voice.wav",

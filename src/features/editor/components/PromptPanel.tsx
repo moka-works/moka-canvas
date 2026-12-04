@@ -45,6 +45,7 @@ import {
   disconnectEdge,
   fitSelectionAction,
   importFiles,
+  importFilesForNode,
   moveInput,
   setNodeGeneration,
 } from "../interactions/actions";
@@ -623,6 +624,9 @@ export function PromptPanel() {
     })();
   };
 
+  /** Files chosen from this machine beside the shelf: filed, then put in place. */
+  const takeLocalFiles = (files: File[]) => importFilesForNode(node.id, files);
+
   /**
    * Brings one of the nodes this node is given into view.
    *
@@ -1075,6 +1079,7 @@ export function PromptPanel() {
               onPoint={(nodeIds) => commit({ referenceNodeIds: nodeIds })}
               onTakeAsset={(assetId) => void takeAsset(assetId)}
               onTakeFiles={takeFiles}
+              onTakeLocalFiles={takeLocalFiles}
               resources={resources}
               // The panel's own reading of where the ask takes its inputs
               // from, rather than the document's: the words just changed and

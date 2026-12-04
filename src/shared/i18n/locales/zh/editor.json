@@ -629,7 +629,10 @@
     "dragToReorder": "拖动以调整顺序",
     "takeOutOfList": "把 {{name}} 移出列表",
     "mentionOrder": "提示词中用 @ 指向的内容会按书写顺序提交",
-    "fromAssets": "从素材…"
+    "fromAssets": "从素材…",
+    "fromFile": "从本地文件…",
+    "fromFileAria": "选择本机上的文件",
+    "importing": "正在读入…"
   },
   "mention": {
     "gone": "一个已不存在的节点",
@@ -846,6 +849,7 @@
     "readBack": "已把 {{name}} 读回为文字",
     "linked": "已关联 {{name}}",
     "importFailed": "导入失败",
+    "notForImageNode": "该文件不是图片，图片节点保持原样",
     "replaced": "已用 {{name}} 替换 {{title}}",
     "showingResult": "正在显示 {{count}} 个结果中的第 {{index}} 个",
     "movedOne": "已移动 1 个节点",

@@ -4414,6 +4414,12 @@ button.danger:hover:not(:disabled) {
   padding: 1px 4px;
 }
 
+.reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .reference-add {
   border-radius: 6px;
   font-size: 11px;
