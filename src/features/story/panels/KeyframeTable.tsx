@@ -68,6 +68,7 @@ import {
 } from "../jobs/plan";
 import {
   actVideoVoiceReference,
+  actVoiceReferencesEnabled,
   voiceReferenceFits,
   voiceReferencesFor,
 } from "../jobs/voiceReferences";
@@ -388,6 +389,7 @@ function KeyframeRow({
   // the ability reads one at all. Read once per row rather than on every
   // keystroke.
   const voiceNames = useMemo(() => {
+    if (!actVoiceReferencesEnabled(act)) return [];
     if (
       !story.elements.some(
         (element) => element.voice?.referenceAssetId !== undefined,

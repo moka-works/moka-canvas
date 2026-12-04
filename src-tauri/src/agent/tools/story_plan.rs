@@ -1727,8 +1727,9 @@ async fn plan_act_videos(
                 None => None,
             };
             let recorded = if piece.has_dialogue() {
-                voice_references_for(
+                act_voice_references(
                     story,
+                    act,
                     piece
                         .keyframes
                         .iter()
@@ -1948,8 +1949,9 @@ async fn plan_keyframe_videos(
                 Some(id) => Some(voice_reference_rule(state, id).await),
                 None => None,
             };
-            let recorded = voice_references_for(
+            let recorded = act_voice_references(
                 story,
+                act,
                 &keyframe.dialogue,
                 &refs,
                 rule.as_ref()
@@ -3192,6 +3194,21 @@ fn voice_references_for<'a>(
     found
 }
 
+/// The recordings a clip travels with: none where the reader turned them off
+/// for the act, and otherwise the speakers of its lines.
+fn act_voice_references<'a>(
+    story: &StoryDocument,
+    act: &StoryAct,
+    lines: impl IntoIterator<Item = &'a crate::domain::story::StoryDialogueLine>,
+    refs: &BTreeMap<String, String>,
+    limit: Option<u32>,
+) -> Vec<(String, String)> {
+    if act.voice_references == Some(false) {
+        return Vec::new();
+    }
+    voice_references_for(story, lines, refs, limit)
+}
+
 /// Put the voice-reference paragraph inside the clip's description, where the
 /// service reads it, and number the recordings in the order they travel.
 fn with_voice_references(prompt: String, voices: &[(String, String)]) -> String {
@@ -3524,6 +3541,22 @@ mod reference_audio_tests {
         assert!(
             prompt.find("Voice references:").unwrap() < prompt.find("overall_soundscape:").unwrap()
         );
+    }
+
+    #[test]
+    fn a_turned_off_act_travels_without_its_speakers_recordings() {
+        let mut story = story();
+        story.chapters[0].acts[0].voice_references = Some(false);
+        let refs = character_refs(&story);
+        let act = &story.chapters[0].acts[0];
+        assert!(act_voice_references(
+            &story,
+            act,
+            act.keyframes.iter().flat_map(|keyframe| &keyframe.dialogue),
+            &refs,
+            None
+        )
+        .is_empty());
     }
 
     #[test]

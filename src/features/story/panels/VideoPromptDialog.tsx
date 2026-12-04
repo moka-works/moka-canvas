@@ -155,6 +155,8 @@ export function VideoPromptDialog({
             seconds: ability.seconds,
           });
     }
+    if (act?.voiceReferences === false && voiceLines.length > 0)
+      return t("story:storyboard.voiceRefsOffNote");
     if (act === undefined || voiceLines.length === 0) return null;
     const outlook = voiceReferenceState(
       live,

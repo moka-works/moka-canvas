@@ -628,6 +628,10 @@ function encodeStoryAct(act: StoryAct): Record<string, unknown> {
   if (act.shotGranularity !== undefined)
     doc.shotGranularity = act.shotGranularity;
   if (act.videoModel !== undefined) doc.videoModel = act.videoModel;
+  // Only the exception is written: an act that has not turned the recordings
+  // off is left to the default.
+  if (act.voiceReferences !== undefined)
+    doc.voiceReferences = act.voiceReferences;
   // A slot that was never made is left out rather than written back empty:
   // the document says which of the two the reader has not asked for yet.
   if (act.voice !== undefined) doc.voice = encodeStorySlot(act.voice);
@@ -2099,6 +2103,8 @@ function decodeStoryAct(value: unknown): StoryAct {
   if (doc.continueFromPrevious === true) act.continueFromPrevious = true;
   const videoModel = optionalString(doc.videoModel);
   if (videoModel !== undefined) act.videoModel = videoModel;
+  if (doc.voiceReferences === true || doc.voiceReferences === false)
+    act.voiceReferences = doc.voiceReferences;
   if (doc.shotGranularity !== undefined)
     act.shotGranularity = fallbackOneOf(
       STORY_SHOT_GRANULARITIES,

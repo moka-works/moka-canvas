@@ -1190,6 +1190,12 @@ export interface StoryAct {
    * its own rather than leaving the step's model to film it.
    */
   videoModel?: string;
+  /**
+   * Whether the speakers' own recordings travel with this act's clips. Absent
+   * means they do wherever the model reads one; false turns them off for the
+   * act, and is ignored where the model cannot read them anyway.
+   */
+  voiceReferences?: boolean;
 }
 
 /** The outline of a chapter as it stood when its board was written. */
@@ -1629,6 +1635,11 @@ export interface StoryActPatch {
   sound?: StoryActSound;
   /** The video model drawn of this act; a null hands it to the step's own. */
   videoModel?: string | null;
+  /**
+   * Whether this act's clips carry its speakers' recordings; false turns them
+   * off, and a null puts the act back to the default of carrying them.
+   */
+  voiceReferences?: boolean | null;
 }
 
 /** The fields a caller may move on a shot, for `updateStoryKeyframe`. */

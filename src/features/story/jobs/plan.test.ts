@@ -2488,6 +2488,28 @@ describe("voice references", () => {
     expect(item.promptContext?.voices).toBeUndefined();
   });
 
+  it("leaves the recording out when the act turned it off", () => {
+    const settings = videoWithVoiceReference(true);
+    useModelStore.setState(settings);
+    const held = withRecording(plannedShot(3_000));
+    held.chapters[0]!.acts[0]!.voiceReferences = false;
+
+    const [item] = planActVideos(held, ids.chapterFirst, [ids.act]);
+    expect(item.inputs?.some((input) => input.role === "referenceAudio")).toBe(
+      false,
+    );
+    expect(item.prompt).not.toContain("Voice references:");
+    expect(item.promptContext?.voices).toBeUndefined();
+
+    const [shot] = planKeyframeVideos(held, ids.chapterFirst, ids.act, [
+      ids.frameFirst,
+    ]);
+    expect(shot.inputs?.some((input) => input.role === "referenceAudio")).toBe(
+      false,
+    );
+    expect(shot.prompt).not.toContain("Voice references:");
+  });
+
   it("leaves the recording out of a clip longer than the converter's window", () => {
     const settings = videoWithVoiceReference(true, 20);
     useModelStore.setState(settings);

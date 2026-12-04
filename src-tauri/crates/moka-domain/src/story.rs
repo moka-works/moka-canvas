@@ -589,6 +589,10 @@ pub struct StoryAct {
     /// its own rather than leaving the step's model to film it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_model: Option<String>,
+    /// Whether this act's clips travel with its speakers' recordings; absent
+    /// means they do wherever the model reads one, and false turns them off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_references: Option<bool>,
 }
 
 /// The outline of a chapter as it stood when its board was written.
@@ -1027,6 +1031,14 @@ pub struct StoryActPatch {
         deserialize_with = "super::deserialize_double_option"
     )]
     pub video_model: Option<Option<String>>,
+    /// Whether this act's clips carry its speakers' recordings; false turns
+    /// them off, and a null puts the act back to the default.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::deserialize_double_option"
+    )]
+    pub voice_references: Option<Option<bool>>,
     /// How this act's clip is made, where it parts from the telling's habit; a
     /// null hands it back to the telling's own.
     #[serde(
@@ -2807,6 +2819,10 @@ pub fn apply_story_command(
                 prop_ids: patch.prop_ids.as_ref().map(|_| act.prop_ids.clone()),
                 sound: patch.sound.as_ref().map(|_| act.sound.clone()),
                 video_model: patch.video_model.as_ref().map(|_| act.video_model.clone()),
+                voice_references: patch
+                    .voice_references
+                    .as_ref()
+                    .map(|_| act.voice_references),
                 shot_granularity: patch
                     .shot_granularity
                     .as_ref()
@@ -2851,6 +2867,9 @@ pub fn apply_story_command(
                     }
                     if let Some(model) = &patch.video_model {
                         held.video_model = model.clone();
+                    }
+                    if let Some(on) = &patch.voice_references {
+                        held.voice_references = *on;
                     }
                     if let Some(granularity) = &patch.shot_granularity {
                         held.shot_granularity = *granularity;
@@ -3355,6 +3374,7 @@ mod outline_revision_tests {
             voice: None,
             music: None,
             video_model: None,
+            voice_references: None,
             transition: None,
         }
     }

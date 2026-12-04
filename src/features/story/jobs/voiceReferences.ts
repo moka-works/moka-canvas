@@ -109,6 +109,15 @@ export function voiceReferencesFor(
   return found;
 }
 
+/**
+ * Whether the act sends its speakers' recordings at all. The default is yes;
+ * only an act that has turned them off refuses, and a model that reads none
+ * makes the question moot.
+ */
+export function actVoiceReferencesEnabled(act: StoryAct): boolean {
+  return act.voiceReferences !== false;
+}
+
 /** What one video model's converter promises about a speaker's recording. */
 export type VoiceReferenceAbility = AudioReferenceAbility;
 

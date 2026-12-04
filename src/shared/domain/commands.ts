@@ -4202,6 +4202,10 @@ function applyOne(
                 if (command.patch.videoModel === null) delete next.videoModel;
                 else if (command.patch.videoModel !== undefined)
                   next.videoModel = command.patch.videoModel;
+                if (command.patch.voiceReferences === null)
+                  delete next.voiceReferences;
+                else if (command.patch.voiceReferences !== undefined)
+                  next.voiceReferences = command.patch.voiceReferences;
                 return next;
               }),
             }

@@ -307,6 +307,10 @@ export function ActCard({
       ),
     ];
   }, [story, act, perShot]);
+  // A reader may send the act without its speakers' recordings: the model
+  // reads the words alone. Only an act with speakers to send carries the
+  // switch; one whose model reads no recording has nothing to turn off.
+  const voiceRefsOff = act.voiceReferences === false;
   // The asks this act's clip is made of, which is also where hand-written
   // words are kept: a piece that is no longer planned simply has none.
   const promptBase = jobKey({
@@ -896,15 +900,26 @@ export function ActCard({
             </span>
 
             {voiceNames.length > 0 && (
-              <span
-                className="story-hint"
+              <button
+                aria-pressed={!voiceRefsOff}
+                className="story-hint story-voice-toggle"
                 data-testid={`story-act-voice-refs-${index}`}
-                title={t("story:storyboard.voiceRefsHint")}
+                onClick={() =>
+                  write({ voiceReferences: voiceRefsOff ? null : false })
+                }
+                title={
+                  voiceRefsOff
+                    ? t("story:storyboard.voiceRefsOffHint")
+                    : t("story:storyboard.voiceRefsHint")
+                }
+                type="button"
               >
-                {t("story:storyboard.voiceRefsShort", {
-                  names: voiceNames.join("、"),
-                })}
-              </span>
+                {voiceRefsOff
+                  ? t("story:storyboard.voiceRefsOff")
+                  : t("story:storyboard.voiceRefsShort", {
+                      names: voiceNames.join("、"),
+                    })}
+              </button>
             )}
 
             {clipPromptDrifted && (

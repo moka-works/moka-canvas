@@ -2134,6 +2134,30 @@ describe("the board commands", () => {
     expect(storyOfFile(cleared).chapters[0].acts[0].plan).toBeUndefined();
   });
 
+  it("turns an act's voice references off, and puts them back with a null", () => {
+    const moka = buildStoryMokaFile();
+    const ids = storyIds();
+    const off = expectRoundTrip(moka, {
+      type: "updateStoryAct",
+      storyId: ids.story,
+      chapterId: ids.chapterFirst,
+      actId: ids.act,
+      patch: { voiceReferences: false },
+    });
+    expect(storyOfFile(off).chapters[0].acts[0].voiceReferences).toBe(false);
+
+    const back = expectRoundTrip(off, {
+      type: "updateStoryAct",
+      storyId: ids.story,
+      chapterId: ids.chapterFirst,
+      actId: ids.act,
+      patch: { voiceReferences: null },
+    });
+    expect(
+      storyOfFile(back).chapters[0].acts[0].voiceReferences,
+    ).toBeUndefined();
+  });
+
   it("marks an act as continuing the one before, and clears the mark", () => {
     const moka = buildStoryMokaFile();
     const ids = storyIds();

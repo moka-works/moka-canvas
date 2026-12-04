@@ -7816,6 +7816,22 @@ body.is-dragging-split {
   margin: 0;
 }
 
+.story-voice-toggle {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.story-voice-toggle:hover {
+  text-decoration: underline;
+}
+
+.story-voice-toggle[aria-pressed="false"] {
+  opacity: 0.7;
+}
+
 .story-callout {
   background: var(--surface);
   border: 1px solid var(--stroke);

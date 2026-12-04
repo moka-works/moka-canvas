@@ -168,6 +168,7 @@ fn act(id: &str) -> StoryAct {
         voice: None,
         music: None,
         video_model: None,
+        voice_references: None,
         transition: None,
     }
 }
@@ -348,6 +349,7 @@ fn story_document() -> MokaFile {
                     voice: None,
                     music: None,
                     video_model: None,
+                    voice_references: None,
                     transition: None,
                 }],
                 revision: 1,
@@ -1417,6 +1419,41 @@ fn takes_a_scene_away_when_the_patch_carries_a_null_for_it() {
         }],
     );
     assert_eq!(story_of(&next).chapters[0].acts[0].scene_id, None);
+}
+
+#[test]
+fn turns_an_acts_voice_references_off_and_puts_them_back() {
+    let moka = story_document();
+    let off = round_trip(
+        &moka,
+        vec![DocumentCommand::UpdateStoryAct {
+            story_id: STORY.into(),
+            chapter_id: CHAPTER_FIRST.into(),
+            act_id: ACT.into(),
+            patch: story::StoryActPatch {
+                voice_references: Some(Some(false)),
+                ..Default::default()
+            },
+        }],
+    );
+    assert_eq!(
+        story_of(&off).chapters[0].acts[0].voice_references,
+        Some(false)
+    );
+
+    let back = round_trip(
+        &off,
+        vec![DocumentCommand::UpdateStoryAct {
+            story_id: STORY.into(),
+            chapter_id: CHAPTER_FIRST.into(),
+            act_id: ACT.into(),
+            patch: story::StoryActPatch {
+                voice_references: Some(None),
+                ..Default::default()
+            },
+        }],
+    );
+    assert_eq!(story_of(&back).chapters[0].acts[0].voice_references, None);
 }
 
 #[test]

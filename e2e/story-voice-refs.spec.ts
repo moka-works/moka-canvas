@@ -142,6 +142,31 @@ test("a clip carries each speaking character's own recording", async ({
     await expect(words).toHaveValue(/Voice references:/);
     await expect(words).toHaveValue(/\(S\d+\)/);
     await expect(words).toHaveValue(/<Audio 1>/);
+
+    // The act's own switch sends the same clip without the recordings, and
+    // puts them back when pressed again.
+    await dialog.getByTestId("story-video-prompt-close").click();
+    await expect(dialog).toBeHidden();
+    const toggle = firstAct.getByTestId("story-act-voice-refs-0");
+    await toggle.click();
+    await expect(toggle).toHaveText("Voice refs: off");
+
+    await firstAct.getByTestId("story-act-video-go-0").click();
+    await expect(
+      dialog.getByTestId("story-video-prompt-voice-refs"),
+    ).toContainText("Voice references are off for this act");
+    await expect(
+      dialog.getByTestId("story-video-prompt-text-0"),
+    ).not.toHaveValue(/Voice references:/);
+    await dialog.getByTestId("story-video-prompt-close").click();
+    await expect(dialog).toBeHidden();
+
+    await toggle.click();
+    await expect(toggle).toContainText(speaker);
+    await firstAct.getByTestId("story-act-video-go-0").click();
+    await expect(
+      dialog.getByTestId("story-video-prompt-voice-refs"),
+    ).toContainText("Voice references travel with the clip");
   } finally {
     forgetHome(home);
   }

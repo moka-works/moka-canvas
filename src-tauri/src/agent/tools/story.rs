@@ -904,6 +904,7 @@ fn act_from(
             voice: None,
             music: None,
             video_model: None,
+            voice_references: None,
             transition: None,
         },
     };
