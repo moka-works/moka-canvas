@@ -198,6 +198,7 @@ fn empty_timeline(id: &str, name: &str) -> TimelineDocument {
         muted: false,
         hidden: false,
         locked: false,
+        collapsed: None,
         gain_db: None,
         solo: None,
         duck_under: None,

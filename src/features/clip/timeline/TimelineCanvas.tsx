@@ -29,6 +29,7 @@ import {
   dropPreview,
   materialOf,
   selectedClips,
+  setTrackFlag,
 } from "../interactions/clipActions";
 import {
   CLICK_SLOP_PX,
@@ -286,6 +287,14 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
         "data-selected-transition-id",
         state.selection.transitionId ?? "",
       );
+      room.setAttribute("data-selected-track-id", state.selectedTrackId ?? "");
+      room.setAttribute(
+        "data-collapsed-track-ids",
+        timeline.tracks
+          .filter((track) => track.collapsed === true)
+          .map((track) => track.id)
+          .join(","),
+      );
       room.setAttribute(
         "data-markers",
         (timeline.markers ?? [])
@@ -469,6 +478,7 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
     // A seam badge and an empty seam's ghost are both things to drag or click
     // along the line, so both wear the same left-right cursor.
     if (hit?.kind === "transition" || hit?.kind === "seam") return "ew";
+    if (hit?.kind === "track") return "pointer";
     if (hit?.kind !== "clip") return "default";
     const track = timeline.tracks.find((row) => row.id === hit.clip.trackId);
     if (track?.locked) return "default";
@@ -490,7 +500,11 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
     for (const clip of timeline.clips) {
       if (!chosen.has(clip.id)) continue;
       const row = rows.find((held) => held.track.id === clip.trackId);
-      if (!row || Math.abs(y - (row.top - viewport.scrollTop + 7)) > 8)
+      if (
+        !row ||
+        row.track.collapsed === true ||
+        Math.abs(y - (row.top - viewport.scrollTop + 7)) > 8
+      )
         continue;
       const inX = xAt(clip.startMs + clip.fadeInMs, view);
       if (Math.abs(x - inX) <= 7) return { clip, edge: "in" };
@@ -1000,6 +1014,12 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
         Math.abs(local.x - gesture.x) >= CLICK_SLOP_PX ||
         Math.abs(local.y - gesture.y) >= CLICK_SLOP_PX;
       if (wandered) return;
+      // A folded strip stands for its row: a click chooses the row, which is
+      // how the trash and the inspector reach a track that is out of the way.
+      if (gesture.hit.kind === "track") {
+        useClipStore.getState().selectTrack(gesture.hit.trackId);
+        return;
+      }
       // A click on a blank stretch seeks where it fell: the ruler is a
       // hand-hold, not the only one, and a crowded stack of rows should not
       // stand between the reader and the clock. A drag from the same blank
@@ -1063,6 +1083,14 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
     const local = localPoint(event);
     if (!local) return;
     const hit = hitAt(local.x, local.y);
+    if (hit?.kind === "track") {
+      // The second press on a folded strip opens its row again; writing words
+      // on it waits for the row to be open.
+      const track = timeline.tracks.find((row) => row.id === hit.trackId);
+      if (track?.collapsed === true)
+        setTrackFlag(timeline, track.id, "collapsed", false);
+      return;
+    }
     if (hit?.kind === "clip") {
       if (hit.clip.kind === "text") editCue(hit.clip);
       return;
@@ -1088,6 +1116,17 @@ export function TimelineCanvas({ timeline, headersRef }: TimelineCanvasProps) {
       hit.kind === "ruler"
     )
       return;
+    if (hit.kind === "track") {
+      // A folded strip has no clips to offer a menu for; the row's own menu
+      // is where Expand and Remove live.
+      useClipStore.getState().selectTrack(hit.trackId);
+      setMenu({
+        x: event.clientX,
+        y: event.clientY,
+        target: { kind: "track", trackId: hit.trackId },
+      });
+      return;
+    }
     if (hit.kind === "clip") {
       const store = useClipStore.getState();
       // The menu acts on the selection, so a piece it landed on that was not

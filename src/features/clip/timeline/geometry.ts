@@ -30,6 +30,8 @@ export const TRACK_HEIGHT: Record<TrackKind, number> = {
   audio: 56,
   text: 36,
 };
+/** A folded row: a thin strip that still shows its clips and can be chosen. */
+export const TRACK_COLLAPSED_HEIGHT = 16;
 export const MIN_CONTENT_MS = 30_000;
 export const TAIL_MS = 4_000;
 /** The badge a seam gets, square, centred on the seam. */
@@ -63,6 +65,8 @@ export type TimelineHit =
   /** A butted seam with nothing on it, where a transition may be laid down. */
   | { kind: "seam"; leader: TimelineClip; follower: TimelineClip }
   | { kind: "ruler" }
+  /** A folded row: the strip can be chosen, but nothing on it can be edited. */
+  | { kind: "track"; trackId: TrackId }
   | { kind: "empty"; trackId: TrackId | null };
 
 /** Which of a block's two edges a pointer is over, when it is over either. */
@@ -138,7 +142,10 @@ export function trackRows(timeline: TimelineDocument): TrackRow[] {
   let top = RULER_H;
   for (let i = timeline.tracks.length - 1; i >= 0; i -= 1) {
     const track = timeline.tracks[i];
-    const height = TRACK_HEIGHT[track.kind];
+    const height =
+      track.collapsed === true
+        ? TRACK_COLLAPSED_HEIGHT
+        : TRACK_HEIGHT[track.kind];
     rows.push({ track, top, height });
     top += height;
   }
@@ -294,6 +301,10 @@ export function hitTest(
       point.y >= candidate.top && point.y < candidate.top + candidate.height,
   );
   if (!row) return { kind: "empty", trackId: null };
+  // A folded row is one thin strip: it can be chosen as a row, but its clips,
+  // seams and badges are not targets while it stays folded.
+  if (row.track.collapsed === true)
+    return { kind: "track", trackId: row.track.id };
   const onTrack = timeline.clips.filter(
     (clip) => clip.trackId === row.track.id,
   );

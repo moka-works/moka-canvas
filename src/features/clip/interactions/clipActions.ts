@@ -91,6 +91,21 @@ function isLocked(timeline: TimelineDocument, clip: TimelineClip): boolean {
   return trackOf(timeline, clip.trackId)?.locked === true;
 }
 
+/** A folded row is not open to edits until it is expanded. */
+function isFolded(timeline: TimelineDocument, clip: TimelineClip): boolean {
+  return trackOf(timeline, clip.trackId)?.collapsed === true;
+}
+
+/** Says a folded row's clips were not touched, and answers true when it said so. */
+function refuseFolded(
+  timeline: TimelineDocument,
+  clips: TimelineClip[],
+): boolean {
+  if (!clips.some((clip) => isFolded(timeline, clip))) return false;
+  toast("error", i18n.t("clip:actions.trackCollapsed"));
+  return true;
+}
+
 /** A list cut into the batches one command may land. */
 function inBatches<T>(items: T[], size: number = MAX_CLIPS_PER_COMMAND): T[][] {
   const batches: T[][] = [];
@@ -129,6 +144,7 @@ export function clipsCrossingPlayhead(
     return (
       track !== null &&
       !track.locked &&
+      track.collapsed !== true &&
       clip.startMs < ms &&
       ms < clip.startMs + clip.durationMs
     );
@@ -241,8 +257,17 @@ export function clickSelection(
 export function selectAll(): void {
   const timeline = activeTimeline();
   if (!timeline) return;
+  // A folded row is not open for editing, so a select-all does not reach its
+  // clips: the next Delete must not take what the reader cannot see framed.
+  const folded = new Set(
+    timeline.tracks
+      .filter((track) => track.collapsed === true)
+      .map((track) => track.id),
+  );
   useClipStore.getState().select({
-    clipIds: timeline.clips.map((clip) => clip.id),
+    clipIds: timeline.clips
+      .filter((clip) => !folded.has(clip.trackId))
+      .map((clip) => clip.id),
     transitionId: null,
   });
 }
@@ -752,6 +777,7 @@ export function rippleDeleteSelection(): void {
   const { selection } = useClipStore.getState();
   const clips = selectedClips(timeline, selection);
   if (clips.length === 0) return;
+  if (refuseFolded(timeline, clips)) return;
   if (clips.some((clip) => isLocked(timeline, clip))) {
     toast("error", i18n.t("clip:actions.trackLocked"));
     return;
@@ -782,7 +808,8 @@ export function pasteAtPlayhead(): void {
     (each) => each.id === clipboardTimelineId,
   );
   const trackFor = (trackId: TrackId): TrackId | null => {
-    if (timeline.tracks.some((track) => track.id === trackId)) return trackId;
+    const same = timeline.tracks.find((track) => track.id === trackId);
+    if (same && same.collapsed !== true) return same.id;
     const sourceTrack = source?.tracks.find((track) => track.id === trackId);
     if (!sourceTrack) return null;
     const ofKind = source!.tracks.filter(
@@ -790,7 +817,7 @@ export function pasteAtPlayhead(): void {
     );
     const order = ofKind.findIndex((track) => track.id === trackId);
     const choices = timeline.tracks.filter(
-      (track) => track.kind === sourceTrack.kind,
+      (track) => track.kind === sourceTrack.kind && track.collapsed !== true,
     );
     return (choices[order] ?? choices[0])?.id ?? null;
   };
@@ -866,6 +893,7 @@ export function insertTimelineAt(
   const used = new Set(source.clips.map((clip) => clip.trackId));
   const spare = new Map<TrackKind, TimelineTrack[]>();
   for (const track of target.tracks) {
+    if (track.collapsed === true) continue;
     const rows = spare.get(track.kind) ?? [];
     rows.push(track);
     spare.set(track.kind, rows);
@@ -984,6 +1012,10 @@ function landOnTrack(
     toast("error", i18n.t("clip:actions.trackLocked"));
     return null;
   }
+  if (track.collapsed === true) {
+    toast("error", i18n.t("clip:actions.trackCollapsed"));
+    return null;
+  }
   if (!trackAccepts(track, kind)) {
     toast("error", kindMismatch(kind));
     return null;
@@ -1058,7 +1090,13 @@ export function dropPreview(
   const track = trackId === null ? null : trackOf(timeline, trackId);
   if (!track) return null;
   const kind = clipKindFor(entry);
-  if (kind === null || track.locked || !trackAccepts(track, kind)) return null;
+  if (
+    kind === null ||
+    track.locked ||
+    track.collapsed === true ||
+    !trackAccepts(track, kind)
+  )
+    return null;
   const landed = landingMs(timeline, startMs);
   const clip = createClipFromAsset(entry, track.id, landed.startMs);
   const endMs = clip.startMs + clip.durationMs;
@@ -1125,7 +1163,8 @@ export function firstAcceptingTrack(
   // last track and the first row that takes the kind is found from the end.
   for (let i = timeline.tracks.length - 1; i >= 0; i -= 1) {
     const track = timeline.tracks[i];
-    if (!track.locked && trackAccepts(track, kind)) return track;
+    if (!track.locked && track.collapsed !== true && trackAccepts(track, kind))
+      return track;
   }
   return null;
 }
@@ -1521,12 +1560,17 @@ export function splitSelectionAtPlayhead(): void {
 export function deleteSelection(): void {
   const timeline = activeTimeline();
   if (!timeline) return;
-  const { selection } = useClipStore.getState();
+  const { selection, selectedTrackId } = useClipStore.getState();
   const clips = selectedClips(timeline, selection);
   const seam =
     timeline.transitions.find((each) => each.id === selection.transitionId) ??
     null;
-  if (clips.length === 0 && !seam) return;
+  if (clips.length === 0 && !seam) {
+    // With no clip or seam chosen, the trash stands for the chosen row.
+    if (selectedTrackId !== null) requestRemoveTrack(timeline, selectedTrackId);
+    return;
+  }
+  if (refuseFolded(timeline, clips)) return;
   if (clips.some((clip) => isLocked(timeline, clip))) {
     toast("error", i18n.t("clip:actions.trackLocked"));
     return;
@@ -1571,6 +1615,7 @@ export function duplicateSelection(): void {
   const { selection } = useClipStore.getState();
   const clips = selectedClips(timeline, selection);
   if (clips.length === 0) return;
+  if (refuseFolded(timeline, clips)) return;
   if (clips.some((clip) => isLocked(timeline, clip))) {
     toast("error", i18n.t("clip:actions.trackLocked"));
     return;
@@ -1718,13 +1763,14 @@ export function materialHoldsSound(clip: TimelineClip): boolean {
 }
 
 /** One switch of a row's own state, as one step of history. */
-export type TrackFlag = "muted" | "hidden" | "locked" | "solo";
+export type TrackFlag = "muted" | "hidden" | "locked" | "solo" | "collapsed";
 
 const FLAG_TITLES: Record<TrackFlag, [string, string]> = {
   muted: ["clip:history.unmuteTrack", "clip:history.muteTrack"],
   hidden: ["clip:history.showTrack", "clip:history.hideTrack"],
   locked: ["clip:history.unlockTrack", "clip:history.lockTrack"],
   solo: ["clip:history.unsoloTrack", "clip:history.soloTrack"],
+  collapsed: ["clip:history.expandTrack", "clip:history.collapseTrack"],
 };
 
 export function setTrackFlag(
@@ -1740,8 +1786,10 @@ export function setTrackFlag(
         ? { hidden: value }
         : flag === "solo"
           ? { solo: value }
-          : { locked: value };
-  execute(i18n.t(FLAG_TITLES[flag][value ? 1 : 0]), [
+          : flag === "collapsed"
+            ? { collapsed: value }
+            : { locked: value };
+  const done = execute(i18n.t(FLAG_TITLES[flag][value ? 1 : 0]), [
     {
       type: "updateTrack",
       timelineId: timeline.id,
@@ -1749,6 +1797,36 @@ export function setTrackFlag(
       patch,
     },
   ]);
+  if (done && flag === "collapsed" && value) {
+    // A folded row is not being edited: a choice or a session that stood for
+    // something on it is let go, so no hidden field keeps writing under it.
+    const state = useClipStore.getState();
+    const onTrack = new Set(
+      timeline.clips
+        .filter((clip) => clip.trackId === trackId)
+        .map((clip) => clip.id),
+    );
+    const seam = timeline.transitions.find(
+      (transition) => transition.id === state.selection.transitionId,
+    );
+    const leader = seam
+      ? timeline.clips.find((clip) => clip.id === seam.afterClipId)
+      : undefined;
+    const follower = leader ? followerOf(timeline, leader) : null;
+    const transitionTouches =
+      leader?.trackId === trackId || follower?.trackId === trackId;
+    if (
+      state.selection.clipIds.some((id) => onTrack.has(id)) ||
+      transitionTouches
+    )
+      state.select({ clipIds: [], transitionId: null });
+    const cue = state.cueEditor;
+    if (
+      cue !== null &&
+      (cue.kind === "new" ? cue.trackId === trackId : onTrack.has(cue.clipId))
+    )
+      state.setCueEditor(null);
+  }
 }
 
 /** A row's own level, clamped to what the document allows. */
@@ -1852,9 +1930,81 @@ export function removeTrack(
   timeline: TimelineDocument,
   trackId: TrackId,
 ): void {
-  execute(i18n.t("clip:history.removeTrack"), [
+  const done = execute(i18n.t("clip:history.removeTrack"), [
     { type: "removeTrack", timelineId: timeline.id, trackId },
   ]);
+  if (done) useClipStore.getState().selectTrack(null);
+}
+
+/**
+ * Asks to take a row out, whatever it holds.
+ *
+ * An empty row goes at once the way its menu always did. A row that still
+ * holds clips asks first, since the clips go with it; the question is held in
+ * the store so the toolbar, a key and the menus all open the same one.
+ */
+export function requestRemoveTrack(
+  timeline: TimelineDocument,
+  trackId: TrackId,
+): void {
+  const track = trackOf(timeline, trackId);
+  if (!track) return;
+  if (track.locked) {
+    toast("error", i18n.t("clip:actions.trackLocked"));
+    return;
+  }
+  if (!timeline.clips.some((clip) => clip.trackId === trackId)) {
+    removeTrack(timeline, trackId);
+    return;
+  }
+  useClipStore
+    .getState()
+    .setPendingTrackRemoval({ timelineId: timeline.id, trackId });
+}
+
+/**
+ * Takes a row and everything on it out, after the reader has said yes.
+ *
+ * The clips go first, in the batches one command may hold; any row that was
+ * ducking under this one lets go; the empty row follows. One undo brings the
+ * row, its clips and the ducking back together.
+ */
+export function removeTrackWithClips(
+  timeline: TimelineDocument,
+  trackId: TrackId,
+): void {
+  const track = trackOf(timeline, trackId);
+  if (!track) return;
+  if (track.locked) {
+    toast("error", i18n.t("clip:actions.trackLocked"));
+    return;
+  }
+  const clipIds = timeline.clips
+    .filter((clip) => clip.trackId === trackId)
+    .map((clip) => clip.id);
+  const commands: DocumentCommand[] = [];
+  for (const batch of inBatches(clipIds)) {
+    commands.push({
+      type: "removeClips",
+      timelineId: timeline.id,
+      clipIds: batch,
+    });
+  }
+  for (const other of timeline.tracks) {
+    if (other.id !== trackId && other.duckUnder === trackId) {
+      commands.push({
+        type: "updateTrack",
+        timelineId: timeline.id,
+        trackId: other.id,
+        patch: { clearDuckUnder: true },
+      });
+    }
+  }
+  commands.push({ type: "removeTrack", timelineId: timeline.id, trackId });
+  const done = execute(i18n.t("clip:history.removeTrack"), commands);
+  if (!done) return;
+  useClipStore.getState().select({ clipIds: [], transitionId: null });
+  useClipStore.getState().setPendingTrackRemoval(null);
 }
 
 /**
@@ -1869,6 +2019,7 @@ export function alignSelection(mode: AlignMode): void {
   const timeline = activeTimeline();
   if (!timeline) return;
   const clips = selectedClips(timeline, useClipStore.getState().selection);
+  if (refuseFolded(timeline, clips)) return;
   if (clips.some((clip) => isLocked(timeline, clip))) {
     toast("error", i18n.t("clip:actions.trackLocked"));
     return;

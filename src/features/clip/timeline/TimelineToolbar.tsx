@@ -45,6 +45,7 @@ export function TimelineToolbar({ timeline }: TimelineToolbarProps) {
   const viewportPx = useClipStore((state) => state.viewportPx);
   const playheadMs = useClipStore((state) => state.playheadMs);
   const selection = useClipStore((state) => state.selection);
+  const selectedTrackId = useClipStore((state) => state.selectedTrackId);
   const zoomBy = useClipStore((state) => state.zoomBy);
   const zoomTo = useClipStore((state) => state.zoomTo);
   const fit = useClipStore((state) => state.fit);
@@ -59,7 +60,8 @@ export function TimelineToolbar({ timeline }: TimelineToolbarProps) {
 
   const splitsHere = clipsCrossingPlayhead(timeline, playheadMs).length > 0;
   const hasClips = selection.clipIds.length > 0;
-  const hasSelection = hasClips || selection.transitionId !== null;
+  const hasSelection =
+    hasClips || selection.transitionId !== null || selectedTrackId !== null;
 
   return (
     <div className="clip-tl-toolbar">

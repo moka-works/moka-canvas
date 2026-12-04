@@ -212,6 +212,10 @@ export function editCue(clip: TimelineClip): void {
     toast("error", i18n.t("clip:actions.trackLocked"));
     return;
   }
+  if (track?.collapsed === true) {
+    toast("error", i18n.t("clip:actions.trackCollapsed"));
+    return;
+  }
   const store = useClipStore.getState();
   store.select({ clipIds: [clip.id], transitionId: null });
   if (
@@ -233,7 +237,7 @@ export function editCue(clip: TimelineClip): void {
 // ---------------------------------------------------------------------------
 
 /** Why a new cue cannot land where it was asked to, in the room's own terms. */
-export type CueWindowRefusal = "locked" | "full" | "noRoom";
+export type CueWindowRefusal = "locked" | "folded" | "full" | "noRoom";
 
 export type CueWindowPlan =
   | {
@@ -263,6 +267,7 @@ export function cueWindowAt(
   const track = timeline.tracks.find((row) => row.id === trackId);
   if (!track || track.kind !== "text") return { ok: false, reason: "noRoom" };
   if (track.locked) return { ok: false, reason: "locked" };
+  if (track.collapsed === true) return { ok: false, reason: "folded" };
   if (timeline.clips.length >= MAX_CLIPS_PER_TIMELINE)
     return { ok: false, reason: "full" };
   const fps = timeline.settings.fps;
@@ -321,6 +326,7 @@ export function cueStyleAt(
 /** What the room says when a new cue is refused. */
 function cueRefusal(reason: CueWindowRefusal): string {
   if (reason === "locked") return i18n.t("clip:actions.trackLocked");
+  if (reason === "folded") return i18n.t("clip:actions.trackCollapsed");
   if (reason === "full")
     return i18n.t("clip:subtitles.clipLimit", {
       max: MAX_CLIPS_PER_TIMELINE,
@@ -468,7 +474,9 @@ export function srtImportPlan(
   const target =
     placement === "newTrack"
       ? null
-      : (timeline.tracks.find((track) => track.kind === "text") ?? null);
+      : (timeline.tracks.find(
+          (track) => track.kind === "text" && track.collapsed !== true,
+        ) ?? null);
   if (target) {
     for (const cue of aligned) {
       const collision = timeline.clips.some(

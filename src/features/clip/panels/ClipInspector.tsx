@@ -9,6 +9,7 @@ import { useClipStore } from "../stores/clipStore";
 import { ClipFields } from "../inspector/ClipFields";
 import { MediaCard } from "../inspector/MediaCard";
 import { TimelineCard } from "../inspector/TimelineCard";
+import { TrackCard } from "../inspector/TrackCard";
 import { TransitionCard } from "../inspector/TransitionCard";
 
 /**
@@ -41,13 +42,27 @@ export function ClipInspector() {
   const moka = useProjectStore((state) => state.moka);
   const activeTimelineId = useClipStore((state) => state.activeTimelineId);
   const selection = useClipStore((state) => state.selection);
+  const selectedTrackId = useClipStore((state) => state.selectedTrackId);
   const mediaSelection = useClipStore((state) => state.mediaSelection);
 
   const timeline =
     (moka?.timelines ?? []).find((each) => each.id === activeTimelineId) ??
     null;
   const chosen = new Set(selection.clipIds);
-  const clips = (timeline?.clips ?? []).filter((clip) => chosen.has(clip.id));
+  // A folded row's clips are not open to edits, so they are not handed the
+  // fields that would write them; the row's own card stands for the track.
+  const folded = new Set(
+    (timeline?.tracks ?? [])
+      .filter((track) => track.collapsed === true)
+      .map((track) => track.id),
+  );
+  const clips = (timeline?.clips ?? []).filter(
+    (clip) => chosen.has(clip.id) && !folded.has(clip.trackId),
+  );
+  const selectedTrack =
+    timeline && selectedTrackId
+      ? (timeline.tracks.find((track) => track.id === selectedTrackId) ?? null)
+      : null;
   const transition =
     timeline && selection.transitionId
       ? (timeline.transitions.find(
@@ -89,6 +104,12 @@ export function ClipInspector() {
         <TransitionCard timeline={timeline} transition={transition} />
       ) : timeline && clips.length > 0 ? (
         <ClipFields clips={clips} timeline={timeline} />
+      ) : timeline && selectedTrack ? (
+        <TrackCard
+          key={selectedTrack.id}
+          timeline={timeline}
+          track={selectedTrack}
+        />
       ) : entry ? (
         <MediaCard entry={entry} key={entry.id} timeline={timeline} />
       ) : timeline ? (

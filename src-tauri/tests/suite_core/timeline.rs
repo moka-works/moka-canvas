@@ -167,6 +167,7 @@ fn track(id: &str, kind: TrackKind, name: &str) -> TimelineTrack {
         muted: false,
         hidden: false,
         locked: false,
+        collapsed: None,
         gain_db: None,
         solo: None,
         duck_under: None,
@@ -684,6 +685,34 @@ fn locks_a_track_and_the_undo_unlocks_it() {
         .find(|track| track.id == VIDEO_TRACK)
         .unwrap();
     assert!(video.locked);
+}
+
+#[test]
+fn folds_a_track_without_touching_its_clips_or_the_undo() {
+    let moka = timeline_fixture();
+    let clips_before = moka.timelines.as_ref().unwrap()[0].clips.len();
+    let next = round_trip(
+        &moka,
+        vec![DocumentCommand::UpdateTrack {
+            timeline_id: TIMELINE.into(),
+            track_id: VIDEO_TRACK.into(),
+            patch: TrackPatch {
+                collapsed: Some(true),
+                ..Default::default()
+            },
+        }],
+    );
+    let video = next.timelines.as_ref().unwrap()[0]
+        .tracks
+        .iter()
+        .find(|track| track.id == VIDEO_TRACK)
+        .unwrap();
+    assert_eq!(video.collapsed, Some(true));
+    // Folding is a view: the clips are still on the row and still in the cut.
+    assert_eq!(
+        next.timelines.as_ref().unwrap()[0].clips.len(),
+        clips_before
+    );
 }
 
 #[test]

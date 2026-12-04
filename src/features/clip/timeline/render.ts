@@ -314,9 +314,40 @@ function drawClips(
       if (rect.x + rect.width < 0 || rect.x > width) continue;
       ctx.save();
       ctx.globalAlpha = row.track.hidden ? 0.45 : 1;
-      drawClip(ctx, clip, rect, model, palette, row.track.muted);
+      if (row.track.collapsed === true)
+        drawFoldedClip(ctx, clip, rect, model, palette, row.track.muted);
+      else drawClip(ctx, clip, rect, model, palette, row.track.muted);
       ctx.restore();
     }
+  }
+}
+
+/**
+ * A clip on a folded row: a thin band of the block's own colour, wide enough
+ * to read where it starts and ends and too short to carry words, a waveform,
+ * pictures or a transition badge.
+ */
+function drawFoldedClip(
+  ctx: CanvasRenderingContext2D,
+  clip: TimelineClip,
+  rect: { x: number; y: number; width: number; height: number },
+  model: TimelineRenderModel,
+  palette: TimelinePalette,
+  rowMuted: boolean,
+): void {
+  const selected = model.selection.clipIds.includes(clip.id);
+  const silent = clip.kind === "audio" && (clip.muted || rowMuted);
+  const fill = silent ? palette.clipMuted : palette.clip[clip.kind];
+  const height = Math.max(3, Math.min(6, rect.height - 6));
+  const y = rect.y + (rect.height - height) / 2;
+  ctx.beginPath();
+  ctx.roundRect(rect.x, y, rect.width, height, 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (selected) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = palette.selection;
+    ctx.stroke();
   }
 }
 
@@ -621,7 +652,7 @@ function drawTransitions(
     );
     if (!leader) continue;
     const row = rows.find((candidate) => candidate.track.id === leader.trackId);
-    if (!row) continue;
+    if (!row || row.track.collapsed === true) continue;
     const centreY = row.top + row.height / 2 - scrollTopPx;
     if (centreX < -half || centreX > width + half) continue;
     if (centreY < -half || centreY > height + half) continue;
@@ -697,7 +728,7 @@ function drawSeamGhost(
   )
     return;
   const row = rows.find((candidate) => candidate.track.id === leader.trackId);
-  if (!row) return;
+  if (!row || row.track.collapsed === true) return;
   const { width, height, scrollTopPx } = model.viewport;
   const x = xAt(follower.startMs, model.view);
   const y = row.top + row.height / 2 - scrollTopPx;

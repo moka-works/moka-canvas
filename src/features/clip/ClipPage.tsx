@@ -22,6 +22,7 @@ import { ClipSide } from "./panels/ClipSide";
 import { ExportDialog } from "./panels/ExportDialog";
 import { InsertTimelineDialog } from "./panels/InsertTimelineDialog";
 import { LevelsDialog } from "./panels/LevelsDialog";
+import { RemoveTrackDialog } from "./panels/RemoveTrackDialog";
 import { SilenceDialog } from "./panels/SilenceDialog";
 import { PreviewStage } from "./panels/PreviewStage";
 import { TimelineArea } from "./panels/TimelineArea";
@@ -130,6 +131,33 @@ export function ClipPage() {
     }
   }, [moka]);
 
+  // A chosen row or a removal question that the document no longer holds is
+  // dropped here: an undo, another window or the question's own confirm can
+  // take the track out from under it.
+  useEffect(() => {
+    const state = useClipStore.getState();
+    const timeline = (moka?.timelines ?? []).find(
+      (each) => each.id === activeTimelineId,
+    );
+    if (
+      state.selectedTrackId !== null &&
+      !timeline?.tracks.some((track) => track.id === state.selectedTrackId)
+    )
+      state.selectTrack(null);
+    if (state.pendingTrackRemoval !== null) {
+      const pending = state.pendingTrackRemoval;
+      const cut = (moka?.timelines ?? []).find(
+        (each) => each.id === pending.timelineId,
+      );
+      if (
+        !cut ||
+        !cut.tracks.some((track) => track.id === pending.trackId) ||
+        !cut.clips.some((clip) => clip.trackId === pending.trackId)
+      )
+        state.setPendingTrackRemoval(null);
+    }
+  }, [moka, activeTimelineId]);
+
   /**
    * Going home from here puts the project down first.
    *
@@ -213,6 +241,7 @@ export function ClipPage() {
       {newTimelineOpen && <TimelineDialog />}
       {exportOpen && <ExportDialog />}
       <LevelsDialog />
+      <RemoveTrackDialog />
       <SilenceDialog />
       <InsertTimelineDialog />
       {/* The project's shelf, reached from the cut's own column: choosing

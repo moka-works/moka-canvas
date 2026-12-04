@@ -2368,6 +2368,10 @@ pub fn apply_timeline_command(
             if patch.locked.is_some() {
                 previous.locked = Some(track.locked);
             }
+            if patch.collapsed.is_some() {
+                previous.collapsed = track.collapsed;
+                previous.clear_collapsed = Some(track.collapsed.is_none());
+            }
             if patch.gain_db.is_some() || patch.clear_gain_db == Some(true) {
                 previous.gain_db = track.gain_db;
                 previous.clear_gain_db = Some(track.gain_db.is_none());
@@ -2418,6 +2422,11 @@ pub fn apply_timeline_command(
                     }
                     if let Some(locked) = patch.locked {
                         updated.locked = locked;
+                    }
+                    if patch.clear_collapsed == Some(true) {
+                        updated.collapsed = None;
+                    } else if patch.collapsed.is_some() {
+                        updated.collapsed = patch.collapsed;
                     }
                     if patch.clear_gain_db == Some(true) {
                         updated.gain_db = None;

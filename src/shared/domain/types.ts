@@ -236,6 +236,11 @@ export interface TimelineTrack {
   muted: boolean;
   hidden: boolean;
   locked: boolean;
+  /**
+   * Folded to a thin strip. A viewing rule: the row's clips still play and
+   * export, but the room does not edit them until the row is expanded.
+   */
+  collapsed?: boolean;
   /** The row's own level in dB; absent means 0. */
   gainDb?: number;
   /** While any row is soloed, only soloed rows are heard. */
@@ -1916,11 +1921,13 @@ export type DocumentCommand =
           | "muted"
           | "hidden"
           | "locked"
+          | "collapsed"
           | "gainDb"
           | "solo"
           | "duckUnder"
         >
       > & {
+        clearCollapsed?: boolean;
         clearGainDb?: boolean;
         clearSolo?: boolean;
         clearDuckUnder?: boolean;

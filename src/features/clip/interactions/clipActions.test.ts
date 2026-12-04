@@ -51,6 +51,7 @@ import {
   pasteAtPlayhead,
   rangeBetween,
   removeTrack,
+  removeTrackWithClips,
   reverseSelection,
   rippleDeleteSelection,
   rippleTrimToPlayhead,
@@ -78,6 +79,8 @@ beforeEach(() => {
   useClipStore.setState({
     activeTimelineId: null,
     selection: { clipIds: [], transitionId: null },
+    selectedTrackId: null,
+    pendingTrackRemoval: null,
     playheadMs: 0,
     placement: "insert",
     rippleScope: "all",
@@ -1002,6 +1005,79 @@ describe("the rows themselves", () => {
     expect(cut().tracks).toHaveLength(3);
     expect(messages()).toEqual(["That track still holds clips"]);
     expect(entryCount()).toBe(0);
+  });
+
+  it("folds a row and lets go of the choice that stood for its clips", () => {
+    const ids = timelineIds();
+    const original = open(buildTimelineMokaFile(), {
+      timelineId: ids.timeline,
+      clipIds: [ids.videoClip],
+    });
+    setTrackFlag(cut(), ids.videoTrack, "collapsed", true);
+    expect(cut().tracks.find((row) => row.id === ids.videoTrack)).toMatchObject(
+      { collapsed: true },
+    );
+    expect(useClipStore.getState().selection.clipIds).toEqual([]);
+    expect(entryCount()).toBe(1);
+
+    undo();
+    expect(useProjectStore.getState().moka).toEqual(original);
+    expect(
+      cut().tracks.find((row) => row.id === ids.videoTrack)?.collapsed,
+    ).toBeUndefined();
+  });
+
+  it("does not sweep a folded row into a select-all", () => {
+    const ids = timelineIds();
+    open(buildTimelineMokaFile(), { timelineId: ids.timeline });
+    setTrackFlag(cut(), ids.videoTrack, "collapsed", true);
+    selectAll();
+    expect(useClipStore.getState().selection.clipIds).toEqual([]);
+  });
+
+  it("deletes a chosen empty row with the trash", () => {
+    const ids = timelineIds();
+    open(buildTimelineMokaFile(), { timelineId: ids.timeline });
+    addTrackOfKind(cut(), "audio");
+    const added = cut().tracks.find((row) => row.name === "Audio 2")!;
+    const before = entryCount();
+    useClipStore.getState().selectTrack(added.id);
+    deleteSelection();
+    expect(cut().tracks.some((row) => row.id === added.id)).toBe(false);
+    expect(useClipStore.getState().selectedTrackId).toBeNull();
+    expect(entryCount()).toBe(before + 1);
+  });
+
+  it("asks before taking a row that still holds clips", () => {
+    const ids = timelineIds();
+    open(buildTimelineMokaFile(), { timelineId: ids.timeline });
+    useClipStore.getState().selectTrack(ids.videoTrack);
+    deleteSelection();
+    expect(useClipStore.getState().pendingTrackRemoval).toEqual({
+      timelineId: ids.timeline,
+      trackId: ids.videoTrack,
+    });
+    expect(cut().tracks.some((row) => row.id === ids.videoTrack)).toBe(true);
+    expect(entryCount()).toBe(0);
+  });
+
+  it("takes a confirmed row and its clips in one undoable step", () => {
+    const ids = timelineIds();
+    const original = open(buildTimelineMokaFile(), {
+      timelineId: ids.timeline,
+    });
+    useClipStore.getState().selectTrack(ids.videoTrack);
+    removeTrackWithClips(cut(), ids.videoTrack);
+    expect(cut().tracks.some((row) => row.id === ids.videoTrack)).toBe(false);
+    expect(cut().clips.some((clip) => clip.trackId === ids.videoTrack)).toBe(
+      false,
+    );
+    expect(useClipStore.getState().selectedTrackId).toBeNull();
+    expect(entryCount()).toBe(1);
+
+    undo();
+    expect(useProjectStore.getState().moka).toEqual(original);
+    expect(cut().clips.some((clip) => clip.id === ids.videoClip)).toBe(true);
   });
 
   it("renames a row, and does nothing at all for a name that is not one", () => {

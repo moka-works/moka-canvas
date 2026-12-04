@@ -195,6 +195,17 @@ describe("whether a group may change rows", () => {
     expect(resolveRowDelta(rows, [a, sound], 0)).toBe(0);
   });
 
+  it("keeps the row when the destination is folded", () => {
+    const timeline = cut();
+    const folded = track("Video 2", "video");
+    folded.collapsed = true;
+    timeline.tracks = [...timeline.tracks, folded];
+    const rows = trackRows(timeline);
+    const video = timeline.tracks[0];
+    const a = clipOn(video, { id: "a", startMs: 0, durationMs: 1_000 });
+    expect(resolveRowDelta(rows, [a], -3)).toBe(0);
+  });
+
   it("moves the whole group when every block has a row", () => {
     const timeline = cut();
     const second = track("Video 2", "video");
@@ -394,6 +405,21 @@ describe("the rectangle a marquee draws", () => {
     // A runs 0–240 and is caught; B starts at 210 and is not; the rows above
     // are outside the rectangle entirely.
     expect(caught).toEqual([cutFixtureIds().clipA]);
+  });
+
+  it("leaves a folded row's clips out of the sweep", () => {
+    const timeline = cut();
+    timeline.tracks.find((row) => row.kind === "video")!.collapsed = true;
+    const rows = trackRows(timeline);
+    const videoRow = rows.find((row) => row.track.kind === "video")!;
+    expect(
+      clipsInRect(timeline, rows, VIEW, {
+        x: 0,
+        y: videoRow.top,
+        width: 200,
+        height: videoRow.height,
+      }),
+    ).toEqual([]);
   });
 
   it("catches nothing with a rectangle that covers no ground", () => {

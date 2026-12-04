@@ -58,6 +58,8 @@ beforeEach(() => {
     activeTimelineId: null,
     face: "cut",
     selection: { clipIds: [], transitionId: null },
+    selectedTrackId: null,
+    pendingTrackRemoval: null,
     adjustDraft: null,
     textDraft: null,
     cueEditor: null,
@@ -152,6 +154,36 @@ describe("what the cutting room is looking at", () => {
       clipIds: [],
       transitionId: "transition-a",
     });
+  });
+
+  it("chooses a track's header and lets go of the clips it was about", () => {
+    store().select({ clipIds: ["clip-a"] });
+    store().selectMedia("asset-a");
+    store().selectTrack("track-a");
+    expect(store().selectedTrackId).toBe("track-a");
+    expect(store().selection).toEqual({ clipIds: [], transitionId: null });
+    expect(store().mediaSelection).toBeNull();
+
+    // Choosing a clip or a file again leaves the header behind.
+    store().select({ clipIds: ["clip-a"] });
+    expect(store().selectedTrackId).toBeNull();
+    store().selectTrack("track-a");
+    store().selectMedia("asset-a");
+    expect(store().selectedTrackId).toBeNull();
+  });
+
+  it("drops the chosen row when the timeline changes", () => {
+    const moka = project("track-switch", 2);
+    open(moka);
+    store().setActiveTimeline(moka.timelines![0].id);
+    store().selectTrack("track-a");
+    store().setPendingTrackRemoval({
+      timelineId: moka.timelines![0].id,
+      trackId: "track-a",
+    });
+    store().setActiveTimeline(moka.timelines![1].id);
+    expect(store().selectedTrackId).toBeNull();
+    expect(store().pendingTrackRemoval).toBeNull();
   });
 
   it("opens and closes the new-timeline question", () => {

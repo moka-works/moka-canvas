@@ -978,3 +978,122 @@ test("the right-click menu inserts a video into the nearest gap", async ({
 
   forgetHome(home);
 });
+
+test("a track header chooses its row, and the trash takes an empty one out", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Editing Track Select");
+  await newTimeline(page, "Timeline 1");
+
+  // A second audio row is the one this test takes out: it holds nothing, so
+  // the trash acts at once and leaves the cut's own rows alone.
+  await page.getByTestId("track-add").click();
+  await page
+    .getByRole("menu", { name: "Add track" })
+    .getByRole("menuitem", { name: "Audio track", exact: true })
+    .click();
+  await expect(timeline(page)).toHaveAttribute("data-track-count", "4");
+  const row = page.locator(".clip-tl-header-row").filter({
+    has: page.locator(".clip-tl-track-name", { hasText: /^Audio 2$/ }),
+  });
+  await row.click({ position: { x: 40, y: 10 } });
+  await expect(row).toHaveClass(/is-selected/);
+  // The row's name keeps room beside its fold even when the switches wrap.
+  const name = row.locator(".clip-tl-track-name");
+  await expect(name).toBeVisible();
+  expect((await name.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+  await expect(row.getByTestId("track-mute")).toBeVisible();
+  const trash = page.getByTestId("clip-delete");
+  await expect(trash).toBeEnabled();
+
+  await trash.click();
+  await expect(timeline(page)).toHaveAttribute("data-track-count", "3");
+  await expect(row).toHaveCount(0);
+
+  forgetHome(home);
+});
+
+test("a folded row is a thin strip that cannot be edited until it opens", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Editing Track Fold");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "one.png", DROP_X);
+
+  const row = page.locator(".clip-tl-header-row").filter({
+    has: page.locator(".clip-tl-track-name", { hasText: /^Video 1$/ }),
+  });
+  const trackId = await row.getAttribute("data-track-id");
+  expect(trackId).not.toBeNull();
+
+  await row.getByTestId("track-collapse").click();
+  await expect(row).toHaveAttribute("data-collapsed", "true");
+  const folded = await row.boundingBox();
+  expect(folded?.height ?? 100).toBeLessThan(24);
+
+  // The strip stands for the row: a click chooses the track, and the clip
+  // stays in the cut but cannot be picked or dragged.
+  const box = await canvasBox(page);
+  const strip = await row.boundingBox();
+  if (!strip) throw new Error("the folded row is not there");
+  await page.mouse.click(box.x + CLIP_BODY_X, strip.y + strip.height / 2);
+  await expect(timeline(page)).toHaveAttribute(
+    "data-selected-track-id",
+    trackId!,
+  );
+  await expect(timeline(page)).toHaveAttribute("data-selected-clip-ids", "");
+
+  await drag(
+    page,
+    { x: box.x + CLIP_BODY_X, y: strip.y + strip.height / 2 },
+    { x: box.x + CLIP_BODY_X + 120, y: strip.y + strip.height / 2 },
+  );
+  const held = await spans(page);
+  expect(held).toHaveLength(1);
+  expect(Math.abs(held[0].startMs - 5_000)).toBeLessThanOrEqual(50);
+
+  await row.getByTestId("track-collapse").click();
+  await expect(row).toHaveAttribute("data-collapsed", "false");
+  const opened = await row.boundingBox();
+  expect(opened?.height ?? 0).toBeGreaterThan(36);
+  const video = await rowCenter(page, "Video 1");
+  await page.mouse.click(box.x + CLIP_BODY_X, video.y);
+  await expect(timeline(page)).toHaveAttribute(
+    "data-selected-clip-ids",
+    held[0].id,
+  );
+
+  forgetHome(home);
+});
+
+test("removing a row that holds clips asks first, and one undo restores both", async ({
+  page,
+}) => {
+  const home = await clipRoom(page, "Editing Track Remove");
+  await newTimeline(page, "Timeline 1");
+  await dropOne(page, "one.png", DROP_X);
+
+  const row = page.locator(".clip-tl-header-row").filter({
+    has: page.locator(".clip-tl-track-name", { hasText: /^Video 1$/ }),
+  });
+  await row.click({ position: { x: 40, y: 10 } });
+  await expect(row).toHaveClass(/is-selected/);
+  await expect(row.locator(".clip-tl-track-name")).toBeVisible();
+  await page.getByTestId("clip-delete").click();
+
+  const dialog = page.getByTestId("remove-track-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("1 clip");
+  await dialog.getByRole("button", { name: "Remove track" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(timeline(page)).toHaveAttribute("data-track-count", "2");
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "0");
+
+  await page.getByTestId("clip-undo").click();
+  await expect(timeline(page)).toHaveAttribute("data-track-count", "3");
+  await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
+  await expect(row).toHaveCount(1);
+
+  forgetHome(home);
+});

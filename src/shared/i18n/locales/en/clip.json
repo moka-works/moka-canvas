@@ -132,6 +132,8 @@
     "deleteGap": "Delete the gap here",
     "rippleDelete": "Ripple delete",
     "closeGapsOnTrack": "Close the gaps on this row",
+    "collapseTrack": "Collapse {{name}}",
+    "expandTrack": "Expand {{name}}",
     "freezeFrame": "Freeze frame at the playhead",
     "reverse": "Reverse / play forwards",
     "timelineMenu": "Timeline menu",
@@ -508,6 +510,25 @@
     "title": "Timeline",
     "tracks": "Tracks"
   },
+  "trackCard": {
+    "actionsSection": "Actions",
+    "clips": "Clips",
+    "collapse": "Collapse track",
+    "expand": "Expand track",
+    "kind": "Kind",
+    "kindAudio": "Audio",
+    "kindText": "Text",
+    "kindVideo": "Video",
+    "name": "Name",
+    "remove": "Remove track",
+    "removeNote": "Removing asks first; the track's clips go with it.",
+    "title": "Track"
+  },
+  "removeTrack": {
+    "body": "“{{name}}” still holds {{count}} {{noun}}. Removing the track removes them too.",
+    "confirm": "Remove track",
+    "title": "Remove track"
+  },
   "mediaCard": {
     "actions": "Actions",
     "bytes": "Bytes",
@@ -543,6 +564,8 @@
     "zoom": "Zoom"
   },
   "trackHeaders": {
+    "collapseTrack": "Collapse {{name}}",
+    "expandTrack": "Expand {{name}}",
     "gain": "{{name}} level in dB",
     "duckUnder": "Duck {{name}} under",
     "duckNone": "No ducking",
@@ -565,6 +588,7 @@
     "seamTooShort": "These clips are too short for a transition",
     "textClipsOnTextPage": "Text clips are made on the Text page",
     "tooShortToSplit": "Too short to split at the playhead",
+    "trackCollapsed": "That track is collapsed; expand it to edit",
     "trackLocked": "That track is locked",
     "videoOnVideoTrack": "A video or an image goes on a video track",
     "addedInOrder": "Added {{count}} files, one after another",
@@ -608,6 +632,8 @@
     "pasteClips": "Paste clips",
     "pasteGrade": "Paste grade",
     "closeGaps": "Close gaps",
+    "collapseTrack": "Collapse a row",
+    "expandTrack": "Expand a row",
     "rippleTrimStart": "Ripple trim start",
     "rippleTrimEnd": "Ripple trim end",
     "rippleDeleteClips": "Ripple delete clips",

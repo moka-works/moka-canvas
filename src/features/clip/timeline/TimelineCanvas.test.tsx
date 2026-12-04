@@ -58,6 +58,9 @@ beforeEach(() => {
   resetUiPrefs();
   useClipStore.setState({
     activeTimelineId: null,
+    selection: { clipIds: [], transitionId: null },
+    selectedTrackId: null,
+    pendingTrackRemoval: null,
     view: { pxPerSec: 60, scrollLeftPx: 0 },
     playheadMs: 0,
     viewportPx: 0,
@@ -112,6 +115,30 @@ describe("the timeline canvas", () => {
     fireEvent.pointerUp(canvas, { clientX: 600, clientY: 12, pointerId: 1 });
     fireEvent.pointerMove(canvas, { clientX: 900, clientY: 12, pointerId: 1 });
     expect(useClipStore.getState().playheadMs).toBe(10_000);
+  });
+
+  it("chooses a folded row from its strip without choosing its clips", () => {
+    const timeline = cut();
+    const ids = cutFixtureIds();
+    timeline.tracks.find((row) => row.id === ids.videoTrack)!.collapsed = true;
+    const { container } = render(<Harness timeline={timeline} />);
+    const canvas = canvasOf(container);
+
+    // The video row still starts at 120; its strip is 16 tall.
+    fireEvent.pointerDown(canvas, {
+      button: 0,
+      clientX: 60,
+      clientY: 128,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(canvas, {
+      clientX: 60,
+      clientY: 128,
+      pointerId: 1,
+    });
+
+    expect(useClipStore.getState().selectedTrackId).toBe(ids.videoTrack);
+    expect(useClipStore.getState().selection.clipIds).toEqual([]);
   });
 
   it("puts the playhead under a click on a blank stretch, and leaves a drag to the marquee", () => {

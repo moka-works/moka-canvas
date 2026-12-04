@@ -17,6 +17,7 @@ import {
   MIN_PX_PER_SEC,
   RULER_H,
   TAIL_MS,
+  TRACK_COLLAPSED_HEIGHT,
   TRACK_HEIGHT,
   clampPxPerSec,
   clipRect,
@@ -79,6 +80,21 @@ describe("rows", () => {
     ]);
     expect(rows.map((row) => row.top)).toEqual([28, 64, 120]);
     expect(rows.map((row) => row.height)).toEqual([36, 56, 64]);
+  });
+
+  it("folds a row to a thin strip without shortening the cut", () => {
+    const timeline = cut();
+    const ids = cutFixtureIds();
+    const before = cutEndMs(timeline);
+    const video = timeline.tracks.find((row) => row.id === ids.videoTrack)!;
+    video.collapsed = true;
+    const row = trackRows(timeline).find(
+      (each) => each.track.id === ids.videoTrack,
+    )!;
+    expect(row.height).toBe(TRACK_COLLAPSED_HEIGHT);
+    expect(row.top + row.height).toBeLessThan(row.top + TRACK_HEIGHT.video);
+    // A folded row still plays: its clips are where the cut ends.
+    expect(cutEndMs(timeline)).toBe(before);
   });
 
   it("keeps the tops accumulating whatever the mix of heights", () => {
@@ -226,6 +242,17 @@ describe("hit testing", () => {
     const overlap = hit({ x: 225, y: 152 });
     if (overlap.kind !== "clip") throw new Error("expected a clip");
     expect(overlap.clip.id).toBe(ids.clipB);
+  });
+
+  it("offers a folded row as a row, never as its clips", () => {
+    const timeline = cut();
+    const ids = cutFixtureIds();
+    timeline.tracks.find((row) => row.id === ids.videoTrack)!.collapsed = true;
+    // 128 is inside the folded video strip, over clip A's own span.
+    expect(hitTest(timeline, VIEW, { x: 60, y: 128 })).toEqual({
+      kind: "track",
+      trackId: ids.videoTrack,
+    });
   });
 
   it("names the row a point lands on when it lands on nothing", () => {

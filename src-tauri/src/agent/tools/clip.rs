@@ -204,6 +204,8 @@ pub async fn command(
                 muted: args.raw("muted").and_then(Value::as_bool),
                 hidden: args.raw("hidden").and_then(Value::as_bool),
                 locked: args.raw("locked").and_then(Value::as_bool),
+                collapsed: args.raw("collapsed").and_then(Value::as_bool),
+                clear_collapsed: None,
                 gain_db: args.raw("gainDb").and_then(Value::as_f64),
                 solo: args.raw("solo").and_then(Value::as_bool),
                 duck_under: args
@@ -360,6 +362,7 @@ fn track_of(kind: TrackKind, name: &str) -> TimelineTrack {
         muted: false,
         hidden: false,
         locked: false,
+        collapsed: None,
         gain_db: None,
         solo: None,
         duck_under: None,

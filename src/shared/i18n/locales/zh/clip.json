@@ -132,6 +132,8 @@
     "deleteGap": "删除此处空隙",
     "rippleDelete": "片段删除",
     "closeGapsOnTrack": "合拢本轨空隙",
+    "collapseTrack": "折叠「{{name}}」",
+    "expandTrack": "展开「{{name}}」",
     "freezeFrame": "在播放头定格",
     "reverse": "倒放 / 正放",
     "timelineMenu": "时间线菜单",
@@ -508,6 +510,25 @@
     "title": "时间线",
     "tracks": "轨道"
   },
+  "trackCard": {
+    "actionsSection": "操作",
+    "clips": "片段",
+    "collapse": "折叠轨道",
+    "expand": "展开轨道",
+    "kind": "类型",
+    "kindAudio": "音频",
+    "kindText": "文字",
+    "kindVideo": "视频",
+    "name": "名称",
+    "remove": "移除轨道",
+    "removeNote": "移除前会先确认；轨道上的片段会一并删除。",
+    "title": "轨道"
+  },
+  "removeTrack": {
+    "body": "「{{name}}」上还有 {{count}} {{noun}}。移除轨道会将这些片段一并删除。",
+    "confirm": "移除轨道",
+    "title": "移除轨道"
+  },
   "mediaCard": {
     "actions": "操作",
     "bytes": "大小",
@@ -543,6 +564,8 @@
     "zoom": "缩放"
   },
   "trackHeaders": {
+    "collapseTrack": "折叠「{{name}}」",
+    "expandTrack": "展开「{{name}}」",
     "gain": "{{name}} 音量（dB）",
     "duckUnder": "{{name}} 在说话时压低",
     "duckNone": "不闪避",
@@ -565,6 +588,7 @@
     "seamTooShort": "这些片段太短，无法添加转场",
     "textClipsOnTextPage": "文字片段在文字页面创建",
     "tooShortToSplit": "片段太短，无法在播放头处分割",
+    "trackCollapsed": "该轨道已折叠，展开后才能编辑",
     "trackLocked": "该轨道已锁定",
     "videoOnVideoTrack": "视频或图片应放在视频轨道上",
     "addedInOrder": "已依次添加 {{count}} 个文件",
@@ -612,6 +636,8 @@
     "rippleTrimStart": "修剪片段头",
     "rippleTrimEnd": "修剪片段尾",
     "rippleDeleteClips": "片段删除",
+    "collapseTrack": "折叠轨道",
+    "expandTrack": "展开轨道",
     "deleteGap": "删除空隙",
     "addTextClip": "添加文字片段",
     "addMarker": "添加标记",

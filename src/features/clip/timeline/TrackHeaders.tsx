@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import type { TimelineDocument, TrackKind } from "../../../shared/domain";
 import {
   AudioIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   ClipCanvasIcon,
   EyeIcon,
   EyeOffIcon,
@@ -18,6 +20,7 @@ import {
   setTrackFlag,
   setTrackGain,
 } from "../interactions/clipActions";
+import { useClipStore } from "../stores/clipStore";
 import { trackRows } from "./geometry";
 
 interface TrackHeadersProps {
@@ -52,6 +55,7 @@ function kindGlyph(kind: TrackKind) {
 export function TrackHeaders({ timeline, ref }: TrackHeadersProps) {
   const { t } = useTranslation();
   const rows = trackRows(timeline);
+  const selectedTrackId = useClipStore((state) => state.selectedTrackId);
   const [menu, setMenu] = useState<HeaderMenu | null>(null);
 
   const openMenu = (
@@ -59,24 +63,76 @@ export function TrackHeaders({ timeline, ref }: TrackHeadersProps) {
     trackId: string,
   ) => {
     event.preventDefault();
+    useClipStore.getState().selectTrack(trackId);
     setMenu({ x: event.clientX, y: event.clientY, trackId });
+  };
+
+  const selectRow = (
+    event: ReactMouseEvent<HTMLDivElement>,
+    trackId: string,
+  ) => {
+    // A switch belongs to the row it stands on, not to the choice of the row:
+    // muting a track must not leave it ready to be deleted by the next key.
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest("button, input, select")
+    )
+      return;
+    useClipStore.getState().selectTrack(trackId);
   };
 
   return (
     <div className="clip-tl-headers" ref={ref}>
       {rows.map((row) => (
         <div
-          className={
-            row.track.hidden
-              ? "clip-tl-header-row is-hidden"
-              : "clip-tl-header-row"
-          }
+          className={[
+            "clip-tl-header-row",
+            row.track.hidden ? "is-hidden" : "",
+            row.track.collapsed === true ? "is-collapsed" : "",
+            selectedTrackId === row.track.id ? "is-selected" : "",
+          ]
+            .filter((name) => name.length > 0)
+            .join(" ")}
+          data-collapsed={row.track.collapsed === true}
           data-track-id={row.track.id}
           key={row.track.id}
+          onClick={(event) => selectRow(event, row.track.id)}
           onContextMenu={(event) => openMenu(event, row.track.id)}
           style={{ height: row.height }}
           title={row.track.name}
         >
+          <button
+            aria-expanded={row.track.collapsed !== true}
+            aria-label={t(
+              row.track.collapsed === true
+                ? "clip:trackHeaders.expandTrack"
+                : "clip:trackHeaders.collapseTrack",
+              { name: row.track.name },
+            )}
+            className="clip-tl-track-fold"
+            data-testid="track-collapse"
+            onClick={() =>
+              setTrackFlag(
+                timeline,
+                row.track.id,
+                "collapsed",
+                row.track.collapsed !== true,
+              )
+            }
+            title={t(
+              row.track.collapsed === true
+                ? "clip:trackHeaders.expandTrack"
+                : "clip:trackHeaders.collapseTrack",
+              { name: row.track.name },
+            )}
+            type="button"
+          >
+            {row.track.collapsed === true ? (
+              <ChevronRightIcon size={14} />
+            ) : (
+              <ChevronDownIcon size={14} />
+            )}
+          </button>
           <span aria-hidden="true" className="clip-tl-track-kind">
             {kindGlyph(row.track.kind)}
           </span>

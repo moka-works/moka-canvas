@@ -2462,11 +2462,13 @@ function applyOne(
           | "muted"
           | "hidden"
           | "locked"
+          | "collapsed"
           | "gainDb"
           | "solo"
           | "duckUnder"
         >
       > & {
+        clearCollapsed?: boolean;
         clearGainDb?: boolean;
         clearSolo?: boolean;
         clearDuckUnder?: boolean;
@@ -2475,6 +2477,10 @@ function applyOne(
       if (command.patch.muted !== undefined) previous.muted = track.muted;
       if (command.patch.hidden !== undefined) previous.hidden = track.hidden;
       if (command.patch.locked !== undefined) previous.locked = track.locked;
+      if (command.patch.collapsed !== undefined) {
+        if (track.collapsed === undefined) previous.clearCollapsed = true;
+        else previous.collapsed = track.collapsed;
+      }
       if (
         command.patch.gainDb !== undefined ||
         command.patch.clearGainDb === true
@@ -2506,6 +2512,10 @@ function applyOne(
           updated.hidden = command.patch.hidden;
         if (command.patch.locked !== undefined)
           updated.locked = command.patch.locked;
+        if (command.patch.collapsed !== undefined)
+          updated.collapsed = command.patch.collapsed;
+        else if (command.patch.clearCollapsed === true)
+          delete updated.collapsed;
         if (command.patch.gainDb !== undefined)
           updated.gainDb = command.patch.gainDb;
         else if (command.patch.clearGainDb === true) delete updated.gainDb;

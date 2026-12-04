@@ -253,6 +253,14 @@ interface ClipState {
   face: ClipFace;
   /** What is chosen on the timeline, which the inspector reads. */
   selection: ClipSelection;
+  /** The track whose header is chosen, which the inspector reads as a track. */
+  selectedTrackId: TrackId | null;
+  /**
+   * A track removal waiting for the reader's answer, with the cut it belongs
+   * to. The dialog reads this rather than a local state, since the ask can
+   * come from the header, the toolbar, a key or the menu.
+   */
+  pendingTrackRemoval: { timelineId: TimelineId; trackId: TrackId } | null;
   /**
    * The grade being dragged on the Adjust page, or null when nothing is.
    *
@@ -328,6 +336,11 @@ interface ClipState {
   setActiveTimeline: (id: TimelineId | null) => void;
   setFace: (face: ClipFace) => void;
   select: (patch: Partial<ClipSelection>) => void;
+  /** Chooses a track's header, which lets the delete control act on the row. */
+  selectTrack: (id: TrackId | null) => void;
+  setPendingTrackRemoval: (
+    pending: { timelineId: TimelineId; trackId: TrackId } | null,
+  ) => void;
   /** Writes the grade being dragged, clamped to what a grade may be; null lets it go. */
   setAdjustDraft: (draft: AdjustDraft | null) => void;
   /** Writes the words being edited; null lets the document's own text show again. */
@@ -430,6 +443,8 @@ export const useClipStore = create<ClipState>()((set, get) => {
     // machine; the face is where the reader is standing, not a choice to keep.
     face: "cut",
     selection: { clipIds: [], transitionId: null },
+    selectedTrackId: null,
+    pendingTrackRemoval: null,
     adjustDraft: null,
     textDraft: null,
     cueEditor: null,
@@ -469,9 +484,12 @@ export const useClipStore = create<ClipState>()((set, get) => {
           },
           playheadMs: remembered?.playheadMs ?? 0,
           // A draft and a session both stand for clips of the timeline being
-          // left, so neither travels to the next one.
+          // left, so neither travels to the next one. A chosen track and a
+          // removal question belong to the cut being left for the same reason.
           textDraft: null,
           cueEditor: null,
+          selectedTrackId: null,
+          pendingTrackRemoval: null,
         });
       } else {
         set({ activeTimelineId: id });
@@ -490,12 +508,39 @@ export const useClipStore = create<ClipState>()((set, get) => {
     select(patch) {
       set((state) => ({
         selection: { ...state.selection, ...patch },
+        // Choosing clips or a seam is leaving the track's own header behind:
+        // the inspector reads one subject at a time, and the delete control
+        // must not stand between a chosen clip and the row it was chosen on.
+        selectedTrackId:
+          patch.clipIds === undefined && patch.transitionId === undefined
+            ? state.selectedTrackId
+            : null,
         // A draft stands in for the clips it named. Choosing other clips is
         // therefore a draft that stands for nothing, and keeping it would
         // leave the preview showing a grade or words no command ever carried.
         adjustDraft: patch.clipIds === undefined ? state.adjustDraft : null,
         textDraft: patch.clipIds === undefined ? state.textDraft : null,
       }));
+    },
+
+    selectTrack(id) {
+      // A track's header is a subject of its own: choosing it lets go of the
+      // clips the inspector was about, so the delete control has one meaning.
+      set(
+        id === null
+          ? { selectedTrackId: null }
+          : {
+              selectedTrackId: id,
+              selection: { clipIds: [], transitionId: null },
+              adjustDraft: null,
+              textDraft: null,
+              mediaSelection: null,
+            },
+      );
+    },
+
+    setPendingTrackRemoval(pending) {
+      set({ pendingTrackRemoval: pending });
     },
 
     setAdjustDraft(draft) {
@@ -550,7 +595,11 @@ export const useClipStore = create<ClipState>()((set, get) => {
     },
 
     selectMedia(id) {
-      set({ mediaSelection: id });
+      // Picking a file on the shelf is looking away from a row's header.
+      set((state) => ({
+        mediaSelection: id,
+        selectedTrackId: id === null ? state.selectedTrackId : null,
+      }));
     },
 
     setNewTimelineOpen(open) {

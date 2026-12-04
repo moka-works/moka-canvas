@@ -103,7 +103,12 @@ export function clipsInRect(
     rect.y < block.y + block.height &&
     block.y < rect.y + rect.height;
   return timeline.clips
-    .filter((clip) => touches(clipRect(clip, rows, view)))
+    .filter((clip) => {
+      const row = rows.find((held) => held.track.id === clip.trackId);
+      // A folded row is one strip, not a set of blocks to sweep across.
+      if (row?.track.collapsed === true) return false;
+      return touches(clipRect(clip, rows, view));
+    })
     .map((clip) => clip.id);
 }
 
@@ -124,7 +129,12 @@ export function resolveRowDelta(
   for (const clip of clips) {
     const from = rows.findIndex((row) => row.track.id === clip.trackId);
     const row = rows[from + rowDelta];
-    if (!row || row.track.locked || !trackAccepts(row.track, clip.kind))
+    if (
+      !row ||
+      row.track.locked ||
+      row.track.collapsed === true ||
+      !trackAccepts(row.track, clip.kind)
+    )
       return 0;
   }
   return rowDelta;

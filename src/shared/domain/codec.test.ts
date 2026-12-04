@@ -59,6 +59,17 @@ describe("moka codec", () => {
     expect(normalize(decoded)).toEqual(normalize(golden));
   });
 
+  it("keeps a folded flag, and leaves an unset one off the file", () => {
+    const moka = buildTimelineMokaFile();
+    const [video, audio] = moka.timelines![0].tracks;
+    video.collapsed = true;
+    const back = decodeMokaFile(encodeMokaFile(moka));
+    expect(back.timelines![0].tracks[0].collapsed).toBe(true);
+    // Absence is not false: a file written before the flag existed stays so.
+    expect(back.timelines![0].tracks[1].collapsed).toBeUndefined();
+    expect(audio.collapsed).toBeUndefined();
+  });
+
   it("carries what a telling was assembled from, and reads one that never said", () => {
     // A document written before the digest existed carries none, and is read
     // as the telling it is rather than refused.

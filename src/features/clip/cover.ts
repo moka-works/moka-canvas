@@ -67,7 +67,10 @@ function freeTrack(
   endMs: number,
 ): boolean {
   return (
-    !track.hidden && !track.locked && !overlaps(timeline, track, startMs, endMs)
+    !track.hidden &&
+    !track.locked &&
+    track.collapsed !== true &&
+    !overlaps(timeline, track, startMs, endMs)
   );
 }
 

@@ -97,10 +97,19 @@ export function CueEditor({
     if (settled.current) return;
     if (session.kind === "new") {
       const track = timeline.tracks.find((row) => row.id === session.trackId);
-      if (!track || track.kind !== "text") close();
+      if (!track || track.kind !== "text" || track.collapsed === true) close();
       return;
     }
-    if (!clip || clip.kind !== "text" || !clip.text) close();
+    const track = clip
+      ? timeline.tracks.find((row) => row.id === clip.trackId)
+      : undefined;
+    if (
+      !clip ||
+      clip.kind !== "text" ||
+      !clip.text ||
+      track?.collapsed === true
+    )
+      close();
     else if (clip.text.content !== session.seed) close();
   }, [clip, session, timeline.tracks]);
 

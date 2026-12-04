@@ -661,9 +661,17 @@ function layDown(
   const clips: TimelineClip[] = [];
   const clipByAct: NonNullable<StoryEdit["clipByAct"]> = [];
   const spilled: SpillRows = { voice: [], music: [] };
-  const videoTrack = options.tracks.find((track) => track.kind === "video");
+  // An open row is preferred, but a folded one is still usable: assembling a
+  // chapter is not the reader editing a row they folded away by hand.
+  const videoTrack =
+    options.tracks.find(
+      (track) => track.kind === "video" && track.collapsed !== true,
+    ) ?? options.tracks.find((track) => track.kind === "video");
   if (videoTrack === undefined) return { clips, clipByAct, spilled };
-  const textTrack = options.tracks.find((track) => track.kind === "text");
+  const textTrack =
+    options.tracks.find(
+      (track) => track.kind === "text" && track.collapsed !== true,
+    ) ?? options.tracks.find((track) => track.kind === "text");
 
   for (const unit of plan.units) {
     const resource = findResource(moka, unit.assetId);
@@ -754,7 +762,8 @@ function layDown(
         track.id !== options.rows.voice &&
         track.id !== options.rows.music &&
         !track.locked &&
-        !track.muted,
+        !track.muted &&
+        track.collapsed !== true,
     )
     .map((track) => track.id);
   const usedNames = new Set(options.tracks.map((track) => track.name));

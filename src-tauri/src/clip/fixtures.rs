@@ -34,6 +34,7 @@ pub fn track(id: &str, kind: TrackKind) -> TimelineTrack {
         muted: false,
         hidden: false,
         locked: false,
+        collapsed: None,
         gain_db: None,
         solo: None,
         duck_under: None,

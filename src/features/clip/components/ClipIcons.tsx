@@ -705,3 +705,41 @@ export function ExitFullscreenIcon({ size = 18 }: IconProps) {
     </svg>
   );
 }
+
+/** A fold opening downward: the row is open. */
+export function ChevronDownIcon({ size = 18 }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <path d="m6.5 9.5 5.5 5.5 5.5-5.5" />
+    </svg>
+  );
+}
+
+/** A fold turned aside: the row is folded. */
+export function ChevronRightIcon({ size = 18 }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <path d="m9.5 6.5 5.5 5.5-5.5 5.5" />
+    </svg>
+  );
+}

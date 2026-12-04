@@ -1044,6 +1044,10 @@ pub struct TimelineTrack {
     pub muted: bool,
     pub hidden: bool,
     pub locked: bool,
+    /// Folded to a thin strip. A viewing rule: the row's clips still play and
+    /// export, but the room does not edit them until the row is expanded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<bool>,
     /// The row's own level in dB; absent means 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_db: Option<f64>,
@@ -1490,6 +1494,11 @@ pub struct TrackPatch {
     pub hidden: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<bool>,
+    /// Put back a row that had no collapsed flag of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_collapsed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_db: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

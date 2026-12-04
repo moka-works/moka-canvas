@@ -27,9 +27,10 @@ import {
   gradeClipboardHasContent,
   linkSelection,
   pasteGrade,
-  removeTrack,
   renameTrack,
+  requestRemoveTrack,
   selectAll,
+  setTrackFlag,
   pasteAtPlayhead,
   reverseSelection,
   rippleDeleteSelection,
@@ -126,7 +127,7 @@ export function TimelineMenu({
     : null;
   const takesWords = blankTrack?.kind === "text";
   const canInsertVideo = timeline.tracks.some(
-    (row) => row.kind === "video" && !row.locked,
+    (row) => row.kind === "video" && !row.locked && row.collapsed !== true,
   );
   const insertVideoHere = () => {
     onClose();
@@ -390,7 +391,6 @@ function TrackItems({
   const [name, setName] = useState(track.name);
   const [renaming, setRenaming] = useState(false);
   const index = timeline.tracks.findIndex((row) => row.id === track.id);
-  const holdsClips = timeline.clips.some((clip) => clip.trackId === track.id);
 
   if (renaming) {
     const commit = () => {
@@ -460,11 +460,26 @@ function TrackItems({
       />
       <div className="menu-sep" />
       <MenuItem
-        disabled={holdsClips}
+        label={t(
+          track.collapsed === true
+            ? "clip:menu.expandTrack"
+            : "clip:menu.collapseTrack",
+        )}
+        onSelect={() => {
+          onClose();
+          setTrackFlag(
+            timeline,
+            track.id,
+            "collapsed",
+            track.collapsed !== true,
+          );
+        }}
+      />
+      <MenuItem
         label={t("clip:menu.removeTrack")}
         onSelect={() => {
           onClose();
-          removeTrack(timeline, track.id);
+          requestRemoveTrack(timeline, track.id);
         }}
       />
     </>

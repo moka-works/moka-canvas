@@ -450,6 +450,7 @@ function encodeTrack(track: TimelineTrack): Record<string, unknown> {
     muted: track.muted,
     hidden: track.hidden,
     locked: track.locked,
+    ...(track.collapsed !== undefined ? { collapsed: track.collapsed } : {}),
     ...(track.gainDb !== undefined ? { gainDb: track.gainDb } : {}),
     ...(track.solo !== undefined ? { solo: track.solo } : {}),
     ...(track.duckUnder !== undefined ? { duckUnder: track.duckUnder } : {}),
@@ -1716,6 +1717,9 @@ function decodeTrack(value: unknown): TimelineTrack {
     muted: Boolean(doc.muted),
     hidden: Boolean(doc.hidden),
     locked: Boolean(doc.locked),
+    ...(doc.collapsed === undefined
+      ? {}
+      : { collapsed: Boolean(doc.collapsed) }),
     ...(doc.gainDb === undefined
       ? {}
       : {

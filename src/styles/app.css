@@ -5388,35 +5388,93 @@ body.is-dragging-split {
 }
 
 .clip-tl-header-row {
-  align-items: center;
+  align-content: center;
   border-bottom: 1px solid var(--stroke);
   color: var(--ink);
-  display: flex;
-  gap: 8px;
-  padding: 0 10px;
+  column-gap: 6px;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 16px 15px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 2px 8px;
+  row-gap: 1px;
 }
 
 .clip-tl-header-row.is-hidden {
   opacity: 0.45;
 }
 
+.clip-tl-header-row.is-selected {
+  background: var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+/* A folded row keeps only its fold and its name: the thin strip has no room
+   for the row's switches, which wait for the row to open again. */
+.clip-tl-header-row.is-collapsed {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.clip-tl-header-row.is-collapsed .clip-tl-track-kind,
+.clip-tl-header-row.is-collapsed .clip-tl-track-flags {
+  display: none;
+}
+
+.clip-tl-header-row.is-collapsed .clip-tl-track-name {
+  font-size: 11px;
+}
+
+.clip-tl-track-fold {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  grid-area: 1 / 1;
+  height: 16px;
+  justify-content: center;
+  padding: 0;
+  width: 16px;
+}
+
+.clip-tl-track-fold:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+
 .clip-tl-track-kind {
+  align-self: center;
   color: var(--muted);
   display: inline-flex;
+  grid-area: 1 / 2;
 }
 
 .clip-tl-track-name {
-  flex: 1;
+  align-self: center;
   font-size: 12px;
+  grid-area: 1 / 3;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* The switches take a line of their own: a 150px column with every control on
+   one line left the row's name no room at all. */
 .clip-tl-track-flags {
+  align-items: center;
   color: var(--muted);
   display: inline-flex;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 1px 2px;
+  grid-area: 2 / 1 / 3 / 4;
+  justify-content: flex-end;
 }
 
 /* A row's own switches: quiet marks that wear their state, not buttons that
@@ -5429,10 +5487,10 @@ body.is-dragging-split {
   color: var(--muted);
   cursor: pointer;
   display: inline-flex;
-  height: 20px;
+  height: 16px;
   justify-content: center;
   padding: 0;
-  width: 20px;
+  width: 18px;
 }
 
 .clip-tl-track-toggle:hover {
@@ -5450,9 +5508,9 @@ body.is-dragging-split {
   border-radius: 4px;
   color: var(--muted);
   font-size: 9px;
-  height: 18px;
+  height: 16px;
   padding: 0 2px;
-  width: 38px;
+  width: 32px;
 }
 
 .clip-tl-track-duck {
@@ -5461,8 +5519,8 @@ body.is-dragging-split {
   border-radius: 4px;
   color: var(--muted);
   font-size: 9px;
-  height: 18px;
-  max-width: 64px;
+  height: 16px;
+  max-width: 56px;
   padding: 0 2px;
 }
 
