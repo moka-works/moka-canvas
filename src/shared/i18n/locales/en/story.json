@@ -222,6 +222,8 @@
     "pieceChapter": "Chapter {{number}}",
     "pieceAct": "Act {{number}}",
     "pieceFrame": "Frame {{number}}",
+    "assetAct": "Act {{act}}",
+    "assetFrame": "Act {{act}}, frame {{frame}}",
     "pieceOutline": "Outline",
     "pieceOutlineWhole": "The whole outline",
     "pieceOutlinePart": "Outline · part {{part}}",

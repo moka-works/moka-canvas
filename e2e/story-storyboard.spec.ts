@@ -659,6 +659,38 @@ test("an episode is boarded, framed, and filmed", async ({ page }) => {
       firstAct.getByTestId("story-kf-slot-0").locator("img"),
     );
 
+    // Opening the frame shows the file the shelf holds, and its name begins
+    // with where it sits on the board. The name is the reader's: it is how the
+    // file is found again on the shelf, so it may be changed from here.
+    await firstAct.getByTestId("story-kf-slot-0").locator("img").click();
+    const frameLightbox = page.getByTestId("story-lightbox");
+    await expect(frameLightbox).toBeVisible();
+    const frameName = frameLightbox.getByTestId("story-lightbox-name");
+    await expect(frameName).toContainText("Act 1, frame 1-");
+    await frameLightbox.getByRole("button", { name: /^Rename / }).click();
+    const nameField = frameLightbox.getByRole("textbox", {
+      name: "File name",
+    });
+    await nameField.fill("Act 1 frame 1, renamed");
+    await nameField.press("Enter");
+    await expect(frameName).toContainText("Act 1 frame 1, renamed");
+    await page.getByTestId("story-lightbox-close").click();
+    await expect(page.getByTestId("story-lightbox")).toHaveCount(0);
+    // The rename is written down as a shelf edit rather than only shown.
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const response = await fetch("/api/v1/projects/current");
+          const body = (await response.json()) as {
+            moka?: { resources?: { images?: { name?: string }[] } };
+          };
+          return (body.moka?.resources?.images ?? []).some(
+            (entry) => entry.name === "Act 1 frame 1, renamed",
+          );
+        }),
+      )
+      .toBe(true);
+
     // A drawn frame's own size must not push the attribute column aside: with
     // the picture in place the selects still hold their words whole, and the
     // frame itself stays a peek rather than widening the row.
@@ -725,6 +757,19 @@ test("an episode is boarded, framed, and filmed", async ({ page }) => {
     await expect(firstAct.getByTestId("story-act-video-0")).toBeVisible({
       timeout: 60_000,
     });
+    // The clip's preview leads with the name it was filed under, which begins
+    // with its act, and the name is the reader's to change there too.
+    await firstAct.getByTestId("story-act-video-0").click();
+    const clipLightbox = page.getByTestId("story-lightbox");
+    await expect(clipLightbox).toBeVisible();
+    await expect(clipLightbox.getByTestId("story-lightbox-name")).toContainText(
+      "Act 1-",
+    );
+    await expect(
+      clipLightbox.getByRole("button", { name: /^Rename / }),
+    ).toBeVisible();
+    await page.getByTestId("story-lightbox-close").click();
+    await expect(page.getByTestId("story-lightbox")).toHaveCount(0);
     await expect
       .poll(
         async () =>

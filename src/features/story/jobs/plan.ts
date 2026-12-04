@@ -234,6 +234,29 @@ function withCopies(
   }));
 }
 
+/** How much of a frame's own words a generated file's name carries. */
+const ASSET_NAME_SUBJECT_CHARS = 24;
+
+/**
+ * What a generated frame or clip is filed under: where it sits in the board —
+ * the act, and the shot within it — and then a few of its own words, so the
+ * file can still be found on the shelf after the story is closed.
+ */
+function filedName(prefix: string, subject: string): string {
+  const words = subject.replace(/[`*_]/g, "").replace(/\s+/g, " ").trim();
+  if (words === "") return prefix;
+  const kept =
+    words.length > ASSET_NAME_SUBJECT_CHARS
+      ? `${words.slice(0, ASSET_NAME_SUBJECT_CHARS)}…`
+      : words;
+  return `${prefix}-${kept}`;
+}
+
+/** The number an act is shown under on the board, counted from one. */
+function actNumber(chapter: StoryChapter, act: StoryAct): number {
+  return chapter.acts.indexOf(act) + 1;
+}
+
 /**
  * Splits asks into batches without cutting one place's set of drawings in two:
  * a set is one choice, and the room only knows to offer it when every piece of
@@ -1727,11 +1750,19 @@ export function planKeyframeArt(
       keyframeId,
     };
     const id = jobKey(target);
+    const name = filedName(
+      i18n.t("story:jobs.assetFrame", {
+        act: actNumber(chapter, act),
+        frame: act.keyframes.indexOf(keyframe) + 1,
+      }),
+      keyframe.content,
+    );
     return withCopies(
       {
         id,
         target,
         capability: "image",
+        name,
         prompt:
           imagePromptOverride(story, id)?.prompt ??
           storyKeyframePrompt({
@@ -1864,6 +1895,12 @@ export function planActVideos(
           id: base,
           target,
           capability: "video" as const,
+          name: filedName(
+            i18n.t("story:jobs.assetAct", {
+              act: actNumber(chapter, act),
+            }),
+            act.title,
+          ),
           prompt:
             videoPromptOverride(story, base)?.prompt ??
             storyTransitionVideoPrompt({
@@ -1910,6 +1947,10 @@ export function planActVideos(
     const pieces = actClipPieces(act, ceiling);
     if (pieces.length === 0) return [];
     const several = pieces.length > 1;
+    const name = filedName(
+      i18n.t("story:jobs.assetAct", { act: actNumber(chapter, act) }),
+      act.title,
+    );
     // A clip that continues an earlier act opens on that act's own last frame,
     // taken out of its finished clip rather than from a picture drawn for this
     // one. A piece made from references or words has no single first frame to
@@ -2003,6 +2044,7 @@ export function planActVideos(
         id,
         target,
         capability: "video" as const,
+        name: several ? `${name} ${at + 1}` : name,
         prompt,
         inputs,
         promptContext: {
@@ -2062,8 +2104,9 @@ export function planKeyframeVideos(
   keyframeIds: string[],
 ): StoryJobItemDraft[] {
   const look = lookOf(story);
+  const chapter = story.chapters.find((held) => held.id === chapterId);
   const act = actAt(story, chapterId, actId);
-  if (act === undefined) return [];
+  if (chapter === undefined || act === undefined) return [];
   const ceiling = actVideoCeiling(act);
   const voiceAbility = actVideoVoiceReference(act);
   return keyframeIds.flatMap((keyframeId) => {
@@ -2120,6 +2163,13 @@ export function planKeyframeVideos(
         id,
         target,
         capability: "video",
+        name: filedName(
+          i18n.t("story:jobs.assetFrame", {
+            act: actNumber(chapter, act),
+            frame: act.keyframes.indexOf(keyframe) + 1,
+          }),
+          keyframe.content,
+        ),
         prompt,
         inputs,
         promptContext: {

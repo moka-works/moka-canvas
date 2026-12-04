@@ -222,6 +222,8 @@
     "pieceChapter": "第 {{number}} 章",
     "pieceAct": "第 {{number}} 幕",
     "pieceFrame": "第 {{number}} 格",
+    "assetAct": "第{{act}}幕",
+    "assetFrame": "第{{act}}幕第{{frame}}格",
     "pieceOutline": "大纲",
     "pieceOutlineWhole": "整份大纲",
     "pieceOutlinePart": "大纲 · 第 {{part}} 部分",

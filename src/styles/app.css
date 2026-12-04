@@ -9269,6 +9269,28 @@ button > .story-spin {
   justify-content: center;
 }
 
+/* The file's name is the reader's to change from the preview it is read in:
+   it is how the file is found again on the shelf. */
+.story-lightbox-name {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  max-width: min(60vw, 520px);
+  min-width: 0;
+}
+
+.story-lightbox-name-text {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-lightbox-rename input {
+  max-width: min(60vw, 420px);
+  width: 360px;
+}
+
 /* The dialog stands as wide as it may whatever the pictures' own width is:
    left to shrink to fit, its grid follows each lazy picture as it arrives and
    the tiles grow under the reader's eyes. */

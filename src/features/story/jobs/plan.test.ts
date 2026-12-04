@@ -644,6 +644,20 @@ describe("planning the drawings", () => {
     expect(items.map((item) => item.copies)).toEqual([3, 3, 3]);
   });
 
+  it("files a drawing under its act and shot, then its own words", () => {
+    const [item] = planKeyframeArt(story(), [
+      {
+        chapterId: ids.chapterFirst,
+        actId: ids.act,
+        keyframeId: ids.frameSecond,
+      },
+    ]);
+
+    // The shelf's name begins with where the drawing sits on the board, so a
+    // reader can find it there after the story is closed.
+    expect(item.name).toBe("Act 1, frame 2-周转过身来。");
+  });
+
   it("never asks for more pictures than a place may draw at once", () => {
     const items = planElementArt(story(), [
       { elementId: ids.hero, view: "main", count: 9 },
@@ -1224,6 +1238,12 @@ describe("planning the drawings", () => {
 });
 
 describe("planning the clips", () => {
+  it("files an act's clip under the act it belongs to", () => {
+    const [item] = planActVideos(drawnStory(), ids.chapterFirst, [ids.act]);
+
+    expect(item.name).toBe("Act 1-第 1 幕 空站台");
+  });
+
   it("films an act from the drawings its shots were given", () => {
     const items = planActVideos(drawnStory(), ids.chapterFirst, [ids.act]);
 

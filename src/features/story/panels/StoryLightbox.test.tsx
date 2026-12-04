@@ -15,6 +15,11 @@ import { StoryLightbox } from "./StoryLightbox";
 const mocks = vi.hoisted(() => ({
   askSavePath: vi.fn(),
   write: vi.fn(),
+  editShelfEntry: vi.fn(),
+}));
+
+vi.mock("../../editor/interactions/actions", () => ({
+  editShelfEntry: mocks.editShelfEntry,
 }));
 
 vi.mock("../../../api/filesystem", () => ({
@@ -32,6 +37,8 @@ beforeEach(() => {
   useProjectStore.setState({ moka: buildStoryMokaFile() });
   mocks.askSavePath.mockReset();
   mocks.write.mockReset();
+  mocks.editShelfEntry.mockReset();
+  mocks.editShelfEntry.mockResolvedValue(undefined);
   mocks.write.mockResolvedValue({ path: "/tmp/out", bytes: 1 });
   vi.stubGlobal(
     "fetch",
@@ -76,6 +83,60 @@ describe("saving what is being looked at", () => {
     );
     expect(mocks.askSavePath).toHaveBeenCalledWith(
       expect.objectContaining({ defaultName: "frame-art.png" }),
+    );
+  });
+});
+
+describe("the file's name", () => {
+  it("reads the shelf name and writes a new one down", async () => {
+    render(
+      <StoryLightbox
+        assetIds={[ids.frameArt]}
+        label="Frame"
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId("story-lightbox-name").textContent).toBe(
+      "frame-art✎",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename frame-art" }));
+    const field = screen.getByRole("textbox", {
+      name: "File name",
+    }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "Act 1 frame 2" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(mocks.editShelfEntry).toHaveBeenCalledWith(
+        expect.objectContaining({ id: ids.frameArt }),
+        { name: "Act 1 frame 2" },
+      ),
+    );
+  });
+
+  it("takes a changed name back on Escape without closing the preview", () => {
+    const onClose = vi.fn();
+    render(
+      <StoryLightbox
+        assetIds={[ids.frameArt]}
+        label="Frame"
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename frame-art" }));
+    const field = screen.getByRole("textbox", {
+      name: "File name",
+    }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "Not this name" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.editShelfEntry).not.toHaveBeenCalled();
+    expect(screen.getByTestId("story-lightbox-name").textContent).toBe(
+      "frame-art✎",
     );
   });
 });
