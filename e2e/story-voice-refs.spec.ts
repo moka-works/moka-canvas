@@ -167,6 +167,22 @@ test("a clip carries each speaking character's own recording", async ({
     await expect(
       dialog.getByTestId("story-video-prompt-voice-refs"),
     ).toContainText("Voice references travel with the clip");
+    await dialog.getByTestId("story-video-prompt-close").click();
+    await expect(dialog).toBeHidden();
+
+    // Filmed a shot at a time, the act keeps the same switch, and each shot
+    // still names the speakers whose recordings ride with it.
+    await firstAct.getByTestId("story-act-granularity-keyframe-0").click();
+    await expect(toggle).toContainText(speaker);
+    const shotRefs = firstAct.locator('[data-testid^="story-kf-voice-refs-"]');
+    await expect(shotRefs.filter({ hasText: speaker }).first()).toBeVisible();
+
+    await toggle.click();
+    await expect(toggle).toHaveText("Voice refs: off");
+    await expect(shotRefs).toHaveCount(0);
+
+    await toggle.click();
+    await expect(shotRefs.filter({ hasText: speaker }).first()).toBeVisible();
   } finally {
     forgetHome(home);
   }

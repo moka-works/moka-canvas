@@ -40,6 +40,7 @@ import { askPlaceOfKind, type StoryAskPlace } from "../stores/storyModels";
 import {
   actClipPieces,
   actVideoCeiling,
+  clampSeconds,
   drawnFrames,
   jobKey,
   planActMusic,
@@ -277,11 +278,11 @@ export function ActCard({
   const askedSeconds = pieces.reduce((sum, piece) => sum + piece.seconds, 0);
   const split = pieces.length > 1;
   const adjusted = pieces.length > 0 && askedSeconds * 1000 !== plannedMs;
-  // The speakers whose own recordings ride with this act's clip, piece by
-  // piece: a recording only travels over a short piece, and only on a model
-  // that reads one. Read once per board rather than on every keystroke.
+  // The speakers whose own recordings ride with this act's clips — its whole
+  // film cut into pieces, or each shot filmed on its own: a recording only
+  // travels over a short clip, and only on a model that reads one. Read once
+  // per board rather than on every keystroke.
   const voiceNames = useMemo(() => {
-    if (perShot) return [];
     if (
       !story.elements.some(
         (element) => element.voice?.referenceAssetId !== undefined,
@@ -291,10 +292,19 @@ export function ActCard({
     }
     const ability = actVideoVoiceReference(act);
     if (!ability.supported) return [];
-    const held = actClipPieces(act, actVideoCeiling(act));
-    return [
-      ...new Set(
-        held
+    const ceiling = actVideoCeiling(act);
+    const carried = perShot
+      ? act.keyframes
+          .filter((keyframe) =>
+            voiceReferenceFits(
+              ability,
+              clampSeconds(keyframe.durationMs, ceiling),
+            ),
+          )
+          .flatMap((keyframe) =>
+            voiceReferencesFor(story, keyframe.dialogue, ability.speakers),
+          )
+      : actClipPieces(act, ceiling)
           .filter((piece) => voiceReferenceFits(ability, piece.seconds))
           .flatMap((piece) =>
             voiceReferencesFor(
@@ -302,10 +312,8 @@ export function ActCard({
               piece.keyframes.flatMap((keyframe) => keyframe.dialogue),
               ability.speakers,
             ),
-          )
-          .map((voice) => voice.name),
-      ),
-    ];
+          );
+    return [...new Set(carried.map((voice) => voice.name))];
   }, [story, act, perShot]);
   // A reader may send the act without its speakers' recordings: the model
   // reads the words alone. Only an act with speakers to send carries the
