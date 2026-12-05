@@ -548,6 +548,8 @@
     "main": "Main picture",
     "turnaround": "Four views",
     "turnaroundFour": "Head, front, side and back on one sheet",
+    "imageEdit": "Fine-tune",
+    "imageEditAssetName": "{{name}} · fine-tune",
     "needMainFirst": "Draw the main picture first — the four views are made from it",
     "rewriteText": "Every picture of it is drawn from this description",
     "whichChapters": "Chapters",

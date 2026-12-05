@@ -45,6 +45,7 @@ import { StoryLibraryPicker } from "./StoryLibraryPicker";
 import { StorySlotView } from "./StorySlotView";
 import { ElementVariantDialog } from "./ElementVariantDialog";
 import { ElementReferencePicker } from "./ElementReferencePicker";
+import { ImageEditDialog } from "./ImageEditDialog";
 import { ImagePromptDialog } from "./ImagePromptDialog";
 import { useField } from "./useField";
 import { VoiceFields } from "./VoiceFields";
@@ -108,6 +109,10 @@ export const ElementCard = memo(function ElementCard({
   const [picking, setPicking] = useState<"main" | "turnaround" | null>(null);
   // The place whose picture is being changed rather than drawn again.
   const [editing, setEditing] = useState<"main" | "turnaround" | null>(null);
+  // The place whose picture is being adjusted from the picture already there.
+  const [editingPicture, setEditingPicture] = useState<
+    "main" | "turnaround" | null
+  >(null);
   // The picture whose prompt is being read and changed.
   const [editingImagePrompt, setEditingImagePrompt] = useState<
     "main" | "turnaround" | null
@@ -305,14 +310,25 @@ export const ElementCard = memo(function ElementCard({
       <div className="story-element-pictures">
         <StorySlotView
           actions={
-            <button
-              className="link"
-              data-testid="story-slot-edit-main"
-              onClick={() => setEditing("main")}
-              type="button"
-            >
-              {t("story:panels.edit")}
-            </button>
+            <>
+              <button
+                className="link"
+                data-testid="story-slot-edit-main"
+                onClick={() => setEditing("main")}
+                type="button"
+              >
+                {t("story:panels.edit")}
+              </button>
+              <button
+                className="link"
+                data-testid="story-slot-image-edit-main"
+                disabled={busyMain !== undefined}
+                onClick={() => setEditingPicture("main")}
+                type="button"
+              >
+                {t("story:elements.imageEdit")}
+              </button>
+            </>
           }
           promptAction={
             <button
@@ -355,14 +371,25 @@ export const ElementCard = memo(function ElementCard({
         {character && (
           <StorySlotView
             actions={
-              <button
-                className="link"
-                data-testid="story-slot-edit-turnaround"
-                onClick={() => setEditing("turnaround")}
-                type="button"
-              >
-                {t("story:panels.edit")}
-              </button>
+              <>
+                <button
+                  className="link"
+                  data-testid="story-slot-edit-turnaround"
+                  onClick={() => setEditing("turnaround")}
+                  type="button"
+                >
+                  {t("story:panels.edit")}
+                </button>
+                <button
+                  className="link"
+                  data-testid="story-slot-image-edit-turnaround"
+                  disabled={busyTurnaround !== undefined}
+                  onClick={() => setEditingPicture("turnaround")}
+                  type="button"
+                >
+                  {t("story:elements.imageEdit")}
+                </button>
+              </>
             }
             promptAction={
               <button
@@ -601,6 +628,34 @@ export const ElementCard = memo(function ElementCard({
           story={story}
         />
       )}
+
+      {editingPicture !== null &&
+        (() => {
+          const take = currentTake(
+            editingPicture === "main"
+              ? mainSlot
+              : (turnaroundSlot ?? EMPTY_SLOT),
+          );
+          if (take === undefined) return null;
+          return (
+            <ImageEditDialog
+              onClose={() => setEditingPicture(null)}
+              place={{
+                kind: "element",
+                story,
+                element,
+                view: editingPicture,
+                ...(variant === undefined ? {} : { variantId: variant.id }),
+                name: `${slotName} · ${t(
+                  editingPicture === "main"
+                    ? "story:elements.main"
+                    : "story:elements.turnaround",
+                )}`,
+                referenceAssetId: take.assetIds[0],
+              }}
+            />
+          );
+        })()}
 
       {editingImagePrompt !== null && (
         <ImagePromptDialog

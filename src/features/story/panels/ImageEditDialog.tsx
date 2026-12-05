@@ -6,51 +6,88 @@ import { assetUrl } from "../../../api/assets";
 import { errorText } from "../../../api/client";
 import type { StoryJobItemDraft, StoryTarget } from "../../../api/story";
 import { MAX_PROMPT_LENGTH } from "../../../shared/domain/constants";
+import { formAspect } from "../../../shared/domain/story";
 import type {
   StoryDocument,
+  StoryElement,
   StoryKeyframe,
 } from "../../../shared/domain/types";
 import { ModelPicker } from "../../settings/ModelPicker";
-import { imageSizeForAspect, jobKey, keyframeArtModel } from "../jobs/plan";
+import {
+  elementArtModel,
+  imageSizeForAspect,
+  jobKey,
+  keyframeArtModel,
+} from "../jobs/plan";
 import { useStoryWavesAsk } from "../stores/storyJobStore";
 
+/** The picture being changed, and where its answer belongs. */
+export type ImageEditPlace =
+  | {
+      kind: "frame";
+      story: StoryDocument;
+      chapterId: string;
+      actId: string;
+      keyframe: StoryKeyframe;
+      /** The frame's place in the act, counted from one, as the title names it. */
+      index: number;
+      referenceAssetId: string;
+    }
+  | {
+      kind: "element";
+      story: StoryDocument;
+      element: StoryElement;
+      view: "main" | "turnaround";
+      variantId?: string;
+      /** What the card calls this picture, for the title and the file's name. */
+      name: string;
+      referenceAssetId: string;
+    };
+
 /**
- * One drawn frame, changed by the picture model rather than drawn again.
+ * One drawn picture, changed by the picture model rather than drawn again.
  *
- * The frame on show travels with the words as its reference, so what the
+ * The picture on show travels with the words as its reference, so what the
  * reader describes is a change to this picture and not a new one from nothing.
  * The answer lands in the place as its newest take, beside the picture it was
  * made from.
  */
 export function ImageEditDialog({
-  story,
-  chapterId,
-  actId,
-  keyframe,
-  index,
-  referenceAssetId,
+  place,
   onClose,
 }: {
-  story: StoryDocument;
-  chapterId: string;
-  actId: string;
-  keyframe: StoryKeyframe;
-  /** The frame's place in the act, counted from one, as the title names it. */
-  index: number;
-  referenceAssetId: string;
+  place: ImageEditPlace;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const runArt = useStoryWavesAsk();
-  const target: StoryTarget = {
-    kind: "keyframeArt",
-    chapterId,
-    actId,
-    keyframeId: keyframe.id,
-  };
+  const story = place.story;
+  const target: StoryTarget =
+    place.kind === "frame"
+      ? {
+          kind: "keyframeArt",
+          chapterId: place.chapterId,
+          actId: place.actId,
+          keyframeId: place.keyframe.id,
+        }
+      : {
+          kind: "elementArt",
+          elementId: place.element.id,
+          view: place.view,
+          ...(place.variantId === undefined
+            ? {}
+            : { variantId: place.variantId }),
+        };
+  const kind = place.kind === "frame" ? "keyframeArt" : "elementArt";
   const [instruction, setInstruction] = useState("");
   const [model, setModel] = useState<string | null>(() =>
-    keyframeArtModel(story, target),
+    place.kind === "frame"
+      ? keyframeArtModel(story, {
+          chapterId: place.chapterId,
+          actId: place.actId,
+          keyframeId: place.keyframe.id,
+        })
+      : elementArtModel(place.element, place.variantId),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +95,29 @@ export function ImageEditDialog({
     message: string;
     detail?: string;
   } | null>(null);
+
+  const size =
+    place.kind === "frame"
+      ? imageSizeForAspect(story.brief.aspect)
+      : imageSizeForAspect(
+          place.view === "turnaround"
+            ? "16:9"
+            : formAspect(
+                story,
+                place.element,
+                place.element.variants?.find(
+                  (held) => held.id === place.variantId,
+                ),
+              ),
+        );
+  const title =
+    place.kind === "frame"
+      ? t("story:storyboard.imagePromptFrame", { index: place.index })
+      : place.name;
+  const assetName =
+    place.kind === "frame"
+      ? t("story:storyboard.imageEditAssetName", { index: place.index })
+      : t("story:elements.imageEditAssetName", { name: place.name });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -82,14 +142,12 @@ export function ImageEditDialog({
       target,
       capability: "image",
       prompt: words,
-      name: t("story:storyboard.imageEditAssetName", { index }),
-      inputs: [{ role: "reference", assetId: referenceAssetId }],
-      params: { size: imageSizeForAspect(story.brief.aspect) },
+      name: assetName,
+      inputs: [{ role: "reference", assetId: place.referenceAssetId }],
+      params: { size },
     };
     try {
-      const started = await runArt(story.id, "keyframeArt", [
-        { model, items: [item] },
-      ]);
+      const started = await runArt(story.id, kind, [{ model, items: [item] }]);
       // Nothing started: the room has already said why where the ask was made.
       if (started.length === 0) {
         setBusy(false);
@@ -123,8 +181,10 @@ export function ImageEditDialog({
       >
         <header className="dialog-head">
           <h2 id="story-image-edit-title">
-            {t("story:storyboard.imageEdit")} ·{" "}
-            {t("story:storyboard.imagePromptFrame", { index })}
+            {place.kind === "frame"
+              ? t("story:storyboard.imageEdit")
+              : t("story:elements.imageEdit")}{" "}
+            · {title}
           </h2>
           <button
             aria-label={t("story:panels.close")}
@@ -143,7 +203,7 @@ export function ImageEditDialog({
             alt={t("story:storyboard.imageEditReference")}
             data-testid="story-image-edit-reference"
             decoding="async"
-            src={assetUrl(referenceAssetId)}
+            src={assetUrl(place.referenceAssetId)}
           />
           <figcaption>{t("story:storyboard.imageEditReference")}</figcaption>
         </figure>

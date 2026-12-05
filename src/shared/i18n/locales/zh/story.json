@@ -548,6 +548,8 @@
     "main": "主图",
     "turnaround": "四视图",
     "turnaroundFour": "一张图上：特写、正面、侧面、背面",
+    "imageEdit": "微调",
+    "imageEditAssetName": "{{name}} · 微调",
     "needMainFirst": "先出主图——四视图是照着它画的",
     "rewriteText": "它的每一张图都由这段描述画出来",
     "whichChapters": "出场章节",

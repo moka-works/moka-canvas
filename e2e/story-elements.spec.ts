@@ -9,10 +9,11 @@ import {
   forgetProjects,
   newStory,
   openRecent,
+  openSeededStory,
   openStoryRoom,
   projectHome,
 } from "./helpers";
-import { SENTENCE, STORYTELLER, providerCalls } from "./mock-provider";
+import { PAINTER, SENTENCE, STORYTELLER, providerCalls } from "./mock-provider";
 
 /**
  * The third step: who and what the telling is made of.
@@ -554,6 +555,58 @@ test("a step's models are ticked into a rotation", async ({ page }) => {
         }),
       )
       .toEqual(["storyteller", "storyteller-two"]);
+  } finally {
+    forgetHome(home);
+  }
+});
+
+test("an element's picture is fine-tuned from its own card", async ({
+  page,
+}) => {
+  const home = projectHome("story-element-image-edit");
+  await forgetProjects();
+  await configureModels([
+    { id: PAINTER, capability: "image", alias: "Painter" },
+  ]);
+  try {
+    await openSeededStory(page, home);
+    await page.getByTestId("story-step-elements").click();
+    await expect(page.getByTestId("story-step-body-elements")).toBeVisible();
+
+    // The card's picture is the reference the change is made from, and the
+    // model that carries the change is the reader's to choose.
+    const keeper = card(page, "character", "Keeper");
+    const before = await keeperMainAndShelf(page);
+    expect(before.takes.length).toBeGreaterThan(0);
+    await keeper.getByTestId("story-slot-image-edit-main").click();
+    const dialog = page.getByTestId("story-image-edit-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByTestId("story-image-edit-reference"),
+    ).toHaveAttribute("src", new RegExp(before.takes.at(-1) ?? ""));
+    await dialog.getByTestId("story-image-edit-model").selectOption(PAINTER);
+
+    const instruction = "Give the coat a hood.";
+    await dialog.getByTestId("story-image-edit-instruction").fill(instruction);
+    await dialog.getByTestId("story-image-edit-send").click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+    // The words and the picture travel as one edit ask, and what comes back
+    // joins the place as its newest take.
+    await expect
+      .poll(
+        async () =>
+          (await providerCalls())
+            .filter((call) => call.path === "/v1/images/edits")
+            .at(-1)?.prompt ?? "",
+        { timeout: 60_000 },
+      )
+      .toBe(instruction);
+    await expect
+      .poll(async () => (await keeperMainAndShelf(page)).takes.length, {
+        timeout: 60_000,
+      })
+      .toBe(before.takes.length + 1);
   } finally {
     forgetHome(home);
   }

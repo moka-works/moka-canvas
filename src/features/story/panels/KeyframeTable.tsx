@@ -1090,13 +1090,16 @@ function KeyframeRow({
       )}
       {editingPicture && drawnPoster !== undefined && (
         <ImageEditDialog
-          actId={act.id}
-          chapterId={chapterId}
-          index={at}
-          keyframe={keyframe}
           onClose={() => setEditingPicture(false)}
-          referenceAssetId={drawnPoster}
-          story={story}
+          place={{
+            kind: "frame",
+            story,
+            chapterId,
+            actId: act.id,
+            keyframe,
+            index: at,
+            referenceAssetId: drawnPoster,
+          }}
         />
       )}
       {askingPrompt && (
