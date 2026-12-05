@@ -576,6 +576,44 @@ h2 {
   width: 100%;
 }
 
+/* Editing one drawn frame: the picture it starts from is shown whole, because
+   the words beside it describe a change to exactly that picture. */
+.story-image-edit {
+  max-height: calc(100vh - 96px);
+  max-width: 640px;
+  overflow-y: auto;
+}
+
+.story-image-edit-reference {
+  align-items: center;
+  background: var(--canvas);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+}
+
+.story-image-edit-reference img {
+  border-radius: var(--radius-sm);
+  display: block;
+  max-height: 300px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.story-image-edit-reference figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.story-image-edit-text {
+  font-family: inherit;
+  min-height: 96px;
+}
+
 .story-video-prompt-foot {
   align-items: center;
   display: flex;

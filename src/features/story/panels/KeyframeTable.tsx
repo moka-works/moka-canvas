@@ -95,6 +95,7 @@ import { StorySlotView } from "./StorySlotView";
 import { keepTake, removeTake, trimTake, type TakePlace } from "./takePicks";
 import { clipChoiceKey, useClipChoiceStore } from "../stores/clipChoiceStore";
 import { useField } from "./useField";
+import { ImageEditDialog } from "./ImageEditDialog";
 import { ImagePromptDialog } from "./ImagePromptDialog";
 import { VideoPromptDialog } from "./VideoPromptDialog";
 import { MoreMenu } from "../components/MoreMenu";
@@ -330,6 +331,7 @@ function KeyframeRow({
   const [editing, setEditing] = useState(false);
   const [askingPrompt, setAskingPrompt] = useState(false);
   const [editingImagePrompt, setEditingImagePrompt] = useState(false);
+  const [editingPicture, setEditingPicture] = useState(false);
   const [playing, setPlaying] = useState(false);
   // The file this row files from this computer, named by the menu.
   const uploadFile = useRef<HTMLInputElement>(null);
@@ -711,6 +713,20 @@ function KeyframeRow({
                       >
                         {t("story:panels.fromFile")}
                       </button>
+                      {drawnPoster !== undefined && (
+                        <button
+                          className="link"
+                          data-testid={`story-kf-slot-${index}-edit-image`}
+                          disabled={busy !== undefined}
+                          onClick={() => {
+                            close();
+                            setEditingPicture(true);
+                          }}
+                          type="button"
+                        >
+                          {t("story:storyboard.imageEdit")}
+                        </button>
+                      )}
                       {notNeededChange !== undefined && (
                         <button
                           className="link"
@@ -1069,6 +1085,17 @@ function KeyframeRow({
             keyframeId: keyframe.id,
             name: t("story:storyboard.imagePromptFrame", { index: at }),
           }}
+          story={story}
+        />
+      )}
+      {editingPicture && drawnPoster !== undefined && (
+        <ImageEditDialog
+          actId={act.id}
+          chapterId={chapterId}
+          index={at}
+          keyframe={keyframe}
+          onClose={() => setEditingPicture(false)}
+          referenceAssetId={drawnPoster}
           story={story}
         />
       )}
