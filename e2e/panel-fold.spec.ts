@@ -304,3 +304,38 @@ test("the shelf folds each column from its own corner", async ({ page }) => {
 
   forgetHome(home);
 });
+
+test("narrow rooms keep their columns reachable", async ({ page }) => {
+  const home = projectHome("panel-fold-narrow");
+  await forgetProjects();
+  await page.goto("/");
+  await createProject(page, join(home, "project"), "Narrow Panels");
+  await page.setViewportSize({ width: 880, height: 800 });
+
+  const foldLeft = page.getByTestId("panel-fold-left");
+  const foldRight = page.getByTestId("panel-fold-right");
+  await expect(page.locator(".editor-side")).toBeVisible();
+  await expect(page.locator(".editor-right")).toBeVisible();
+  await foldLeft.click();
+  await page.getByTestId("panel-unfold-left").click();
+  await expect(page.locator(".editor-side")).toBeVisible();
+  await foldRight.click();
+  await page.getByTestId("panel-unfold-right").click();
+  await expect(page.locator(".editor-right")).toBeVisible();
+
+  await openClipRoom(page);
+  await expect(page.locator(".clip-column")).toBeVisible();
+  await expect(page.locator(".clip-inspector")).toBeVisible();
+  await foldLeft.click();
+  await page.getByTestId("panel-unfold-left").click();
+  await expect(page.locator(".clip-column")).toBeVisible();
+
+  await openAssetsRoom(page);
+  await expect(page.locator(".assets-column")).toBeVisible();
+  await expect(page.locator(".assets-inspector")).toBeVisible();
+  await foldRight.click();
+  await page.getByTestId("panel-unfold-right").click();
+  await expect(page.locator(".assets-inspector")).toBeVisible();
+
+  forgetHome(home);
+});

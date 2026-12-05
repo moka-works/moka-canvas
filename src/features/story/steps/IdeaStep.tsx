@@ -294,56 +294,61 @@ export function IdeaStep({ story }: { story: StoryDocument }) {
           </section>
         )}
 
-        <DurationRow
-          chapterMs={brief.chapterMs}
-          onChapterChange={(ms) => writeBrief({ chapterMs: ms })}
-          onChange={(ms) => writeBrief({ totalDurationMs: ms })}
-          totalMs={brief.totalDurationMs}
-        />
-        <div className="story-field">
-          <span className="story-field-label">{t("story:idea.aspect")}</span>
-          <div className="story-chips">
-            {STORY_ASPECTS.map((aspect) => (
-              <button
-                aria-pressed={brief.aspect === aspect}
-                className={`story-choice${
-                  brief.aspect === aspect ? " is-on" : ""
-                }`}
-                data-testid={`story-idea-aspect-${aspect}`}
-                key={aspect}
-                onClick={() => writeBrief({ aspect })}
-                type="button"
-              >
-                <AspectGlyph aspect={aspect} />
-                <span>{t(ASPECT_LABELS[aspect])}</span>
-              </button>
-            ))}
+        <section
+          aria-label={t("story:head.editBrief")}
+          className="story-idea-settings"
+        >
+          <DurationRow
+            chapterMs={brief.chapterMs}
+            onChapterChange={(ms) => writeBrief({ chapterMs: ms })}
+            onChange={(ms) => writeBrief({ totalDurationMs: ms })}
+            totalMs={brief.totalDurationMs}
+          />
+          <div className="story-field story-idea-aspect">
+            <span className="story-field-label">{t("story:idea.aspect")}</span>
+            <div className="story-chips">
+              {STORY_ASPECTS.map((aspect) => (
+                <button
+                  aria-pressed={brief.aspect === aspect}
+                  className={`story-choice${
+                    brief.aspect === aspect ? " is-on" : ""
+                  }`}
+                  data-testid={`story-idea-aspect-${aspect}`}
+                  key={aspect}
+                  onClick={() => writeBrief({ aspect })}
+                  type="button"
+                >
+                  <AspectGlyph aspect={aspect} />
+                  <span>{t(ASPECT_LABELS[aspect])}</span>
+                </button>
+              ))}
+            </div>
+            <p className="story-hint" data-testid="story-idea-aspect-hint">
+              {t("story:idea.aspectHint", {
+                width: size.width,
+                height: size.height,
+              })}
+            </p>
           </div>
-          <p className="story-hint" data-testid="story-idea-aspect-hint">
-            {t("story:idea.aspectHint", {
-              width: size.width,
-              height: size.height,
-            })}
-          </p>
-        </div>
-        <WordsRow
-          hint={t("story:idea.genreHint")}
-          label={t("story:idea.genre")}
-          max={40}
-          onWrite={(genre) => writeBrief({ genre })}
-          presets={GENRE_PRESETS}
-          testId="genre"
-          value={brief.genre}
-        />
-        <WordsRow
-          hint={t("story:idea.styleHint")}
-          label={t("story:idea.style")}
-          max={60}
-          onWrite={(style) => writeBrief({ style })}
-          presets={STYLE_PRESETS}
-          testId="style"
-          value={brief.style}
-        />
+          <WordsRow
+            hint={t("story:idea.genreHint")}
+            label={t("story:idea.genre")}
+            max={40}
+            onWrite={(genre) => writeBrief({ genre })}
+            presets={GENRE_PRESETS}
+            testId="genre"
+            value={brief.genre}
+          />
+          <WordsRow
+            hint={t("story:idea.styleHint")}
+            label={t("story:idea.style")}
+            max={60}
+            onWrite={(style) => writeBrief({ style })}
+            presets={STYLE_PRESETS}
+            testId="style"
+            value={brief.style}
+          />
+        </section>
 
         {story.chapters.length > 0 && (
           <p className="story-callout" role="status">
@@ -659,7 +664,7 @@ function WordsRow({
   onWrite: (value: string) => void;
 }) {
   return (
-    <div className="story-field">
+    <div className={`story-field story-idea-${testId}`}>
       <span className="story-field-label">{label}</span>
       <div className="story-chips">
         {presets.map((preset) => (

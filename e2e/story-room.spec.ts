@@ -203,13 +203,14 @@ test("a narrow window keeps the stage and folds the column away", async ({
   await expect(page.locator(".story-side")).toBeVisible();
 
   // The column beside the stage is the first thing to go when the window is
-  // too narrow to hold both — the same 900px rule the other rooms obey. The
-  // steps live in that column now, so they go with it and the stage keeps the
-  // work itself.
+  // too narrow to hold both. A compact picker keeps every earned step reachable
+  // without taking the stage's place.
   await page.setViewportSize({ width: 880, height: 800 });
   await expect(page.locator(".story-side")).toBeHidden();
   await expect(page.locator(".story-stage")).toBeVisible();
   await expect(page.getByTestId("story-step-idea")).toBeHidden();
+  await expect(page.getByTestId("story-step-select")).toBeVisible();
+  await expect(page.getByTestId("story-step-select")).toHaveValue("idea");
 
   forgetHome(home);
 });

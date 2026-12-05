@@ -733,7 +733,9 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
           <p className="story-step-lead">{t("story:elements.lead")}</p>
           <StoryImportButton story={story} target="canvas" />
         </div>
-        <StoryModelPicks places={["text", "image"]} withParallel />
+        <div className="story-config-bar">
+          <StoryModelPicks places={["text", "image"]} withParallel />
+        </div>
 
         <div className="story-voice-narrator">
           <span className="story-hint" data-testid="story-voice-narrator-tip">
@@ -767,7 +769,7 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
           </div>
         )}
 
-        <div className="story-step-bar">
+        <div className="story-step-bar story-elements-filterbar">
           <div
             aria-label={t("story:elements.group")}
             className="story-chips"
@@ -817,6 +819,8 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
               value={query}
             />
           )}
+        </div>
+        <div className="story-step-bar story-elements-actions">
           <div className="story-step-actions">
             {!sorting && shown.length > 0 && (
               <button
@@ -865,7 +869,6 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
                     })),
                   )
                 }
-                primary
                 rewrite={rewritePrompts}
                 testId="story-elements-draw-all"
               />
@@ -1066,7 +1069,7 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
         </div>
 
         {failure !== null && (
-          <p className="story-hint" data-testid="story-elements-error">
+          <p className="story-error" data-testid="story-elements-error">
             {failure}
           </p>
         )}

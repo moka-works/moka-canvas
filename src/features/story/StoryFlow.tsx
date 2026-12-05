@@ -3,8 +3,12 @@ import { useTranslation } from "react-i18next";
 import {
   ASPECT_LABELS,
   STORY_NAME_MAX,
+  STORY_STEPS,
   formatDuration,
+  stepReachable,
+  storyProgress,
   type StoryDocument,
+  type StoryStep,
 } from "../../shared/domain";
 import { execute } from "../editor/commands/execute";
 import { AgentDock } from "../assistant/agent/AgentDock";
@@ -30,6 +34,7 @@ export function StoryFlow({ story }: { story: StoryDocument }) {
   const step = useStoryStore((state) => state.step);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const progress = storyProgress(story);
 
   // The scroller is one element shared by every step, so a step is put back
   // where the reader left it rather than inheriting the last step's offset —
@@ -139,6 +144,27 @@ export function StoryFlow({ story }: { story: StoryDocument }) {
             {story.brief.style || t("story:head.styleUnset")}
           </span>
         </span>
+        <label className="story-step-compact">
+          <span>{t("story:steps.title")}</span>
+          <select
+            aria-label={t("story:steps.label")}
+            data-testid="story-step-select"
+            onChange={(event) =>
+              useStoryStore.getState().goStep(event.target.value as StoryStep)
+            }
+            value={step}
+          >
+            {STORY_STEPS.map((each, index) => (
+              <option
+                disabled={!stepReachable(progress, each)}
+                key={each}
+                value={each}
+              >
+                {index + 1}. {t(`story:step.${each}`)}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
       <main
         aria-labelledby={`story-step-tab-${step}`}

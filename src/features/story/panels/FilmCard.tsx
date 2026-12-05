@@ -286,7 +286,7 @@ export function FilmCard({
       )}
 
       {problem !== undefined && (
-        <p className="story-hint" data-testid="story-film-error" role="alert">
+        <p className="story-error" data-testid="story-film-error" role="alert">
           {problem}
           {refused && (
             <button

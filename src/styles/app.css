@@ -2,6 +2,9 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 #root {
@@ -11,13 +14,17 @@ body {
 button {
   background: var(--surface-raised);
   border: 1px solid var(--stroke);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--ink);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  padding: 7px 14px;
-  transition: 120ms ease;
+  font-weight: 500;
+  padding: 7px 13px;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 button:hover:not(:disabled) {
@@ -35,11 +42,35 @@ button.is-active {
   color: var(--on-primary);
 }
 
-button.primary {
+button.primary,
+button.is-primary {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
-  font-weight: 600;
+  font-weight: 650;
+}
+
+button.primary:hover:not(:disabled),
+button.is-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 90%, white);
+}
+
+button.link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding-inline: 8px;
+}
+
+button.link:hover:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 input,
@@ -47,11 +78,12 @@ select,
 textarea {
   background: var(--canvas);
   border: 1px solid var(--stroke);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--ink);
   font: inherit;
   font-size: 13px;
-  padding: 8px 14px;
+  min-height: 36px;
+  padding: 7px 11px;
   width: 100%;
 }
 
@@ -62,8 +94,10 @@ textarea {
    each control, since the box is the same box wherever it stands. */
 input[type="checkbox"],
 input[type="radio"] {
+  accent-color: var(--primary);
   background: none;
   border: none;
+  min-height: 0;
   padding: 0;
   width: auto;
 }
@@ -95,9 +129,9 @@ ul {
 }
 
 h2 {
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .brand-mark {
@@ -193,9 +227,10 @@ h2 {
   flex-direction: column;
   gap: 28px;
   margin: 0 auto;
-  max-width: 720px;
+  max-width: 840px;
   min-height: 100vh;
-  padding: 9vh 24px 64px;
+  min-height: 100dvh;
+  padding: clamp(48px, 9vh, 96px) 32px 64px;
 }
 
 /* The mark stands beside the name rather than over it: the title is read as
@@ -227,6 +262,17 @@ h2 {
 .launcher-hero p {
   color: var(--muted);
   margin-bottom: 0;
+}
+
+.launcher-recents {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.launcher-recents > h2 {
+  margin-bottom: 16px;
 }
 
 .launcher-recents ul {
@@ -369,12 +415,13 @@ h2 {
 
 .dialog-backdrop {
   align-items: center;
-  background: rgb(0 0 0 / 62%);
+  background: rgb(0 0 0 / 68%);
   display: flex;
   inset: 0;
   justify-content: center;
+  padding: 16px;
   position: fixed;
-  z-index: 30;
+  z-index: 70;
 }
 
 .dialog {
@@ -383,10 +430,12 @@ h2 {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   display: grid;
-  gap: 16px;
+  gap: 18px;
+  max-height: calc(100dvh - 32px);
   max-width: 480px;
+  overflow-y: auto;
   padding: 24px;
-  width: calc(100vw - 48px);
+  width: calc(100vw - 32px);
 }
 
 /* A dialog whose work is read rather than answered: a revision of a board. */
@@ -396,6 +445,8 @@ h2 {
 }
 
 .dialog h2 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
   margin-bottom: 0;
 }
 
@@ -881,9 +932,10 @@ button.room-choice:hover .room-choice-arrow,
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  height: min(76vh, 600px);
-  max-width: 720px;
+  gap: 16px;
+  height: min(80vh, 680px);
+  height: min(80dvh, 680px);
+  max-width: 840px;
 }
 
 .settings-head {
@@ -1305,6 +1357,7 @@ button.room-choice:hover .room-choice-arrow,
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .editor-topbar {
@@ -1995,6 +2048,8 @@ body.is-dragging-panel {
   display: flex;
   flex: none;
   gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .side-asset-kinds button {
@@ -2005,14 +2060,13 @@ body.is-dragging-panel {
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   color: var(--muted);
   display: flex;
-  flex: 1;
+  flex: 0 0 auto;
   font-size: 12px;
   gap: 4px;
   justify-content: center;
   margin-bottom: -1px;
   min-width: 0;
-  overflow: hidden;
-  padding: 5px 2px;
+  padding: 6px 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4833,6 +4887,7 @@ button.danger:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .clip-body {
@@ -5816,13 +5871,29 @@ body.is-dragging-split {
 }
 
 @media (max-width: 900px) {
-  .work-column,
-  .work-rail,
-  .clip-inspector,
-  .editor-right,
-  .panel-resizer,
-  .panel-unfold {
+  .panel-resizer {
     display: none;
+  }
+
+  .work-column,
+  .editor-right,
+  .clip-inspector {
+    bottom: 0;
+    box-shadow: var(--shadow);
+    position: absolute;
+    top: 0;
+    z-index: 18;
+  }
+
+  .work-column {
+    left: 48px;
+    width: min(var(--panel-left-width, 280px), calc(100vw - 64px));
+  }
+
+  .editor-right,
+  .clip-inspector {
+    right: 0;
+    width: min(var(--panel-right-width, 300px), calc(100vw - 64px));
   }
 }
 
@@ -6497,6 +6568,7 @@ body.is-dragging-split {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .assets-body {
@@ -6547,7 +6619,7 @@ body.is-dragging-split {
 .assets-view button {
   background: var(--surface-raised);
   border: 1px solid var(--stroke);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: 11px;
   padding: 3px 10px;
@@ -6602,16 +6674,18 @@ body.is-dragging-split {
 .assets-overview {
   align-content: start;
   display: grid;
-  gap: 12px;
+  gap: 20px;
   margin: auto;
-  max-width: 640px;
-  padding: 32px 24px;
+  max-width: 840px;
+  padding: 40px 32px;
   width: 100%;
 }
 
 .assets-overview-total {
   color: var(--ink);
-  font-size: 15px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 
@@ -6640,10 +6714,11 @@ body.is-dragging-split {
 .assets-overview-kind {
   background: var(--surface);
   border: 1px solid var(--stroke);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   display: grid;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: 8px;
+  min-height: 96px;
+  padding: 16px;
   text-align: left;
 }
 
@@ -6660,7 +6735,7 @@ body.is-dragging-split {
 
 .assets-overview-kind span {
   color: var(--ink);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 /* The chosen file: its head, its picture, and every use under them, the whole
@@ -6930,6 +7005,27 @@ body.is-dragging-split {
   width: var(--panel-right-width, 300px);
 }
 
+@media (max-width: 900px) {
+  .assets-column,
+  .assets-inspector {
+    bottom: 0;
+    box-shadow: var(--shadow);
+    position: absolute;
+    top: 0;
+    z-index: 18;
+  }
+
+  .assets-column {
+    left: 0;
+    width: min(var(--panel-left-width, 300px), calc(100vw - 48px));
+  }
+
+  .assets-inspector {
+    right: 0;
+    width: min(var(--panel-right-width, 300px), calc(100vw - 48px));
+  }
+}
+
 /* ---------------------------------------------------------------------------
    The story room: a telling walked one step at a time.
    --------------------------------------------------------------------------- */
@@ -6939,6 +7035,7 @@ body.is-dragging-split {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .story-body {
@@ -7193,16 +7290,21 @@ body.is-dragging-split {
 }
 
 .story-head {
-  align-items: baseline;
+  align-items: center;
+  background: var(--surface);
   border-bottom: 1px solid var(--stroke);
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 14px 20px 12px;
+  gap: 10px 12px;
+  padding: 14px 24px;
 }
 
 .story-head-name {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   margin: 0;
+  text-transform: none;
 }
 
 .story-head-edit {
@@ -7220,19 +7322,24 @@ body.is-dragging-split {
 }
 
 .story-head-chips {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px;
 }
 
 .story-chip {
-  background: var(--surface-raised);
-  border: 1px solid var(--stroke);
-  border-radius: 999px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  padding: 4px 10px;
+  padding: 4px 8px;
+}
+
+.story-chip + .story-chip {
+  box-shadow: -1px 0 0 var(--stroke);
 }
 
 .story-chip.is-missing {
@@ -7246,6 +7353,23 @@ body.is-dragging-split {
 .story-chip.is-on {
   border-color: var(--success);
   color: var(--success);
+}
+
+.story-step-compact {
+  align-items: center;
+  display: none;
+  gap: 8px;
+  width: 100%;
+}
+
+.story-step-compact > span {
+  color: var(--muted);
+  flex: none;
+  font-size: 12px;
+}
+
+.story-step-compact select {
+  max-width: 320px;
 }
 
 .story-flow {
@@ -7279,21 +7403,23 @@ body.is-dragging-split {
   border-radius: var(--radius-sm);
   display: grid;
   flex: 1;
-  gap: 8px;
-  grid-template-columns: 22px 1fr auto;
+  gap: 10px;
+  grid-template-columns: 24px 1fr auto;
+  min-height: 44px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 9px 11px;
   text-align: left;
   width: auto;
 }
 
 .story-step.is-active {
-  /* The colour is said again at this weight because the pressed-button rule
-     matches here too: its dark on-primary colour would be left standing on
-     this step's own dark fill, which is no reading at all. */
-  background: var(--surface-raised);
-  border-color: var(--stroke);
+  background: var(--primary-surface);
+  border-color: var(--primary);
   color: var(--ink);
+}
+
+.story-step.is-active .story-step-index {
+  color: var(--primary);
 }
 
 .story-step:disabled {
@@ -7478,9 +7604,9 @@ body.is-dragging-split {
 .story-step-scroll {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   min-height: 100%;
-  padding: 20px;
+  padding: 24px clamp(18px, 2.5vw, 36px) 32px;
 }
 
 .story-step-note {
@@ -7494,10 +7620,10 @@ body.is-dragging-split {
    margins under the reader. */
 .story-step-wide {
   display: grid;
-  gap: 22px;
+  gap: 20px;
   margin: 0 auto;
-  max-width: 1100px;
-  padding-bottom: 24px;
+  max-width: 1180px;
+  padding-bottom: 32px;
   width: 100%;
 }
 
@@ -7512,7 +7638,7 @@ body.is-dragging-split {
   gap: 16px 14px;
   grid-template-columns: minmax(0, 1fr) 38px;
   margin: 0 auto;
-  max-width: 1192px;
+  max-width: 1440px;
   width: 100%;
 }
 
@@ -7537,10 +7663,25 @@ body.is-dragging-split {
 /* The words of a step take the room their band has left rather than the whole
    band: the far end of the row stays on the first line, beside the words, and
    the words themselves are what wraps. */
+.story-config-bar {
+  align-items: flex-end;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.story-config-bar > :last-child:not(:first-child) {
+  margin-left: 0;
+}
+
 .story-step-lead {
   color: var(--muted);
   flex: 1 1 0;
+  font-size: 14px;
+  line-height: 1.65;
   margin: 0;
+  max-width: 84ch;
 }
 
 /* Taking the telling into another room: a way out of the step rather than a
@@ -7566,12 +7707,34 @@ body.is-dragging-split {
 .story-models {
   align-items: end;
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 10px 12px;
+  min-width: 0;
 }
 
 .story-model {
   max-width: 260px;
+  min-width: 0;
+}
+
+.story-config-bar .story-models > .story-hint {
+  flex-basis: 100%;
+}
+
+.story-config-bar .story-model {
+  flex: 1 1 140px;
+  max-width: 240px;
+}
+
+.story-config-bar > [data-testid="story-ref-limit"] {
+  display: grid;
+  flex: 0 0 150px;
+  gap: 5px;
+}
+
+.story-config-bar .story-model .dialog-field {
+  gap: 5px;
 }
 
 .story-model select {
@@ -7586,18 +7749,21 @@ body.is-dragging-split {
 }
 
 .story-model-pool-toggle {
-  align-items: baseline;
-  background: var(--surface-raised);
+  align-items: flex-start;
+  background: var(--canvas);
   border: 1px solid var(--stroke);
   border-radius: var(--radius-sm);
   color: var(--ink);
   cursor: pointer;
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
   list-style: none;
   max-width: 100%;
-  padding: 5px 9px;
+  min-height: 52px;
+  padding: 7px 10px;
   transition: 120ms ease;
+  width: 100%;
 }
 
 .story-model-pool-toggle:hover,
@@ -7616,10 +7782,11 @@ body.is-dragging-split {
 }
 
 .story-model-pool-value {
-  max-width: 150px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  width: 100%;
 }
 
 .story-model-pool-count {
@@ -7719,19 +7886,43 @@ body.is-dragging-split {
 }
 
 .story-idea-block {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
   display: grid;
   gap: 8px;
+  padding: 16px;
+}
+
+.story-idea-settings {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 20px 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 20px;
+}
+
+.story-idea-settings > .story-field {
+  align-content: start;
+}
+
+.story-idea-aspect {
+  grid-column: 1 / -1;
 }
 
 .story-idea-input {
-  background: var(--surface);
+  background: var(--canvas);
   border: 1px solid var(--stroke);
   border-radius: var(--radius-sm);
   color: var(--ink);
   font: inherit;
+  font-size: 15px;
+  height: 240px;
   line-height: 1.7;
-  min-height: 200px;
-  padding: 12px;
+  min-height: 180px;
+  padding: 16px;
   resize: vertical;
   width: 100%;
 }
@@ -7858,9 +8049,9 @@ body.is-dragging-split {
 }
 
 .story-choice.is-on {
-  background: var(--surface-raised);
+  background: var(--primary-soft);
   border-color: var(--primary);
-  color: var(--ink);
+  color: var(--primary);
 }
 
 .story-aspect-glyph {
@@ -7932,7 +8123,17 @@ body.is-dragging-split {
 .story-hint {
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.55;
   margin: 0;
+}
+
+.story-error {
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .story-voice-toggle {
@@ -7964,10 +8165,15 @@ body.is-dragging-split {
 .story-step-actions {
   align-items: center;
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: 12px;
-  justify-content: flex-end;
+  gap: 8px;
+  justify-content: flex-start;
   padding-top: 4px;
+}
+
+.story-step-actions > .story-confirm-button {
+  margin-left: auto;
 }
 
 /* The press that settles a step: last in the row the step's own buttons are
@@ -8078,11 +8284,11 @@ body.is-dragging-split {
 .story-chapter {
   background: var(--surface);
   border: 1px solid var(--stroke);
-  border-left: 3px solid var(--muted);
-  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--stroke);
+  border-radius: var(--radius-md);
   display: grid;
-  gap: 8px;
-  padding: 12px;
+  gap: 12px;
+  padding: 16px;
 }
 
 .story-chapter.is-confirmed {
@@ -8092,6 +8298,7 @@ body.is-dragging-split {
 .story-chapter-head {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -8107,8 +8314,9 @@ body.is-dragging-split {
   border-radius: var(--radius-sm);
   color: var(--ink);
   flex: 1;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
+  min-width: 200px;
   padding: 4px 6px;
 }
 
@@ -8174,7 +8382,9 @@ body.is-dragging-split {
 
 .story-chapter-actions {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
   margin-left: auto;
 }
 
@@ -8245,7 +8455,7 @@ body.is-dragging-split {
 .story-elements {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   list-style: none;
   margin: 0;
   padding: 0;
@@ -8253,16 +8463,35 @@ body.is-dragging-split {
 
 /* The words a list is narrowed by: the cast on step three, and the pictures a
    reference may be taken from. */
+.story-elements-filterbar {
+  border-bottom: 1px solid var(--stroke);
+  padding-bottom: 16px;
+}
+
+.story-elements-actions {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.story-elements-actions > :last-child:not(:first-child),
+.story-elements-actions .story-step-actions {
+  margin-left: 0;
+  padding-top: 0;
+}
+
 .story-search {
   background: var(--canvas);
   border: 1px solid var(--stroke);
   border-radius: var(--radius-sm);
   color: var(--ink);
-  flex: 1 1 180px;
+  flex: 0 1 340px;
   font: inherit;
-  font-size: 12px;
-  max-width: 320px;
-  padding: 5px 8px;
+  font-size: 13px;
+  max-width: 340px;
+  min-width: 200px;
+  padding: 7px 10px;
 }
 
 .story-picks .story-search {
@@ -8474,11 +8703,12 @@ body.is-dragging-split {
   align-content: start;
   background: var(--surface);
   border: 1px solid var(--stroke);
-  border-left: 3px solid var(--muted);
-  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--stroke);
+  border-radius: var(--radius-md);
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
 }
 
 .story-element.is-confirmed {
@@ -8501,6 +8731,7 @@ body.is-dragging-split {
 .story-element-head {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -8610,9 +8841,9 @@ body.is-dragging-split {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--ink);
-  flex: 1;
+  flex: 1 1 140px;
   font-size: 14px;
-  min-width: 0;
+  min-width: 140px;
   padding: 4px 6px;
 }
 
@@ -8632,10 +8863,10 @@ body.is-dragging-split {
   border: 1px solid var(--stroke);
   border-radius: var(--radius-sm);
   color: var(--ink);
-  flex: 0 1 33%;
+  flex: 0 1 150px;
   font-family: inherit;
-  min-width: 96px;
-  padding: 4px 6px;
+  min-width: 112px;
+  padding: 5px 8px;
 }
 
 .story-element-form:focus {
@@ -8651,6 +8882,7 @@ body.is-dragging-split {
   display: grid;
   gap: 12px;
   max-height: 86vh;
+  max-height: 86dvh;
   max-width: min(520px, 92vw);
   overflow-y: auto;
   padding: 16px;
@@ -8848,11 +9080,18 @@ body.is-dragging-split {
 .story-voice-narrator {
   background: var(--surface);
   border: 1px solid var(--stroke);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   display: grid;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 16px;
+}
+
+.story-voice-narrator .story-voice-row {
+  gap: 10px 16px;
+}
+
+.story-voice-narrator .story-voice-row input {
+  background: var(--canvas);
 }
 
 .story-voice-narrator .story-voice {
@@ -9206,7 +9445,8 @@ button > .story-spin {
   display: flex;
   inset: 0;
   justify-content: center;
-  padding: 24px;
+  overflow-y: auto;
+  padding: 16px;
   position: fixed;
   z-index: 60;
 }
@@ -9226,7 +9466,7 @@ button > .story-spin {
   border-radius: var(--radius-sm);
   display: block;
   margin: 0 auto;
-  max-height: 82vh;
+  max-height: calc(100dvh - 150px);
   max-width: 100%;
   object-fit: contain;
 }
@@ -9239,6 +9479,7 @@ button > .story-spin {
   border-radius: var(--radius-sm);
   display: block;
   height: min(78vh, calc(100vh - 165px));
+  height: min(78dvh, calc(100dvh - 165px));
   max-width: 100%;
   object-fit: contain;
   width: 100%;
@@ -9320,6 +9561,7 @@ button > .story-spin {
   align-items: center;
   color: var(--ink);
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: center;
 }
@@ -9356,6 +9598,7 @@ button > .story-spin {
   display: grid;
   gap: 12px;
   max-height: 86vh;
+  max-height: 86dvh;
   max-width: min(1000px, 92vw);
   overflow-y: auto;
   padding: 16px;
@@ -9394,6 +9637,7 @@ button > .story-spin {
   display: grid;
   gap: 12px;
   max-height: 88vh;
+  max-height: 88dvh;
   max-width: min(1100px, 94vw);
   overflow-y: auto;
   padding: 16px;
@@ -9678,20 +9922,8 @@ button > .story-spin {
 /* The form a hand-typed element is added with, which stands over the step. */
 
 .story-add-element {
-  background: var(--surface);
-  border: 1px solid var(--stroke);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 45%);
-  display: grid;
-  gap: 8px;
-  left: 50%;
-  max-width: min(460px, 92vw);
-  padding: 18px;
-  position: fixed;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 100%;
-  z-index: 60;
+  gap: 12px;
+  max-width: 480px;
 }
 
 .story-add-element h2 {
@@ -9735,8 +9967,12 @@ button > .story-spin {
    for it however many episodes the strip holds. */
 .story-chapter-strip-bar {
   align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
   display: flex;
-  gap: 6px;
+  gap: 8px;
+  padding: 10px;
 }
 
 /* The gap a folded strip keeps in place of the episodes further away. */
@@ -9761,7 +9997,7 @@ button > .story-spin {
   display: inline-flex;
   flex: none;
   gap: 3px;
-  height: 18px;
+  height: 30px;
   justify-content: center;
   padding: 0 2px;
 }
@@ -9769,7 +10005,7 @@ button > .story-spin {
 .story-strip-fold,
 .story-act-fold {
   padding: 0;
-  width: 18px;
+  width: 30px;
 }
 
 .story-strip-fold:hover,
@@ -9786,6 +10022,33 @@ button > .story-spin {
   transform: rotate(-90deg);
 }
 
+.story-board-toolbar {
+  align-items: stretch;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.story-board-toolbar > :last-child:not(:first-child) {
+  margin-left: 0;
+}
+
+.story-board-mode {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.story-board-actions {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+
 .story-granularity {
   display: inline-flex;
   gap: 4px;
@@ -9793,9 +10056,11 @@ button > .story-spin {
 
 .story-board-head {
   align-items: center;
+  border-bottom: 1px solid var(--stroke);
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px 12px;
+  padding: 4px 0 14px;
 }
 
 .story-outline-ahead {
@@ -9958,12 +10223,13 @@ button > .story-spin {
 }
 
 .story-act {
-  background: var(--surface-raised);
+  background: var(--surface);
   border: 1px solid var(--stroke);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
 }
 
 .story-act-head {
@@ -10269,15 +10535,19 @@ button > .story-spin {
 }
 
 .story-table-wrap {
+  background: var(--canvas);
   border: 1px solid var(--stroke);
   border-radius: var(--radius-sm);
+  max-width: 100%;
   overflow: auto;
+  position: relative;
 }
 
 .story-table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: 13px;
+  min-width: 960px;
   width: 100%;
 }
 
@@ -10291,6 +10561,7 @@ button > .story-spin {
   position: sticky;
   text-align: left;
   text-transform: uppercase;
+  top: 0;
   white-space: nowrap;
   z-index: 1;
 }
@@ -10389,7 +10660,8 @@ button > .story-spin {
 }
 
 .story-table textarea {
-  resize: none;
+  max-height: 180px;
+  resize: vertical;
 }
 
 .story-col-index {
@@ -10469,8 +10741,20 @@ button > .story-spin {
 */
 
 .story-prompt {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  line-height: 1.6;
+  max-height: 240px;
+  overflow: auto;
+  padding: 10px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.story-prompt:focus-within {
+  border-color: var(--primary);
+  max-height: 360px;
 }
 
 .story-prompt-scaffold {
@@ -10502,12 +10786,12 @@ button > .story-spin {
 }
 
 .story-prompt-field {
-  background: var(--canvas);
+  background: var(--primary-soft);
   border: 1px solid var(--stroke);
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   display: inline-block;
   min-width: 45%;
-  padding: 4px 6px;
+  padding: 5px 7px;
   vertical-align: top;
   white-space: pre-wrap;
 }
@@ -10652,7 +10936,7 @@ button > .story-spin {
 */
 
 .story-table .story-col-frame {
-  width: 128px;
+  width: 160px;
 }
 
 /* The frame's own row of actions wraps inside the column rather than widening
@@ -10661,15 +10945,15 @@ button > .story-spin {
    held to the column too, so a table that has room to stretch does not turn a
    frame into a picture the framing columns lose their words to. */
 .story-table .story-col-frame .story-slot {
-  max-width: 128px;
+  max-width: 160px;
 }
 
 .story-table .story-col-frame .story-slot-actions {
-  max-width: 128px;
+  max-width: 160px;
 }
 
 .story-table .story-col-frame .story-slot-picture img {
-  max-width: 128px;
+  max-width: 160px;
 }
 
 /* A frame drawn before one of its references changed: said in the column where
@@ -11089,7 +11373,15 @@ button > .story-spin {
 .story-film-card,
 .story-film-clips {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+}
+
+.story-assembly,
+.story-film-clips {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  padding: 16px;
 }
 
 .story-film-card {
@@ -11102,7 +11394,8 @@ button > .story-spin {
 .story-film-card h3,
 .story-assembly h3,
 .story-film-clips h3 {
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 650;
   margin: 0;
 }
 
@@ -11155,6 +11448,64 @@ button > .story-spin {
   .story-side {
     display: none;
   }
+
+  .story-step-compact {
+    display: flex;
+  }
+
+  .story-head {
+    padding: 14px 18px;
+  }
+
+  .story-step-scroll {
+    padding: 20px 18px 28px;
+  }
+
+  .story-step-scroll.with-act-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .story-act-nav {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .story-idea-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .story-idea-aspect {
+    grid-column: auto;
+  }
+
+  .story-elements-filterbar,
+  .story-config-bar,
+  .story-board-mode {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .story-search,
+  .story-config-bar .story-model {
+    max-width: none;
+    width: 100%;
+  }
+
+  .story-step-actions > .story-confirm-button {
+    margin-left: 0;
+  }
+
+  .story-dialogue-line {
+    grid-template-columns: minmax(120px, 0.4fr) minmax(0, 1fr);
+  }
+
+  .story-dialogue-text,
+  .story-dialogue-tone,
+  .story-dialogue-ask,
+  .story-dialogue-remove {
+    grid-column: auto;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -11166,6 +11517,7 @@ button > .story-spin {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .director-topbar {
@@ -12274,8 +12626,32 @@ button > .story-spin {
 }
 
 @media (max-width: 960px) {
+  .director-topbar {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    overflow-x: visible;
+    padding: 8px 10px;
+  }
+
+  .director-topbar > .button {
+    white-space: nowrap;
+  }
+
+  .director-topbar h1 {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .director-shot-strip {
+    flex: 1 1 150px;
+  }
+
+  .director-topbar-actions {
+    flex-wrap: wrap;
+  }
+
   .director-pane {
-    display: none;
+    max-width: calc(100vw - 32px);
   }
 
   .director-dock {
@@ -12663,10 +13039,17 @@ button > .story-spin {
 }
 
 .agent-dock.is-compact {
-  border-top: 1px solid var(--stroke);
-  max-height: 380px;
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  max-height: 360px;
   margin-top: 16px;
-  border-radius: 10px;
+}
+
+.story-step-body > .agent-dock.is-compact {
+  margin: 0 auto 32px;
+  max-width: 1180px;
+  width: calc(100% - 48px);
 }
 
 .agent-head {
@@ -12680,6 +13063,7 @@ button > .story-spin {
 .agent-head-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
 }
@@ -12713,9 +13097,9 @@ button > .story-spin {
   border: 1px solid var(--stroke);
   background: transparent;
   border-radius: 6px;
-  padding: 3px 7px;
+  padding: 5px 8px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   color: var(--ink);
 }
@@ -12790,9 +13174,10 @@ button > .story-spin {
 }
 
 .agent-empty {
+  color: var(--muted);
   margin: auto;
+  max-width: 36ch;
   text-align: center;
-  opacity: 0.7;
   padding: 24px 12px;
 }
 
@@ -13202,4 +13587,38 @@ button > .story-spin {
   display: grid;
   gap: 8px;
   grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+@media (max-width: 700px) {
+  .editor-topbar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+  }
+
+  .editor-project-name {
+    max-width: min(240px, 46vw);
+  }
+
+  .settings-inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dialog {
+    padding: 20px;
+  }
+
+  .story-step-body > .agent-dock.is-compact {
+    width: calc(100% - 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

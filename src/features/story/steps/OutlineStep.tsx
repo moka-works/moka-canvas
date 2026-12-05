@@ -326,7 +326,7 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
           <p className="story-step-lead">{t("story:outline.lead")}</p>
           <StoryImportButton story={story} target="canvas" />
         </div>
-        <div className="story-step-bar">
+        <div className="story-step-bar story-config-bar">
           <StoryModelPicks places={["text"]} />
           {mode === "expand" && (
             <div className="story-outline-count">
@@ -431,7 +431,7 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
               </span>
             )}
             <button
-              className="primary"
+              className={story.chapters.length > 0 ? undefined : "primary"}
               data-testid="story-outline-start"
               disabled={busy || (mode === "split" && sourceId === undefined)}
               onClick={start}
@@ -493,7 +493,7 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
           )}
 
         {(failure !== null || splitError !== null) && (
-          <p className="story-hint" data-testid="story-outline-error">
+          <p className="story-error" data-testid="story-outline-error">
             {splitError ?? failure}
           </p>
         )}
@@ -714,7 +714,10 @@ function ChapterCard({
   const minutes = Math.round((chapter.targetDurationMs / 60_000) * 10) / 10;
 
   return (
-    <li className="story-chapter" data-testid={`story-chapter-${index}`}>
+    <li
+      className={`story-chapter${locked ? " is-confirmed" : ""}`}
+      data-testid={`story-chapter-${index}`}
+    >
       <div className="story-chapter-head">
         <span className="story-chapter-index">{index + 1}</span>
         <input

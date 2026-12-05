@@ -663,7 +663,7 @@ export function StoryboardStep({ story }: { story: StoryDocument }) {
           <p className="story-step-lead">{t("story:storyboard.lead")}</p>
           <StoryImportButton story={story} target="canvas" />
         </div>
-        <div className="story-step-bar">
+        <div className="story-step-bar story-config-bar">
           {/* The board draws and films in batches like the cast does, and one
               model's queue is asked to serve the same count here: the number
               belongs to the step's band rather than to one button. */}
@@ -677,43 +677,45 @@ export function StoryboardStep({ story }: { story: StoryDocument }) {
           {t("story:voice.audioFallback")}
         </p>
 
-        <div className="story-step-bar">
-          <span className="story-hint">
-            {t("story:storyboard.granularityDefault")}
-          </span>
-          <span
-            aria-label={t("story:storyboard.granularityDefault")}
-            className="story-granularity"
-            role="radiogroup"
-            title={t("story:storyboard.granularityDefaultHint")}
-          >
-            {STORY_GRANULARITY_OPTIONS.map((option) => {
-              const blocked =
-                option === "keyframe" &&
-                pinnedByPictures &&
-                story.shotGranularity !== "keyframe";
-              return (
-                <button
-                  aria-checked={story.shotGranularity === option}
-                  className={`story-choice${story.shotGranularity === option ? " is-on" : ""}`}
-                  data-testid={`story-granularity-${option}`}
-                  disabled={blocked}
-                  key={option}
-                  onClick={() => chooseGranularity(option)}
-                  role="radio"
-                  title={
-                    blocked
-                      ? t("story:storyboard.granularityPinned")
-                      : undefined
-                  }
-                  type="button"
-                >
-                  {t(`story:storyboard.granularity_${option}`)}
-                </button>
-              );
-            })}
-          </span>
-          <div className="story-step-actions">
+        <div className="story-step-bar story-board-toolbar">
+          <div className="story-board-mode">
+            <span className="story-hint">
+              {t("story:storyboard.granularityDefault")}
+            </span>
+            <span
+              aria-label={t("story:storyboard.granularityDefault")}
+              className="story-granularity"
+              role="radiogroup"
+              title={t("story:storyboard.granularityDefaultHint")}
+            >
+              {STORY_GRANULARITY_OPTIONS.map((option) => {
+                const blocked =
+                  option === "keyframe" &&
+                  pinnedByPictures &&
+                  story.shotGranularity !== "keyframe";
+                return (
+                  <button
+                    aria-checked={story.shotGranularity === option}
+                    className={`story-choice${story.shotGranularity === option ? " is-on" : ""}`}
+                    data-testid={`story-granularity-${option}`}
+                    disabled={blocked}
+                    key={option}
+                    onClick={() => chooseGranularity(option)}
+                    role="radio"
+                    title={
+                      blocked
+                        ? t("story:storyboard.granularityPinned")
+                        : undefined
+                    }
+                    type="button"
+                  >
+                    {t(`story:storyboard.granularity_${option}`)}
+                  </button>
+                );
+              })}
+            </span>
+          </div>
+          <div className="story-step-actions story-board-actions">
             {staleTotal > 0 && (
               <button
                 data-testid="story-board-redraw-stale"
@@ -885,7 +887,7 @@ export function StoryboardStep({ story }: { story: StoryDocument }) {
               </button>
             )}
             <button
-              className="primary"
+              className={boarded ? undefined : "primary"}
               data-testid={
                 boarded ? "story-board-regenerate" : "story-board-generate"
               }
@@ -1050,7 +1052,7 @@ export function StoryboardStep({ story }: { story: StoryDocument }) {
         </div>
 
         {failure !== null && (
-          <p className="story-hint" data-testid="story-board-error">
+          <p className="story-error" data-testid="story-board-error">
             {failure}
           </p>
         )}
