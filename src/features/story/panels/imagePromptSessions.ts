@@ -141,6 +141,8 @@ export interface ImagePromptSession {
   rewriting: boolean;
   /** The text model that rewrites for this place, or none for the room's own. */
   rewriteModel: string | null;
+  /** What the rewrite must keep or change, in the reader's own words. */
+  rewriteInstruction: string;
   /** What the model's own contract still finds wrong with what it wrote. */
   issues: PromptContractIssue[];
   /** Why a rewrite failed, with the model's own words under it. */
@@ -166,6 +168,7 @@ interface ImagePromptSessionsState {
         | "error"
         | "rewriting"
         | "rewriteModel"
+        | "rewriteInstruction"
         | "issues"
         | "rewriteError"
       >
@@ -245,6 +248,7 @@ export const useImagePromptSessions = create<ImagePromptSessionsState>()(
             error: null,
             rewriting: false,
             rewriteModel: null,
+            rewriteInstruction: "",
             issues: [],
             rewriteError: null,
           },
@@ -297,6 +301,7 @@ export const useImagePromptSessions = create<ImagePromptSessionsState>()(
             ...(context === null ? {} : { context }),
             guide,
             model: session.rewriteModel,
+            instruction: session.rewriteInstruction,
             signal: controller.signal,
           });
           // The session was let go while the answer was on its way — saved,

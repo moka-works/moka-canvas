@@ -528,7 +528,24 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 360px;
+  max-width: 420px;
+}
+
+/* The reader's requirements stand at the ask button's left, so the words and
+   the press that sends them read as one act. */
+.story-prompt-rewrite-ask {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.story-prompt-rewrite-ask input {
+  flex: 1;
+  min-width: 0;
+}
+
+.story-prompt-rewrite-ask button {
+  flex: none;
 }
 
 .story-prompt-footer .dialog-actions {

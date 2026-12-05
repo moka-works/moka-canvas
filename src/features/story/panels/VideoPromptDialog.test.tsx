@@ -309,9 +309,48 @@ describe("a clip's prompt before it is filmed", () => {
     expect(request.model).toBeUndefined();
     expect(request.params).toEqual({ temperature: 0.2 });
     expect(request.prompt).toContain("车已经停运了。");
+    // Nothing was asked of the rewrite beyond the contract, so no
+    // requirements section travels with the ask.
+    expect(request.prompt).not.toContain(
+      "The reader's requirements for this rewrite",
+    );
     expect(
       screen.getByTestId("story-video-prompt-issues").textContent,
     ).toContain("车已经停运了。");
+    text.mockRestore();
+  });
+
+  it("rewrites again from the words on screen plus the new requirements", async () => {
+    filmWithContract();
+    const text = vi.spyOn(generateApi, "text").mockResolvedValue({
+      status: "succeeded",
+      outputs: [],
+      text: "integrated_multimodal_description: [Shot 1] She waits.",
+    } as GenerateResponse);
+
+    open(undefined, "film");
+    fireEvent.click(screen.getByTestId("story-video-prompt-rewrite"));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("story-video-prompt-text-0") as HTMLTextAreaElement)
+          .value,
+      ).toContain("She waits."),
+    );
+
+    // The first answer did not satisfy the reader, so they say what to change
+    // and ask again: the ask is made of the rewritten words now on screen, not
+    // the board's original ones.
+    fireEvent.change(screen.getByTestId("story-video-prompt-requirement"), {
+      target: { value: "Make the camera pull back slowly." },
+    });
+    fireEvent.click(screen.getByTestId("story-video-prompt-rewrite"));
+    await waitFor(() => expect(text).toHaveBeenCalledTimes(2));
+    const second = text.mock.calls[1]![0];
+    expect(second.prompt).toContain("She waits.");
+    expect(second.prompt).toContain(
+      "The reader's requirements for this rewrite",
+    );
+    expect(second.prompt).toContain("Make the camera pull back slowly.");
     text.mockRestore();
   });
 

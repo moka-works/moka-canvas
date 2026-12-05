@@ -252,9 +252,70 @@ describe("a picture's prompt before it is drawn", () => {
     expect(request.system).toContain("IMAGE CONTRACT GUIDE");
     expect(request.params).toEqual({ temperature: 0.2 });
     expect(request.prompt).toContain("雨中的站台");
+    // Nothing was asked of the rewrite beyond the contract, so no
+    // requirements section travels with the ask.
+    expect(request.prompt).not.toContain(
+      "The reader's requirements for this rewrite",
+    );
     expect(
       screen.getByTestId("story-image-prompt-issues").textContent,
     ).toContain("no subtitles");
+    text.mockRestore();
+  });
+
+  it("sends the reader's requirements with the rewrite", async () => {
+    imageWithContract();
+    const text = vi.spyOn(generateApi, "text").mockResolvedValue({
+      status: "succeeded",
+      outputs: [],
+      text: "A still frame of the lantern.",
+    } as GenerateResponse);
+
+    open();
+    fireEvent.change(screen.getByTestId("story-image-prompt-requirement"), {
+      target: { value: "Keep the umbrella in shot." },
+    });
+    fireEvent.click(screen.getByTestId("story-image-prompt-rewrite"));
+
+    await waitFor(() => expect(text).toHaveBeenCalledTimes(1));
+    const request = text.mock.calls[0]![0];
+    expect(request.prompt).toContain(
+      "The reader's requirements for this rewrite",
+    );
+    expect(request.prompt).toContain("Keep the umbrella in shot.");
+    text.mockRestore();
+  });
+
+  it("rewrites again from the words on screen plus the new requirements", async () => {
+    imageWithContract();
+    const text = vi.spyOn(generateApi, "text").mockResolvedValue({
+      status: "succeeded",
+      outputs: [],
+      text: "A still frame of the lantern.",
+    } as GenerateResponse);
+
+    open();
+    fireEvent.click(screen.getByTestId("story-image-prompt-rewrite"));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("story-image-prompt-text") as HTMLTextAreaElement)
+          .value,
+      ).toContain("A still frame of the lantern."),
+    );
+
+    // The first answer did not satisfy the reader, so they say what to change
+    // and ask again: the ask is made of the rewritten words now on screen.
+    fireEvent.change(screen.getByTestId("story-image-prompt-requirement"), {
+      target: { value: "Add rain on the platform." },
+    });
+    fireEvent.click(screen.getByTestId("story-image-prompt-rewrite"));
+    await waitFor(() => expect(text).toHaveBeenCalledTimes(2));
+    const second = text.mock.calls[1]![0];
+    expect(second.prompt).toContain("A still frame of the lantern.");
+    expect(second.prompt).toContain(
+      "The reader's requirements for this rewrite",
+    );
+    expect(second.prompt).toContain("Add rain on the platform.");
     text.mockRestore();
   });
 

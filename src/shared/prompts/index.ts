@@ -717,18 +717,22 @@ export function videoPromptRewriteSystem(guide: string): string {
 }
 
 /**
- * One clip's rewrite ask: the material it is written from, and the words as
- * they stand. A telling hands over its board and cast; a canvas hands over the
- * media the node travels with.
+ * One clip's rewrite ask: the material it is written from, the words as they
+ * stand, and the reader's own requirements where they wrote any. A telling
+ * hands over its board and cast; a canvas hands over the media the node travels
+ * with.
  */
 export function videoPromptRewriteAsk(input: {
   prompt: string;
   context?: StoryPromptContext | CanvasVideoPromptContext;
+  /** What the rewrite must keep or change, in the reader's own words. */
+  instruction?: string;
 }): string {
   return render(promptRewrite, {
     prompt: input.prompt,
     context:
       input.context === undefined ? "" : JSON.stringify(input.context, null, 2),
+    instruction: input.instruction?.trim() ?? "",
   });
 }
 
@@ -743,15 +747,18 @@ export function imagePromptRewriteSystem(guide: string): string {
   return render(imageRewriteSystem, { guide: guide.trim() });
 }
 
-/** One image's rewrite ask: the material it is written from, and the words as they stand. */
+/** One image's rewrite ask: the material, the words as they stand, and the reader's requirements where they wrote any. */
 export function imagePromptRewriteAsk(input: {
   prompt: string;
   context?: ImagePromptContext;
+  /** What the rewrite must keep or change, in the reader's own words. */
+  instruction?: string;
 }): string {
   return render(imageRewriteAsk, {
     prompt: input.prompt,
     context:
       input.context === undefined ? "" : JSON.stringify(input.context, null, 2),
+    instruction: input.instruction?.trim() ?? "",
   });
 }
 

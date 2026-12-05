@@ -909,6 +909,8 @@
     "imagePromptRewriting": "改写中…",
     "imagePromptRewriteModel": "改写提示词的文本模型",
     "imagePromptRewriteEmpty": "文字模型没有返回提示词",
+    "rewriteRequirement": "改写要求",
+    "rewriteRequirementPlaceholder": "改写要求（可选）",
     "imagePromptFrame": "第 {{index}} 镜",
     "imagePromptElementMain": "主图",
     "imagePromptElementTurnaround": "三视图",

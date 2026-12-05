@@ -115,6 +115,7 @@ export function ImagePromptDialog({
     error,
     rewriting,
     rewriteModel,
+    rewriteInstruction,
     issues,
     rewriteError,
   } = session;
@@ -317,16 +318,33 @@ export function ImagePromptDialog({
         <div className="story-prompt-footer">
           {guide !== null && (
             <div className="story-prompt-rewrite">
-              <button
-                data-testid="story-image-prompt-rewrite"
-                disabled={rewriting}
-                onClick={() => rewrite(key)}
-                type="button"
-              >
-                {rewriting
-                  ? t("story:storyboard.imagePromptRewriting")
-                  : t("story:storyboard.imagePromptRewrite")}
-              </button>
+              <div className="story-prompt-rewrite-ask">
+                {/* What the rewrite must keep or change, said beside the ask
+                    and sent with it when it is not empty. */}
+                <input
+                  aria-label={t("story:storyboard.rewriteRequirement")}
+                  data-testid="story-image-prompt-requirement"
+                  disabled={rewriting}
+                  onChange={(event) =>
+                    patch(key, { rewriteInstruction: event.target.value })
+                  }
+                  placeholder={t(
+                    "story:storyboard.rewriteRequirementPlaceholder",
+                  )}
+                  type="text"
+                  value={rewriteInstruction}
+                />
+                <button
+                  data-testid="story-image-prompt-rewrite"
+                  disabled={rewriting}
+                  onClick={() => rewrite(key)}
+                  type="button"
+                >
+                  {rewriting
+                    ? t("story:storyboard.imagePromptRewriting")
+                    : t("story:storyboard.imagePromptRewrite")}
+                </button>
+              </div>
               {/* Which text model does the rewriting: the room's own unless the
                   reader names one for this picture. */}
               <ModelPicker

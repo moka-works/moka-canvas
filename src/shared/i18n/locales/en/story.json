@@ -909,6 +909,8 @@
     "imagePromptRewriting": "Rewriting…",
     "imagePromptRewriteModel": "Text model for the rewrite",
     "imagePromptRewriteEmpty": "The text model answered with no prompt",
+    "rewriteRequirement": "Rewrite requirement",
+    "rewriteRequirementPlaceholder": "Rewrite requirement (optional)",
     "imagePromptFrame": "Shot {{index}}",
     "imagePromptElementMain": "main picture",
     "imagePromptElementTurnaround": "turn-around",

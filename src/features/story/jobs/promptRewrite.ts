@@ -87,6 +87,8 @@ export async function rewriteVideoPrompt(input: {
   guide: PromptRewriteGuide;
   /** The text model to ask, or none for the model the room is set to. */
   model?: string | null;
+  /** What the rewrite must keep or change, in the reader's own words. */
+  instruction?: string;
   signal?: AbortSignal;
 }): Promise<RewrittenPrompt> {
   const model = input.model ?? storyTextModel();
@@ -95,6 +97,9 @@ export async function rewriteVideoPrompt(input: {
     prompt: videoPromptRewriteAsk({
       prompt: input.prompt,
       ...(input.context === undefined ? {} : { context: input.context }),
+      ...(input.instruction === undefined
+        ? {}
+        : { instruction: input.instruction }),
     }),
     model,
     signal: input.signal,
@@ -120,6 +125,8 @@ export async function rewriteImagePrompt(input: {
   guide: PromptRewriteGuide;
   /** The text model to ask, or none for the model the room is set to. */
   model?: string | null;
+  /** What the rewrite must keep or change, in the reader's own words. */
+  instruction?: string;
   signal?: AbortSignal;
 }): Promise<RewrittenPrompt> {
   const model = input.model ?? storyTextModel();
@@ -128,6 +135,9 @@ export async function rewriteImagePrompt(input: {
     prompt: imagePromptRewriteAsk({
       prompt: input.prompt,
       ...(input.context === undefined ? {} : { context: input.context }),
+      ...(input.instruction === undefined
+        ? {}
+        : { instruction: input.instruction }),
     }),
     model,
     signal: input.signal,

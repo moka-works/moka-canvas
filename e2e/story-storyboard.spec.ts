@@ -1539,10 +1539,23 @@ test("a clip's words are rewritten for the model's contract before it is filmed"
     await rewriteModel.selectOption("understudy");
 
     // One ask of the chosen text model, and what it wrote is in the field.
+    await askDialog
+      .getByTestId("story-video-prompt-requirement")
+      .fill("Keep the bus stop in the background.");
     await askDialog.getByTestId("story-video-prompt-rewrite").click();
     await expect(
       askDialog.getByTestId("story-video-prompt-text-0"),
     ).toHaveValue(SENTENCE, { timeout: 30_000 });
+    // What the reader asked of the rewrite travels with the ask itself.
+    await expect
+      .poll(
+        async () =>
+          (await providerCalls())
+            .filter((call) => call.path === "/v1/chat/completions")
+            .at(-1)?.prompt ?? "",
+        { timeout: 30_000 },
+      )
+      .toContain("Keep the bus stop in the background.");
     await expect
       .poll(
         async () =>
@@ -1637,11 +1650,25 @@ test("a picture's words are rewritten for the model's contract before it is draw
       /This shot/,
     );
 
+    await dialog
+      .getByTestId("story-image-prompt-requirement")
+      .fill("Keep the umbrella in shot.");
     await dialog.getByTestId("story-image-prompt-rewrite").click();
     await expect(dialog.getByTestId("story-image-prompt-text")).toHaveValue(
       SENTENCE,
       { timeout: 30_000 },
     );
+
+    // What the reader asked of the rewrite travels with the ask itself.
+    await expect
+      .poll(
+        async () =>
+          (await providerCalls())
+            .filter((call) => call.path.includes("chat"))
+            .at(-1)?.prompt ?? "",
+        { timeout: 30_000 },
+      )
+      .toContain("Keep the umbrella in shot.");
 
     // Nothing is drawn until the reader presses the button over the words.
     await dialog.getByTestId("story-image-prompt-draw").click();

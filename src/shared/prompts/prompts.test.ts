@@ -1023,6 +1023,20 @@ describe("story prompts", () => {
     expect(prompt).toContain("(none)");
   });
 
+  it("carries the reader's requirements with a clip's rewrite only when they wrote any", () => {
+    const prompt = videoPromptRewriteAsk({
+      prompt: "Shoot this shot.",
+      instruction: "  Pull the camera back slowly.  ",
+    });
+    expect(prompt).toContain("The reader's requirements for this rewrite:");
+    expect(prompt).toContain("Pull the camera back slowly.");
+    expect(prompt).toContain("following the reader's requirements above");
+
+    const bare = videoPromptRewriteAsk({ prompt: "Shoot this shot." });
+    expect(bare).not.toContain("The reader's requirements");
+    expect(bare).not.toContain("following the reader's requirements");
+  });
+
   it("hands a canvas video rewrite the media and node tokens it travels with", () => {
     const prompt = videoPromptRewriteAsk({
       prompt: "Film @[node:plate] as the opening frame.",
@@ -1048,6 +1062,20 @@ describe("story prompts", () => {
     expect(prompt).toContain('"position": 1');
     expect(prompt).toContain('"token": "@[node:plate]"');
     expect(prompt).not.toContain("{{");
+  });
+
+  it("carries the reader's requirements with an image rewrite only when they wrote any", () => {
+    const prompt = imagePromptRewriteAsk({
+      prompt: "Paint the lantern.",
+      instruction: "Keep the umbrella in shot.",
+    });
+    expect(prompt).toContain("The reader's requirements for this rewrite:");
+    expect(prompt).toContain("Keep the umbrella in shot.");
+    expect(prompt).toContain("following the reader's requirements above");
+
+    const bare = imagePromptRewriteAsk({ prompt: "Paint the lantern." });
+    expect(bare).not.toContain("The reader's requirements");
+    expect(bare).not.toContain("following the reader's requirements");
   });
 
   it("asks an image rewrite under the model's own contract", () => {
