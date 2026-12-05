@@ -25,10 +25,7 @@ import { useVideoPromptSessions } from "./videoPromptSessions";
 const ids = storyIds();
 const ASK = `keyframeVideo:${ids.chapterFirst}:${ids.act}:${ids.frameFirst}`;
 
-function open(
-  moka: MokaFile = buildStoryMokaFile(),
-  mode: "edit" | "film" = "edit",
-) {
+function open(moka: MokaFile = buildStoryMokaFile()) {
   useProjectStore.getState().hydrate({
     moka,
     root: "/tmp/moka-video-prompt-test",
@@ -38,7 +35,6 @@ function open(
   const onClose = vi.fn();
   render(
     <VideoPromptDialog
-      mode={mode}
       onClose={onClose}
       place={{
         kind: "shot",
@@ -223,7 +219,7 @@ function filmWithContract() {
 
 describe("a clip's prompt before it is filmed", () => {
   it("puts the number of takes with the send actions", () => {
-    open(undefined, "film");
+    open();
     const count = screen.getByTestId(
       "story-video-prompt-count",
     ) as HTMLSelectElement;
@@ -241,7 +237,7 @@ describe("a clip's prompt before it is filmed", () => {
   });
 
   it("offers a rewrite only when the model declares a contract", () => {
-    open(undefined, "film");
+    open();
     expect(screen.getByTestId("story-video-prompt-send")).toBeTruthy();
     expect(screen.queryByTestId("story-video-prompt-rewrite")).toBeNull();
     expect(screen.queryByTestId("story-video-prompt-model")).toBeNull();
@@ -249,7 +245,7 @@ describe("a clip's prompt before it is filmed", () => {
 
   it("keeps the rewrite and its model in one column, apart from the buttons", () => {
     filmWithContract();
-    open(undefined, "film");
+    open();
     const tools = document.querySelector(".story-prompt-rewrite");
     expect(tools).not.toBeNull();
     expect(
@@ -273,7 +269,7 @@ describe("a clip's prompt before it is filmed", () => {
       text: "integrated_multimodal_description: [Shot 1] She waits.",
     } as GenerateResponse);
 
-    open(undefined, "film");
+    open();
     const picker = screen.getByTestId(
       "story-video-prompt-model",
     ) as HTMLSelectElement;
@@ -295,7 +291,7 @@ describe("a clip's prompt before it is filmed", () => {
       text: "integrated_multimodal_description: [Shot 1] She waits.",
     } as GenerateResponse);
 
-    open(undefined, "film");
+    open();
     fireEvent.click(screen.getByTestId("story-video-prompt-rewrite"));
 
     await waitFor(() =>
@@ -328,7 +324,7 @@ describe("a clip's prompt before it is filmed", () => {
       text: "integrated_multimodal_description: [Shot 1] She waits.",
     } as GenerateResponse);
 
-    open(undefined, "film");
+    open();
     fireEvent.click(screen.getByTestId("story-video-prompt-rewrite"));
     await waitFor(() =>
       expect(
@@ -360,7 +356,7 @@ describe("a clip's prompt before it is filmed", () => {
       .spyOn(generateApi, "text")
       .mockRejectedValue(new Error("the text model is not configured"));
 
-    open(undefined, "film");
+    open();
     fireEvent.click(screen.getByTestId("story-video-prompt-rewrite"));
 
     await waitFor(() =>
@@ -379,7 +375,7 @@ describe("a clip's prompt before it is filmed", () => {
     });
     const text = vi.spyOn(generateApi, "text").mockReturnValue(pending);
 
-    open(undefined, "film");
+    open();
     fireEvent.click(screen.getByTestId("story-video-prompt-rewrite"));
     await waitFor(() => expect(text).toHaveBeenCalledTimes(1));
     const signal = text.mock.calls[0]![1] as AbortSignal;
@@ -390,7 +386,7 @@ describe("a clip's prompt before it is filmed", () => {
 
     // Opened again on the same shot with the ask still out, the dialog says so
     // rather than offering to ask a second time.
-    open(undefined, "film");
+    open();
     const again = screen.getByTestId("story-video-prompt-rewrite");
     expect(again.textContent).toBe("Rewriting…");
     expect(again).toHaveProperty("disabled", true);
@@ -418,7 +414,7 @@ describe("a clip's prompt before it is filmed", () => {
 
   it("offers no cancel while nothing is on its way, and closes from the corner", () => {
     filmWithContract();
-    const { onClose } = open(undefined, "film");
+    const { onClose } = open();
     expect(screen.queryByTestId("story-video-prompt-cancel")).toBeNull();
 
     fireEvent.click(screen.getByTestId("story-video-prompt-close"));
@@ -433,7 +429,7 @@ describe("a clip's prompt before it is filmed", () => {
     });
     const text = vi.spyOn(generateApi, "text").mockReturnValue(pending);
 
-    const { onClose } = open(undefined, "film");
+    const { onClose } = open();
     const before = (
       screen.getByTestId("story-video-prompt-text-0") as HTMLTextAreaElement
     ).value;

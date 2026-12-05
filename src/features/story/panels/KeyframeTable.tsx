@@ -328,9 +328,7 @@ function KeyframeRow({
   const [picking, setPicking] = useState(false);
   const [pickingClip, setPickingClip] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [editingPrompt, setEditingPrompt] = useState<"edit" | "film" | null>(
-    null,
-  );
+  const [askingPrompt, setAskingPrompt] = useState(false);
   const [editingImagePrompt, setEditingImagePrompt] = useState(false);
   const [playing, setPlaying] = useState(false);
   // The file this row files from this computer, named by the menu.
@@ -445,7 +443,7 @@ function KeyframeRow({
   // The shot is filmed over words the reader has seen, whatever the model's
   // contract: the dialog stands in front of every film press and films only
   // what it was sent.
-  const film = () => setEditingPrompt("film");
+  const film = () => setAskingPrompt(true);
 
   const remove = () =>
     writeKeyframes(
@@ -1074,10 +1072,9 @@ function KeyframeRow({
           story={story}
         />
       )}
-      {editingPrompt !== null && (
+      {askingPrompt && (
         <VideoPromptDialog
-          mode={editingPrompt}
-          onClose={() => setEditingPrompt(null)}
+          onClose={() => setAskingPrompt(false)}
           place={{
             kind: "shot",
             chapterId,

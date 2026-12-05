@@ -53,11 +53,11 @@ function secondsOf(params: Record<string, unknown> | undefined): number {
  * made. What is written here is kept with the telling and stands for every ask
  * that follows, until the reader hands the piece back to the board.
  *
- * In `film` mode the dialog stands in front of the press that would have
- * filmed the place: the words may be sent as they are, or rewritten for the
- * model first. A rewrite is one ask of a text model — the room's own unless
- * the reader names another here — and what it writes goes back into the field;
- * nothing is sent until the reader presses send over words they have seen.
+ * The dialog stands in front of the press that would have filmed the place:
+ * the words may be sent as they are, or rewritten for the model first. A
+ * rewrite is one ask of a text model — the room's own unless the reader names
+ * another here — and what it writes goes back into the field; nothing is sent
+ * until the reader presses send over words they have seen.
  *
  * What the dialog holds lives beside it rather than inside it, by the place it
  * was opened on: closing the dialog puts the words aside without taking back a
@@ -69,13 +69,10 @@ function secondsOf(params: Record<string, unknown> | undefined): number {
 export function VideoPromptDialog({
   story,
   place,
-  mode = "edit",
   onClose,
 }: {
   story: StoryDocument;
   place: VideoPromptPlace;
-  /** Whether the dialog was opened to film the place or only to edit its words. */
-  mode?: "edit" | "film";
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -306,9 +303,7 @@ export function VideoPromptDialog({
           </button>
         </header>
         <p className="dialog-note">
-          {mode === "film"
-            ? t("story:storyboard.videoPromptFilmHint")
-            : t("story:storyboard.videoPromptHint")}
+          {t("story:storyboard.videoPromptFilmHint")}
         </p>
 
         {voiceNote !== null && (
@@ -414,7 +409,7 @@ export function VideoPromptDialog({
           sending stands apart from both.
         */}
         <div className="story-prompt-footer">
-          {mode === "film" && guide !== null && (
+          {guide !== null && (
             <div className="story-prompt-rewrite">
               <div className="story-prompt-rewrite-ask">
                 {/* What the rewrite must keep or change, said beside the ask
@@ -501,27 +496,15 @@ export function VideoPromptDialog({
             >
               {t("story:storyboard.videoPromptSave")}
             </button>
-            {mode === "film" ? (
-              <button
-                className="primary"
-                data-testid="story-video-prompt-send"
-                disabled={rewriting || shown.length === 0}
-                onClick={() => save(true)}
-                type="button"
-              >
-                {t("story:storyboard.videoPromptSend")}
-              </button>
-            ) : (
-              <button
-                className="primary"
-                data-testid="story-video-prompt-film"
-                disabled={shown.length === 0}
-                onClick={() => save(true)}
-                type="button"
-              >
-                {t("story:storyboard.videoPromptSaveAndFilm")}
-              </button>
-            )}
+            <button
+              className="primary"
+              data-testid="story-video-prompt-send"
+              disabled={rewriting || shown.length === 0}
+              onClick={() => save(true)}
+              type="button"
+            >
+              {t("story:storyboard.videoPromptSend")}
+            </button>
           </div>
         </div>
       </div>

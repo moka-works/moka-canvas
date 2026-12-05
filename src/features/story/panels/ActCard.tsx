@@ -191,9 +191,7 @@ export function ActCard({
   const [pickingVoice, setPickingVoice] = useState(false);
   const [pickingMusic, setPickingMusic] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [editingPrompt, setEditingPrompt] = useState<"edit" | "film" | null>(
-    null,
-  );
+  const [askingPrompt, setAskingPrompt] = useState(false);
   // The element whose picture the reader asked to look at, if any. Held by
   // name rather than by the object: a drawing that lands while the inspector
   // stands is the same element with one more take.
@@ -437,7 +435,7 @@ export function ActCard({
   // The act is filmed over words the reader has seen, whatever the model's
   // contract: the dialog stands in front of every film press and films only
   // what it was sent.
-  const filmAct = () => setEditingPrompt("film");
+  const filmAct = () => setAskingPrompt(true);
 
   // A clip the reader already has is kept without asking for one: nothing is
   // filmed, so the frames inside the act are not a condition of taking it.
@@ -1355,10 +1353,9 @@ export function ActCard({
         />
       )}
 
-      {editingPrompt !== null && (
+      {askingPrompt && (
         <VideoPromptDialog
-          mode={editingPrompt}
-          onClose={() => setEditingPrompt(null)}
+          onClose={() => setAskingPrompt(false)}
           place={{
             kind: "act",
             chapterId,

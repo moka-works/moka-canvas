@@ -72,9 +72,7 @@ export function TransitionCard({
   const models = useModelStore((state) => state.view);
   const [playing, setPlaying] = useState(false);
   const [pickingClip, setPickingClip] = useState(false);
-  const [editingPrompt, setEditingPrompt] = useState<"edit" | "film" | null>(
-    null,
-  );
+  const [askingPrompt, setAskingPrompt] = useState(false);
   // The card is only handed a bridge, but the fallback keeps the hooks below
   // unconditional.
   const transition = act.transition ?? {
@@ -189,7 +187,7 @@ export function TransitionCard({
 
   // The bridge is filmed over words the reader has seen, whatever the model's
   // contract: the dialog stands in front of every film press.
-  const film = () => setEditingPrompt("film");
+  const film = () => setAskingPrompt(true);
   const remove = () =>
     writeActs(
       story,
@@ -465,10 +463,9 @@ export function TransitionCard({
           takes={act.video.takes}
         />
       )}
-      {editingPrompt !== null && (
+      {askingPrompt && (
         <VideoPromptDialog
-          mode={editingPrompt}
-          onClose={() => setEditingPrompt(null)}
+          onClose={() => setAskingPrompt(false)}
           place={{
             kind: "act",
             chapterId: chapter.id,
