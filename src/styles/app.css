@@ -9445,6 +9445,19 @@ button > .story-spin {
   position: relative;
 }
 
+/* The stage and the file's name under it: the name is the reader's to change
+   from the preview, as it is in the board's own lightbox. */
+.story-inspector-view {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.story-inspector-name {
+  display: flex;
+  justify-content: center;
+}
+
 .story-inspector-stage img {
   display: block;
   max-height: 60vh;

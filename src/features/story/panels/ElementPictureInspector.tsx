@@ -10,10 +10,12 @@ import {
   targetKey,
 } from "../../../shared/domain";
 import type { StoryDocument, StoryElement } from "../../../shared/domain/types";
+import { findResource } from "../../../shared/domain/validate";
 import { elementPlaceholderUrl } from "../elementPlaceholder";
 import { jobKey } from "../jobs/plan";
 import { busyPlaces, placeText } from "../jobs/places";
 import { useStoryJobs } from "../stores/storyJobStore";
+import { useProjectStore } from "../../editor/stores/projectStore";
 import { useStoryStore } from "../stores/storyStore";
 import {
   chooseElementTake,
@@ -22,6 +24,7 @@ import {
   type ElementView,
 } from "./elementPictures";
 import { relativeTime } from "../relativeTime";
+import { AssetName } from "./AssetName";
 import { ImagePromptDialog } from "./ImagePromptDialog";
 import { StoryLibraryPicker } from "./StoryLibraryPicker";
 import { StoryEditDialog } from "./StoryEditDialog";
@@ -62,6 +65,7 @@ export function ElementPictureInspector({
 }) {
   const { t } = useTranslation();
   const jobs = useStoryJobs(story.id);
+  const moka = useProjectStore((state) => state.moka);
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editingPrompt, setEditingPrompt] = useState(false);
@@ -74,6 +78,11 @@ export function ElementPictureInspector({
       ? (variant?.main ?? element.main)
       : (variant?.turnaround ?? element.turnaround ?? EMPTY);
   const take = currentTake(slot);
+  const fileId = takeFile(take);
+  const entry =
+    moka === null || fileId === undefined
+      ? undefined
+      : findResource(moka, fileId);
   const canGenerate =
     view === "main" || currentTake(variant?.main ?? element.main) !== undefined;
   const formId = variant?.id;
@@ -187,32 +196,44 @@ export function ElementPictureInspector({
         </p>
 
         <div className="story-inspector-body">
-          <div className="story-inspector-stage">
-            {take === undefined ? (
-              <div className="story-slot-empty story-inspector-empty">
+          <div className="story-inspector-view">
+            <div className="story-inspector-stage">
+              {take === undefined ? (
+                <div className="story-slot-empty story-inspector-empty">
+                  <img
+                    alt={element.name}
+                    className="story-placeholder story-inspector-placeholder"
+                    decoding="async"
+                    src={elementPlaceholderUrl(element.kind)}
+                  />
+                  <span>{t("story:inspector.noArt")}</span>
+                  <span className="story-hint">
+                    {t("story:inspector.emptyHint")}
+                  </span>
+                </div>
+              ) : (
                 <img
                   alt={element.name}
-                  className="story-placeholder story-inspector-placeholder"
                   decoding="async"
-                  src={elementPlaceholderUrl(element.kind)}
+                  src={assetThumbUrl(take.assetIds[0] ?? "", STAGE_THUMB_WIDTH)}
                 />
-                <span>{t("story:inspector.noArt")}</span>
-                <span className="story-hint">
-                  {t("story:inspector.emptyHint")}
+              )}
+              {busy !== undefined && (
+                <span className="story-slot-veil" role="status">
+                  {busy.state === "running" && <span className="story-spin" />}
+                  {placeText(t, busy)}
                 </span>
+              )}
+            </div>
+            {take !== undefined && (
+              <div className="story-inspector-name">
+                <AssetName
+                  entry={entry}
+                  fallback={element.name}
+                  key={fileId}
+                  testId="story-inspector-picture-name"
+                />
               </div>
-            ) : (
-              <img
-                alt={element.name}
-                decoding="async"
-                src={assetThumbUrl(take.assetIds[0] ?? "", STAGE_THUMB_WIDTH)}
-              />
-            )}
-            {busy !== undefined && (
-              <span className="story-slot-veil" role="status">
-                {busy.state === "running" && <span className="story-spin" />}
-                {placeText(t, busy)}
-              </span>
             )}
           </div>
 

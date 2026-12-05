@@ -1969,3 +1969,72 @@ test("a clip prompt films its chosen count over fast and slow models", async ({
     forgetHome(home);
   }
 });
+
+test("an element's enlarged picture keeps its file name and can be renamed", async ({
+  page,
+}) => {
+  const home = projectHome("story-element-picture-name");
+  await forgetProjects();
+  try {
+    await openSeededStory(page, home);
+    await page.getByTestId("story-step-storyboard").click();
+    const firstAct = page.getByTestId("story-act-0");
+    await expect(firstAct.getByTestId("story-table")).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // What the enlarged picture is, as the shelf holds it: the same file name
+    // the board's own lightbox shows.
+    const picture = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/projects/current");
+      const body = (await response.json()) as {
+        moka?: {
+          resources?: { images?: { id?: string; name?: string }[] };
+          stories?: {
+            elements?: {
+              name?: string;
+              main?: { takes?: { assetIds?: string[] }[] };
+            }[];
+          }[];
+        };
+      };
+      const keeper = (body.moka?.stories?.[0]?.elements ?? []).find(
+        (element) => element.name === "Keeper",
+      );
+      const file = keeper?.main?.takes?.at(-1)?.assetIds?.[0] ?? "";
+      const entry = (body.moka?.resources?.images ?? []).find(
+        (image) => image.id === file,
+      );
+      return { file, name: entry?.name ?? "" };
+    });
+    expect(picture.name).not.toBe("");
+
+    await firstAct.getByTestId("story-ref-view-Keeper").click();
+    const inspector = page.getByTestId("story-picture-inspector");
+    await expect(inspector).toBeVisible();
+    const name = inspector.getByTestId("story-inspector-picture-name");
+    await expect(name).toContainText(picture.name);
+    await name.getByRole("button", { name: /^Rename / }).click();
+    const field = inspector.getByRole("textbox", { name: "File name" });
+    await field.fill("Keeper portrait, renamed");
+    await field.press("Enter");
+    await expect(name).toContainText("Keeper portrait, renamed");
+
+    // The rename is written down as a shelf edit rather than only shown.
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const response = await fetch("/api/v1/projects/current");
+          const body = (await response.json()) as {
+            moka?: { resources?: { images?: { name?: string }[] } };
+          };
+          return (body.moka?.resources?.images ?? []).some(
+            (entry) => entry.name === "Keeper portrait, renamed",
+          );
+        }),
+      )
+      .toBe(true);
+  } finally {
+    forgetHome(home);
+  }
+});
