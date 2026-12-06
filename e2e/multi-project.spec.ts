@@ -73,7 +73,7 @@ test("two windows on one server each keep their own project", async ({
   await forgetProjects();
 
   // The first window opens a project and gives it something of its own: a
-  // picture only this project holds, carded onto its board.
+  // picture only this project holds, filed on its shelf and put on its board.
   const first = page;
   const firstRoot = join(home, "first");
   await first.goto("/");
@@ -114,8 +114,10 @@ test("two windows on one server each keep their own project", async ({
     .toBeGreaterThan(0);
 
   // An edit made now, with the second project the server's most recent, still
-  // lands in the first project — and only there.
+  // lands in the first project — and only there. The filed picture is put on
+  // the board after the quick-add, so the new card is not in the way of it.
   await addNode(first, "Text");
+  await first.getByTestId("shelf-add-to-canvas").click();
   await expect
     .poll(async () => (await viewOf(first, "first")).nodes, { timeout: 15_000 })
     .toBe(2);

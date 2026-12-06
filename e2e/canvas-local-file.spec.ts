@@ -63,12 +63,17 @@ test("a picture node takes a file from this computer in place", async ({
     mimeType: "image/png",
     buffer: PICTURE,
   });
-  await page.keyboard.press("Escape");
+  await page.getByTestId("shelf-add-to-canvas").click();
+  // Let the card land and take the selection before the keyboard speaks: the
+  // tray's press starts a save, and Escape and select-all would otherwise race
+  // the card onto the board.
   await expect
     .poll(() => persistedNodeCount(page), { timeout: 10_000 })
     .toBe(1);
+  await page.keyboard.press("Escape");
 
   await page.keyboard.press("Control+a");
+  await page.keyboard.press("Enter");
   const panel = page.getByTestId("prompt-panel");
   await expect(panel).toBeVisible({ timeout: 10_000 });
 

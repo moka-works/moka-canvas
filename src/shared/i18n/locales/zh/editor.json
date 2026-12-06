@@ -259,6 +259,7 @@
     "showMore": "再显示 {{count}} 条",
     "empty": "还没有{{kind}}素材——导入文件，或把它们拖到画布上",
     "dropToImport": "松开以导入",
+    "onlyBoard": "仅当前画布",
     "addToCanvas": "添加到画布",
     "addToCanvasAria": "把 {{name}} 加到画布",
     "assetKind": "素材类型"

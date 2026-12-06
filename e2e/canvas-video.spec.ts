@@ -65,10 +65,13 @@ test("a video node shows its first frame and plays where it stands", async ({
     buffer: readFileSync(join(HERE, "fixtures", "clip.mp4")),
   });
 
-  // The import lands the file as a card, and the card leads with the film's
-  // own first frame: the poster address names the frame the server takes out
-  // of it. (This harness points the renderer at nothing, so the still itself
-  // falls back to whatever the browser paints.)
+  // The import only files the clip; putting it on the board from the tray lands
+  // it as a card, and the card leads with the film's own first frame: the
+  // poster address names the frame the server takes out of it. (This harness
+  // points the renderer at nothing, so the still itself falls back to whatever
+  // the browser paints.)
+  await page.getByTestId("asset-kind-video").click();
+  await page.getByTestId("shelf-add-to-canvas").click();
   const face = page.getByTestId("video-card-face");
   await expect(face).toBeVisible({ timeout: 10_000 });
   const video = face.locator("video");

@@ -145,6 +145,37 @@ describe("the board's shelf, one kind at a time", () => {
     expect(screen.getByText(/This board uses no audio files yet/)).toBeTruthy();
   });
 
+  it("turns the shelf over to the whole project, counts and all", () => {
+    openShelf(withSecondPicture(buildShelfMokaFile()));
+    const scope = screen.getByTestId("shelf-only-board") as HTMLInputElement;
+    const countOf = (kind: string) =>
+      screen.getByTestId(`asset-kind-${kind}`).querySelector("span")
+        ?.textContent;
+    expect(scope.checked).toBe(true);
+    expect(listed()).toEqual(["lake.png"]);
+    expect(countOf("image")).toBe("1");
+    expect(screen.getByTestId("shelf-tray").textContent).toContain("dawn.png");
+
+    fireEvent.click(scope);
+    expect(listed()).toEqual(["lake.png", "dawn.png"]);
+    expect(countOf("image")).toBe("2");
+    // Every file is already in the list, so nothing waits above it.
+    expect(screen.queryByTestId("shelf-tray")).toBeNull();
+
+    // The project's words are listed too, though this board uses none of them,
+    // and the tab says how many the project holds rather than this board.
+    showKind("text");
+    expect(listed()).toEqual(["opening-lines.md"]);
+    expect(countOf("text")).toBe("1");
+
+    fireEvent.click(scope);
+    expect(listed()).toEqual([]);
+    expect(countOf("text")).toBe("0");
+    expect(screen.getByTestId("shelf-tray").textContent).toContain(
+      "opening-lines.md",
+    );
+  });
+
   it("switches its list with the board being looked at", () => {
     openShelf(buildShelfMokaFile());
     expect(listed()).toEqual(["lake.png"]);

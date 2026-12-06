@@ -115,9 +115,9 @@ function toolBar(page: Page): Locator {
 /**
  * Puts a picture into a project of its own, with the node holding it selected.
  *
- * An import makes the node as it lands, so there is nothing to add by hand and
- * nothing to wire: the picture is on the canvas the way a reader would put it
- * there before asking anything of it.
+ * The import files the picture and the tray puts it on the board as a node, so
+ * there is nothing to wire: the picture is on the canvas the way a reader would
+ * put it there before asking anything of it.
  */
 async function openWithAPicture(page: Page, name: string): Promise<string> {
   const slug = name.toLowerCase().replace(/\W+/g, "-");
@@ -130,6 +130,7 @@ async function openWithAPicture(page: Page, name: string): Promise<string> {
     mimeType: "image/png",
     buffer: PICTURE,
   });
+  await page.getByTestId("shelf-add-to-canvas").click();
   await page.keyboard.press("Escape");
   await expect
     .poll(() => persistedNodeCount(page), { timeout: 10_000 })

@@ -53,8 +53,6 @@ describe("what the cut's face asks the shelf", () => {
     expect(shelf.kinds).not.toContain("text");
     expect(shelf.emptyText).toBe("clip:mediaLenses.cut");
     expect(shelf.order).toBe("newest");
-    expect(shelf.addNodes).toBe(false);
-    expect(shelf.showAddNodes).toBe(false);
     expect(shelf.acceptFileDrops).toBe(true);
     expect(shelf.canvasActions).toBe(false);
   });

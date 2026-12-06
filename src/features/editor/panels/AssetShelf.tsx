@@ -84,10 +84,6 @@ export interface AssetShelfProps {
   lens?: ShelfLens;
   /** Within a group: filing order (default), or newest first. */
   order?: "filing" | "newest";
-  /** The initial of "Add to canvas" for an import; the checkbox changes it. */
-  addNodes?: boolean;
-  /** Whether the "Add to canvas" checkbox appears at all. */
-  showAddNodes?: boolean;
   /** Whether files dropped anywhere over the column are imported. */
   acceptFileDrops?: boolean;
   /** The kind being read, when the caller owns it; a tab writes it back. */
@@ -583,8 +579,6 @@ export function AssetShelf({
   kinds = SHELF_KINDS,
   lens,
   order = "filing",
-  addNodes = true,
-  showAddNodes = true,
   acceptFileDrops = false,
   kind: controlledKind,
   onKindChange,
@@ -610,7 +604,6 @@ export function AssetShelf({
   const shelfRef = useRef<HTMLElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [ownKind, setOwnKind] = useState<AssetKind>(() => opensOn(kinds));
-  const [addNodesToCanvas, setAddNodesToCanvas] = useState(addNodes);
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [filter, setFilter] = useState<ShelfFilter>(OPEN_SHELF_FILTER);
   const [pages, setPages] = useState(1);
@@ -699,7 +692,6 @@ export function AssetShelf({
         files.map((file) => ({ file, progress: 0, status: "uploading" })),
       );
       await importFiles(files, {
-        addNodes: addNodesToCanvas,
         signal: controller.signal,
         onFileProgress: (index, fraction) =>
           setJobs((current) =>
@@ -727,7 +719,7 @@ export function AssetShelf({
       });
       if (!controller.signal.aborted) onImported?.();
     },
-    [addNodesToCanvas, onImported],
+    [onImported],
   );
 
   const retryJob = (index: number) => {
@@ -804,16 +796,6 @@ export function AssetShelf({
       ref={shelfRef}
     >
       <div className="side-resources-head">
-        {showAddNodes && (
-          <label className="side-add-nodes">
-            <input
-              checked={addNodesToCanvas}
-              onChange={(event) => setAddNodesToCanvas(event.target.checked)}
-              type="checkbox"
-            />
-            {t("editor:shelf.addToCanvas")}
-          </label>
-        )}
         {headExtras}
         {headAction ?? (
           <button

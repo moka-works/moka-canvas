@@ -88,7 +88,6 @@ export function AssetsColumn() {
       <div className="assets-column-scroll">
         <AssetShelf
           acceptFileDrops
-          addNodes={false}
           canvasActions={false}
           dropScope=".assets-column"
           emptyText={
@@ -119,7 +118,6 @@ export function AssetsColumn() {
           onSelect={(id) => useAssetsStore.getState().select(id)}
           roomLayout
           selectedId={inspectedAssetId}
-          showAddNodes={false}
         />
       </div>
       {clearing && (

@@ -258,14 +258,15 @@ test("a read-aloud ask refused for a missing recording carries the one given", a
       buffer: RECORDING,
     });
     const recordingId = await waitForFiled("voice.wav");
-    // Filing the file put a card of it on the canvas and chose it, so the
-    // speech card is picked out again by pointing at where it stands: the
-    // cards never overlap, and the speech card is where it was made.
+    // Filing the file made no card and left the card's selection alone, so the
+    // panel is opened again on the card that already stands there: Enter is the
+    // reader's way of asking for it, and the cards never overlap.
     const again = await page.getByTestId("canvas-surface").boundingBox();
     await page.mouse.click(
       again!.x + again!.width * 0.55,
       again!.y + again!.height * 0.5,
     );
+    await page.keyboard.press("Enter");
     await expect(
       page.getByRole("heading", { name: "Generation", exact: true }),
     ).toBeVisible({ timeout: 10_000 });

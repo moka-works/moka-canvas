@@ -49,10 +49,6 @@ export interface FaceShelfProps {
   emptyText: string;
   /** A cutting room shelf reads newest first: what just arrived is what to use. */
   order: "newest";
-  /** An import here fills the shelf; no nodes are made on any board. */
-  addNodes: false;
-  /** With nowhere for imported files to land, there is no checkbox to offer. */
-  showAddNodes: false;
   /** Files dropped over the column are what the column is for. */
   acceptFileDrops: true;
   /** Focus selects cards on a board, which is the canvas column's business. */
@@ -78,8 +74,6 @@ export function faceShelf(options: FaceShelfOptions = {}): FaceShelfProps {
     lens: heldLens(options.held ?? NOTHING_HELD),
     emptyText: "clip:mediaLenses.cut",
     order: "newest",
-    addNodes: false,
-    showAddNodes: false,
     acceptFileDrops: true,
     canvasActions: false,
   };

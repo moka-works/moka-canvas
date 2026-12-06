@@ -71,9 +71,10 @@ test("launcher boots, project persists across reload, and export/import roundtri
   await expect(
     page.getByRole("button", { name: /^tiny\.png 70 B/ }),
   ).toBeVisible({ timeout: 10_000 });
-  // The shelf adds a card for what it took in, so the canvas holds two — and
-  // the package is asked for only once the server is holding both, rather than
-  // packing a document that is behind what the screen shows.
+  // The tray puts the filed picture on the board as a card, so the canvas holds
+  // two — and the package is asked for only once the server is holding both,
+  // rather than packing a document that is behind what the screen shows.
+  await page.getByTestId("shelf-add-to-canvas").click();
   await expect
     .poll(() => persistedNodeCount(page), { timeout: 10_000 })
     .toBe(2);
@@ -131,6 +132,7 @@ test("missing asset surfaces the self-check dialog and blocks export", async ({
   await expect(
     page.getByRole("button", { name: /^tiny\.png 70 B/ }),
   ).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("shelf-add-to-canvas").click();
 
   // Export now to learn the asset's stored path, then leave to the launcher.
   await exportWorkPackage(page);

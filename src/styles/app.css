@@ -2498,7 +2498,7 @@ body.is-dragging-panel {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.side-assets .side-resources-head .side-add-nodes {
+.side-assets .side-resources-head .side-scope-only {
   grid-column: 1 / -1;
 }
 
@@ -2533,7 +2533,7 @@ body.is-dragging-panel {
   padding: 4px 10px;
 }
 
-.side-add-nodes {
+.side-scope-only {
   align-items: center;
   color: var(--muted);
   cursor: pointer;
@@ -2543,7 +2543,7 @@ body.is-dragging-panel {
   gap: 6px;
 }
 
-.side-add-nodes input[type="checkbox"] {
+.side-scope-only input[type="checkbox"] {
   accent-color: var(--primary);
   height: 13px;
   padding: 0;

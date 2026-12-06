@@ -259,6 +259,7 @@
     "showMore": "Show {{count}} more",
     "empty": "No {{kind}} assets yet — import files or drop them on the canvas",
     "dropToImport": "Drop to import",
+    "onlyBoard": "This canvas only",
     "addToCanvas": "Add to canvas",
     "addToCanvasAria": "Add {{name}} to the canvas",
     "assetKind": "Asset kind"

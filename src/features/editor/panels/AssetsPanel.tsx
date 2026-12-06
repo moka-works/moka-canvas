@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ASSET_KIND_LABELS,
@@ -22,11 +22,12 @@ import { SHELF_KINDS, heldLens } from "./shelfFilter";
  * the row that is being read, and the canvas offers a board can answer — Focus
  * and "Add to canvas", which no other page has.
  *
- * What the column lists is what the board being looked at holds rather than
- * every file the project does: the project's whole shelf is the files room's
- * question, reached from here through the picker. Files brought in and placed
- * nowhere wait in the tray above the list, where each one can be put on this
- * board with one press.
+ * What the column lists is what the board being looked at holds by default,
+ * with the kind counts read the same way; the scope toggle turns it over to
+ * every file the project does. Files brought in and placed nowhere wait in the
+ * tray above the list, where each one can be put on this board with one press —
+ * a file is only filed when it is imported, never carded onto a board behind
+ * the reader's back.
  */
 
 /** Reads a file chosen on the shelf in the inspector beside the canvas. */
@@ -73,6 +74,8 @@ function AddToCanvasAction({ entry }: { entry: ResourceEntry }) {
 export function AssetsPanel() {
   const { t } = useTranslation();
   const kind = useEditorStore((state) => state.assetKind);
+  // Whether the column answers for this board or for the project it sits in.
+  const [onlyBoard, setOnlyBoard] = useState(true);
   const focusedAssetId = useEditorStore((state) => state.focusedAssetId);
   // The file the column beside the canvas is reading: a row that is the one
   // being read says so, and a row's offer to go to the cards using it is an
@@ -88,32 +91,48 @@ export function AssetsPanel() {
   return (
     <div className="side-assets">
       <AssetShelf
-        emptyText={t("assets:shelf.emptyBoard", {
-          kind: t(ASSET_KIND_LABELS[kind]).toLowerCase(),
-        })}
+        emptyText={t(
+          onlyBoard ? "assets:shelf.emptyBoard" : "assets:shelf.empty",
+          { kind: t(ASSET_KIND_LABELS[kind]).toLowerCase() },
+        )}
         focusedId={focusedAssetId}
         headExtras={
-          <button
-            data-testid="shelf-from-project"
-            onClick={fromTheProject}
-            title={t("editor:shelf.fromProjectHint")}
-            type="button"
-          >
-            {t("editor:shelf.fromProject")}
-          </button>
+          <>
+            <label className="side-scope-only">
+              <input
+                checked={onlyBoard}
+                data-testid="shelf-only-board"
+                onChange={(event) => setOnlyBoard(event.target.checked)}
+                type="checkbox"
+              />
+              {t("editor:shelf.onlyBoard")}
+            </label>
+            <button
+              data-testid="shelf-from-project"
+              onClick={fromTheProject}
+              title={t("editor:shelf.fromProjectHint")}
+              type="button"
+            >
+              {t("editor:shelf.fromProject")}
+            </button>
+          </>
         }
         kind={kind}
         kinds={SHELF_KINDS}
-        lens={heldLens(held)}
+        lens={onlyBoard ? heldLens(held) : undefined}
         onFocusClear={forgetFocusedAsset}
         onKindChange={chooseKind}
         onSelect={inspectOnShelf}
         roomLayout
         selectedId={inspected}
-        unplaced={{
-          titleKey: "assets:shelf.unplaced",
-          action: (entry) => <AddToCanvasAction entry={entry} />,
-        }}
+        unplaced={
+          onlyBoard
+            ? {
+                titleKey: "assets:shelf.unplaced",
+                action: (entry) => <AddToCanvasAction entry={entry} />,
+              }
+            : undefined
+        }
       />
     </div>
   );
