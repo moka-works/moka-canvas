@@ -4,6 +4,7 @@ import "./styles/reset.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { authApi, safeNext } from "./api/auth";
+import { applyStoredLocale } from "./shared/i18n";
 import { loadUiPrefs } from "./shared/prefs/uiPrefs";
 
 /**
@@ -39,12 +40,10 @@ async function start() {
   // behind the same door it is there to open.
   const signIn = session?.required === true && onLoginPage;
   if (!signIn) await loadUiPrefs();
-  const [{ default: App }, { applyStoredLocale }, { LoginPage }] =
-    await Promise.all([
-      import("./App"),
-      import("./shared/i18n"),
-      import("./features/auth/LoginPage"),
-    ]);
+  const [{ default: App }, { LoginPage }] = await Promise.all([
+    import("./App"),
+    import("./features/auth/LoginPage"),
+  ]);
   applyStoredLocale();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>{signIn ? <LoginPage /> : <App />}</StrictMode>,
