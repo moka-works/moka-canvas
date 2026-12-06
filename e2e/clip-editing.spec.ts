@@ -886,6 +886,45 @@ test("a row is soloed and levelled from its header", async ({ page }) => {
   await duck.selectOption({ label: "Audio 1" });
   await expect(duck).not.toHaveValue("");
 
+  const headerBox = await second.boundingBox();
+  if (!headerBox) throw new Error("the audio header is not there");
+  const controlBoxes = await second
+    .locator("button, input, select")
+    .evaluateAll((controls) =>
+      controls.map((control) => {
+        const box = control.getBoundingClientRect();
+        return {
+          name: control.getAttribute("data-testid"),
+          left: box.left,
+          top: box.top,
+          right: box.right,
+          bottom: box.bottom,
+        };
+      }),
+    );
+  for (const box of controlBoxes) {
+    expect(
+      box.left >= headerBox.x &&
+        box.top >= headerBox.y &&
+        box.right <= headerBox.x + headerBox.width &&
+        box.bottom <= headerBox.y + headerBox.height,
+      `${box.name} stays inside its track header`,
+    ).toBe(true);
+  }
+  for (let first = 0; first < controlBoxes.length; first += 1) {
+    for (let second = first + 1; second < controlBoxes.length; second += 1) {
+      const a = controlBoxes[first];
+      const b = controlBoxes[second];
+      expect(
+        a.right <= b.left ||
+          b.right <= a.left ||
+          a.bottom <= b.top ||
+          b.bottom <= a.top,
+        `${a.name} and ${b.name} do not overlap`,
+      ).toBe(true);
+    }
+  }
+
   forgetHome(home);
 });
 
@@ -998,7 +1037,7 @@ test("a track header chooses its row, and the trash takes an empty one out", asy
   });
   await row.click({ position: { x: 40, y: 10 } });
   await expect(row).toHaveClass(/is-selected/);
-  // The row's name keeps room beside its fold even when the switches wrap.
+  // The row's name keeps its own line beside the fold, above the switches.
   const name = row.locator(".clip-tl-track-name");
   await expect(name).toBeVisible();
   expect((await name.boundingBox())?.width ?? 0).toBeGreaterThan(20);
