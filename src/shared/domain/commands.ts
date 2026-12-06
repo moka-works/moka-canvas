@@ -3815,9 +3815,10 @@ function applyOne(
           ...(element.variants === undefined && before.variants !== undefined
             ? { variants: before.variants }
             : {}),
-          // The reference a drawing is made from is the reader's answer too.
-          ...(element.reference === undefined && before.reference !== undefined
-            ? { reference: before.reference }
+          // The references a drawing is made from are the reader's answers too.
+          ...(element.references === undefined &&
+          before.references !== undefined
+            ? { references: before.references }
             : {}),
         };
       });
@@ -3924,15 +3925,22 @@ function applyOne(
               "VALIDATION_FAILED",
               i18n.t("errors:command.storyAspectUnknown"),
             );
-          if (form.reference !== undefined)
-            checkPictureReference(story, form.reference);
+          for (const reference of form.references ?? [])
+            checkPictureReference(story, reference);
         }
       }
       if (
-        command.patch.reference !== undefined &&
-        command.patch.reference !== null
-      )
-        checkPictureReference(story, command.patch.reference);
+        command.patch.references !== undefined &&
+        command.patch.references !== null
+      ) {
+        if (!Array.isArray(command.patch.references))
+          throw new CommandError(
+            "VALIDATION_FAILED",
+            i18n.t("errors:command.storyElementReferenceInvalid"),
+          );
+        for (const reference of command.patch.references)
+          checkPictureReference(story, reference);
+      }
       const previous: typeof command.patch = {};
       for (const key of Object.keys(
         command.patch,
@@ -3973,9 +3981,9 @@ function applyOne(
           if (command.patch.ratio === null) delete merged.ratio;
           else if (command.patch.ratio !== undefined)
             merged.ratio = command.patch.ratio;
-          if (command.patch.reference === null) delete merged.reference;
-          else if (command.patch.reference !== undefined)
-            merged.reference = command.patch.reference;
+          if (command.patch.references === null) delete merged.references;
+          else if (command.patch.references !== undefined)
+            merged.references = command.patch.references;
           if (Array.isArray(command.patch.variants)) {
             if (command.patch.variants.length === 0) delete merged.variants;
             else merged.variants = command.patch.variants;
@@ -5069,7 +5077,7 @@ function checkDialogue(lines: StoryKeyframe["dialogue"]) {
 /** A picture an element's drawing is made from, and whether the story holds it. */
 function checkPictureReference(
   story: StoryDocument,
-  reference: NonNullable<StoryElement["reference"]>,
+  reference: NonNullable<StoryElement["references"]>[number],
 ): void {
   if (reference.kind === "asset") {
     if (reference.assetId.trim() === "")

@@ -15,10 +15,12 @@ import {
   formDescription,
   formName,
   keyframeAt,
+  pictureReferenceAsset,
+  pictureReferenceAssets,
   stripStoryMentions,
 } from "../../../shared/domain/story";
 import type { ImagePromptContext } from "../../../shared/prompts/image/promptContext";
-import { keyframeCastFor, planElementArt } from "./plan";
+import { keyframeCastFor } from "./plan";
 
 /** One shot's picture, as the material it is drawn from. */
 export function keyframeArtPromptContext(
@@ -67,48 +69,42 @@ export function elementArtPromptContext(
   if (variantId !== undefined && form === undefined) return null;
   const name = formName(element, form);
   const description = formDescription(element, form);
-  // A main picture follows the card it names as its reference; a turnaround
-  // is drawn from the same form's own main picture, so that picture is the
-  // element itself. Naming the wrong one would tell the rewrite a different
-  // subject than the one the picture actually shows.
-  const reference =
-    view === "turnaround" ? undefined : (form?.reference ?? element.reference);
-  const referenced =
-    reference?.kind === "element"
-      ? elementOf(story, reference.elementId)
-      : undefined;
-  const referencedForm =
-    referenced === undefined || reference?.kind !== "element"
-      ? undefined
-      : elementForm(referenced, reference?.variantId);
-  const referenceName =
-    referenced === undefined ? name : formName(referenced, referencedForm);
-  const referenceDescription =
-    referenced === undefined
-      ? description
-      : formDescription(referenced, referencedForm);
-  const planned = planElementArt(story, [
-    {
-      elementId,
-      view,
-      ...(variantId === undefined ? {} : { variantId }),
+  // A main picture follows the cards it names as its references; a turnaround
+  // is drawn from the same form's own main picture, so the element itself is
+  // the picture it is described from. Naming the wrong one would tell the
+  // rewrite a different subject than the one the picture actually shows.
+  const references =
+    view === "turnaround" ? [] : (form?.references ?? element.references ?? []);
+  const travelled = pictureReferenceAssets(story, references).map(
+    (assetId, at) => {
+      const reference = references.find(
+        (held) => pictureReferenceAsset(story, held) === assetId,
+      );
+      if (reference?.kind === "element") {
+        const referenced = elementOf(story, reference.elementId);
+        const referencedForm =
+          referenced === undefined
+            ? undefined
+            : elementForm(referenced, reference.variantId);
+        if (referenced !== undefined) {
+          return {
+            position: at + 1,
+            name: formName(referenced, referencedForm),
+            description: formDescription(referenced, referencedForm),
+          };
+        }
+      }
+      // A file on the shelf has no name in the telling; its place among the
+      // travelled pictures is the one label every reference can be held by.
+      return { position: at + 1, name: `reference picture ${at + 1}` };
     },
-  ])[0];
-  const carriesPicture = (planned?.inputs?.length ?? 0) > 0;
+  );
   return {
     kind: "element",
-    mode: carriesPicture ? "reference" : "generate",
+    mode: travelled.length > 0 ? "reference" : "generate",
     aspect: view === "turnaround" ? "16:9" : formAspect(story, element, form),
     style: story.brief.style,
-    references: carriesPicture
-      ? [
-          {
-            position: 1,
-            name: referenceName,
-            description: referenceDescription,
-          },
-        ]
-      : [],
+    references: travelled,
     element: {
       kind: element.kind,
       name,

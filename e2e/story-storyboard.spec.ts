@@ -216,23 +216,27 @@ async function toTheBoard(
       )
       .toBe(true);
 
-    // A form's main drawing may be made from another element's picture, or
-    // from a file on the shelf; the one named is what the row says.
+    // A form's main drawing may be made from any number of other elements'
+    // pictures and files on the shelf; every one named is a chip on the row.
     await keeper.getByTestId("story-element-reference-pick-Keeper").click();
-    await page
-      .getByTestId("story-reference-picker")
+    const referencePicker = page.getByTestId("story-reference-picker");
+    await expect(referencePicker).toBeVisible();
+    await referencePicker
       .locator(".story-pick")
       .filter({ hasText: "Last carriage" })
       .click();
     await expect(
       keeper.getByTestId("story-element-reference-Keeper"),
     ).toContainText("Last carriage");
-    await keeper.getByTestId("story-element-reference-pick-Keeper").click();
-    await page
-      .getByTestId("story-reference-picker")
+    // The picker stays open so another picture can be added beside it.
+    await referencePicker
       .locator('[data-testid^="story-reference-asset-"]')
       .first()
       .click();
+    await expect(
+      keeper.getByTestId("story-reference-chip-Keeper-2"),
+    ).toBeVisible();
+    await referencePicker.getByRole("button", { name: "Close" }).click();
     await expect
       .poll(async () =>
         page.evaluate(async () => {
@@ -244,7 +248,7 @@ async function toTheBoard(
                   name?: string;
                   variants?: {
                     name?: string;
-                    reference?: { kind?: string };
+                    references?: { kind?: string }[];
                   }[];
                 }[];
               }[];
@@ -255,11 +259,58 @@ async function toTheBoard(
           );
           return (
             hero?.variants?.find((variant) => variant.name === "老年")
-              ?.reference?.kind ?? ""
+              ?.references ?? []
+          ).map((reference) => reference.kind);
+        }),
+      )
+      .toEqual(["element", "element", "asset"]);
+
+    // A chip's red dot removes just that picture, and the last one removed
+    // hands the form back to "no reference".
+    await keeper.getByTestId("story-reference-chip-Keeper-1").hover();
+    await keeper.getByTestId("story-element-reference-remove-Keeper-1").click();
+    await expect(
+      keeper.getByTestId("story-reference-chip-Keeper-1"),
+    ).toBeVisible();
+    await expect(
+      keeper.getByTestId("story-element-reference-Keeper"),
+    ).not.toContainText("Last carriage");
+    for (let remaining = 2; remaining > 0; remaining -= 1) {
+      await keeper.getByTestId("story-reference-chip-Keeper-0").hover();
+      await keeper
+        .getByTestId("story-element-reference-remove-Keeper-0")
+        .click();
+    }
+    await expect(
+      keeper.getByTestId("story-element-reference-Keeper"),
+    ).toContainText("None — drawn from the description alone");
+    await expect
+      .poll(async () =>
+        page.evaluate(async () => {
+          const response = await fetch("/api/v1/projects/current");
+          const body = (await response.json()) as {
+            moka?: {
+              stories?: {
+                elements?: {
+                  name?: string;
+                  variants?: {
+                    name?: string;
+                    references?: unknown[];
+                  }[];
+                }[];
+              }[];
+            };
+          };
+          const hero = (body.moka?.stories?.[0]?.elements ?? []).find(
+            (element) => element.name === "Keeper",
+          );
+          return (
+            hero?.variants?.find((variant) => variant.name === "老年")
+              ?.references ?? []
           );
         }),
       )
-      .toBe("asset");
+      .toEqual([]);
 
     await page.getByTestId("story-confirm-elements").click();
     await expect(page.getByTestId("story-step-storyboard")).toBeEnabled({

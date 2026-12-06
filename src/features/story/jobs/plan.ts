@@ -47,7 +47,7 @@ import {
   imagePromptOverride,
   keyframeAt,
   neighbourVideos,
-  pictureReferenceAsset,
+  pictureReferenceAssets,
   referenceTake,
   storyMentions,
   stripStoryMentions,
@@ -1255,12 +1255,12 @@ export function planElementArt(
     const size = imageSizeForAspect(
       view === "turnaround" ? "16:9" : formAspect(story, element, form),
     );
-    // A drawing may be made from another element's picture or one on the
-    // shelf; a form made from its element starts out pointing at the default
-    // form, which is what keeps the two the same person.
-    const reference = pictureReferenceAsset(
+    // A drawing may be made from any number of other elements' pictures and
+    // files on the shelf; a form made from its element starts out pointing at
+    // the default form, which is what keeps the two the same person.
+    const referenceAssets = pictureReferenceAssets(
       story,
-      form?.reference ?? element.reference,
+      form?.references ?? element.references,
     );
     const id = jobKey(target);
     return withCopies(
@@ -1281,7 +1281,7 @@ export function planElementArt(
                 kind: element.kind,
                 name: formName(element, form),
                 description: formDescription(element, form),
-                hasReference: reference !== undefined,
+                hasReference: referenceAssets.length > 0,
               })),
         // A main picture is drawn from its description, and from the
         // reference its card names where one is named. A turn-around is drawn
@@ -1292,9 +1292,10 @@ export function planElementArt(
             ? main === undefined
               ? []
               : [{ role: "reference", assetId: main.assetIds[0] }]
-            : reference === undefined
-              ? []
-              : [{ role: "reference", assetId: reference }],
+            : referenceAssets.map((assetId) => ({
+                role: "reference" as const,
+                assetId,
+              })),
         // The four views are filed under the character's own name and a fixed
         // suffix in the reader's language, not a generic label with a batch's
         // random tag.

@@ -83,7 +83,7 @@ export interface ElementPackageVariant {
   turnaround?: ElementPackageSlot;
   imageModel?: string;
   ratio?: StoryAspect;
-  reference?: StoryPictureReference;
+  references?: StoryPictureReference[];
 }
 
 /** One element as the package carries it: everything but its chapters. */
@@ -99,7 +99,7 @@ export interface ElementPackageElement {
   voice?: StoryVoiceProfile;
   imageModel?: string;
   ratio?: StoryAspect;
-  reference?: StoryPictureReference;
+  references?: StoryPictureReference[];
 }
 
 /** One file in the package, and the asset it belongs to back home. */
@@ -191,6 +191,17 @@ function readReference(value: unknown): StoryPictureReference | undefined {
   return undefined;
 }
 
+/** The pictures a form or an element is drawn from, old documents above all. */
+function readReferences(value: unknown): StoryPictureReference[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const entries = Array.isArray(value) ? value : [value];
+  const references = entries.flatMap((entry) => {
+    const reference = readReference(entry);
+    return reference === undefined ? [] : [reference];
+  });
+  return references.length === 0 ? undefined : references;
+}
+
 function readVoice(value: unknown): StoryVoiceProfile | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -223,7 +234,7 @@ function readVariant(
   const doc = asRecord(value, `elements[${elementAt}].variants[${at}]`);
   const imageModel = textOf(doc.imageModel);
   const ratio = readAspect(doc.ratio);
-  const reference = readReference(doc.reference);
+  const references = readReferences(doc.references ?? doc.reference);
   return {
     id: textOf(doc.id) ?? `variant-${elementAt + 1}-${at + 1}`,
     name: textOf(doc.name) ?? "",
@@ -234,7 +245,7 @@ function readVariant(
       : { turnaround: readSlot(doc.turnaround) }),
     ...(imageModel === undefined ? {} : { imageModel }),
     ...(ratio === undefined ? {} : { ratio }),
-    ...(reference === undefined ? {} : { reference }),
+    ...(references === undefined ? {} : { references }),
   };
 }
 
@@ -251,7 +262,7 @@ function readElement(value: unknown, at: number): ElementPackageElement {
   const voice = readVoice(doc.voice);
   const imageModel = textOf(doc.imageModel);
   const ratio = readAspect(doc.ratio);
-  const reference = readReference(doc.reference);
+  const references = readReferences(doc.references ?? doc.reference);
   return {
     id: textOf(doc.id) ?? `element-${at + 1}`,
     kind,
@@ -271,7 +282,7 @@ function readElement(value: unknown, at: number): ElementPackageElement {
     ...(voice === undefined ? {} : { voice }),
     ...(imageModel === undefined ? {} : { imageModel }),
     ...(ratio === undefined ? {} : { ratio }),
-    ...(reference === undefined ? {} : { reference }),
+    ...(references === undefined ? {} : { references }),
   };
 }
 
@@ -357,9 +368,9 @@ function packageVariant(variant: StoryElementVariant): ElementPackageVariant {
       ? {}
       : { imageModel: variant.imageModel }),
     ...(variant.ratio === undefined ? {} : { ratio: variant.ratio }),
-    ...(variant.reference === undefined
+    ...(variant.references === undefined || variant.references.length === 0
       ? {}
-      : { reference: variant.reference }),
+      : { references: variant.references }),
   };
 }
 
@@ -381,9 +392,9 @@ function packageElement(element: StoryElement): ElementPackageElement {
       ? {}
       : { imageModel: element.imageModel }),
     ...(element.ratio === undefined ? {} : { ratio: element.ratio }),
-    ...(element.reference === undefined
+    ...(element.references === undefined || element.references.length === 0
       ? {}
-      : { reference: element.reference }),
+      : { references: element.references }),
   };
 }
 
@@ -407,13 +418,15 @@ export function referencedAssetIds(
     for (const form of element.variants ?? []) {
       slotAssetIds(form.main, ids);
       slotAssetIds(form.turnaround, ids);
-      if (form.reference?.kind === "asset") ids.add(form.reference.assetId);
+      for (const reference of form.references ?? []) {
+        if (reference.kind === "asset") ids.add(reference.assetId);
+      }
     }
     if (element.voice?.referenceAssetId !== undefined) {
       ids.add(element.voice.referenceAssetId);
     }
-    if (element.reference?.kind === "asset") {
-      ids.add(element.reference.assetId);
+    for (const reference of element.references ?? []) {
+      if (reference.kind === "asset") ids.add(reference.assetId);
     }
   }
   return ids;
@@ -720,6 +733,20 @@ function importedReference(
   };
 }
 
+function importedReferences(
+  references: StoryPictureReference[] | undefined,
+  elements: ReadonlyMap<string, string>,
+  forms: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  assets: ReadonlyMap<string, string>,
+): StoryPictureReference[] | undefined {
+  if (references === undefined) return undefined;
+  const imported = references.flatMap((reference) => {
+    const held = importedReference(reference, elements, forms, assets);
+    return held === undefined ? [] : [held];
+  });
+  return imported.length === 0 ? undefined : imported;
+}
+
 function importedVoice(
   voice: StoryVoiceProfile | undefined,
   assets: ReadonlyMap<string, string>,
@@ -746,8 +773,8 @@ function importedVariant(
   plan: ElementImportPlan,
   assets: ReadonlyMap<string, string>,
 ): StoryElementVariant {
-  const reference = importedReference(
-    form.reference,
+  const references = importedReferences(
+    form.references,
     plan.elements,
     plan.forms,
     assets,
@@ -764,7 +791,7 @@ function importedVariant(
     ...turnaround,
     ...(form.imageModel === undefined ? {} : { imageModel: form.imageModel }),
     ...(form.ratio === undefined ? {} : { ratio: form.ratio }),
-    ...(reference === undefined ? {} : { reference }),
+    ...(references === undefined ? {} : { references }),
   };
 }
 
@@ -780,8 +807,8 @@ export function materializeImportedElements(
   assets: ReadonlyMap<string, string>,
 ): StoryElement[] {
   return plan.planned.map(({ source, id, variants }) => {
-    const reference = importedReference(
-      source.reference,
+    const references = importedReferences(
+      source.references,
       plan.elements,
       plan.forms,
       assets,
@@ -818,7 +845,7 @@ export function materializeImportedElements(
         ? {}
         : { imageModel: source.imageModel }),
       ...(source.ratio === undefined ? {} : { ratio: source.ratio }),
-      ...(reference === undefined ? {} : { reference }),
+      ...(references === undefined ? {} : { references }),
     };
   });
 }

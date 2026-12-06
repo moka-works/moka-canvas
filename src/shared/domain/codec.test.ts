@@ -463,6 +463,42 @@ describe("moka codec", () => {
     ]);
   });
 
+  it("keeps an element's several references, and reads the one older documents kept", () => {
+    const story = buildStoryMokaFile();
+    const ids = storyIds();
+    const hero = story.stories![0].elements.find(
+      (element) => element.id === ids.hero,
+    )!;
+    hero.references = [
+      { kind: "asset", assetId: "asset-ref-one" },
+      { kind: "element", elementId: ids.scene },
+    ];
+    const read = decodeMokaFile(encodeMokaFile(story));
+    const held = read.stories![0].elements.find(
+      (element) => element.id === ids.hero,
+    );
+    expect(held?.references).toEqual(hero.references);
+
+    const raw = deserialize(
+      Buffer.from(encodeMokaFile(story)).subarray(4),
+    ) as Record<string, unknown>;
+    const storyDoc = (raw.stories as Record<string, unknown>[])[0];
+    const elements = storyDoc.elements as Record<string, unknown>[];
+    const older = elements.find((element) => element.id === ids.hero)!;
+    const references = older.references as Record<string, unknown>[];
+    delete older.references;
+    older.reference = references[0];
+    const bson = serialize(raw);
+    const bytes = new Uint8Array(4 + bson.length);
+    bytes.set(MOKA_MAGIC, 0);
+    bytes.set(bson, 4);
+    expect(
+      decodeMokaFile(bytes).stories![0].elements.find(
+        (element) => element.id === ids.hero,
+      )?.references,
+    ).toEqual([hero.references[0]]);
+  });
+
   it("keeps a shot the reader emptied with no references", () => {
     const story = buildStoryMokaFile();
     const frame = story.stories![0].chapters[0].acts[0].keyframes[0];

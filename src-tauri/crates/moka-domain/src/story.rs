@@ -690,6 +690,47 @@ pub enum StoryPictureReference {
     Asset { asset_id: AssetId },
 }
 
+/// A reference left as one picture by an older document, or kept as a list.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NamedReferences {
+    One(StoryPictureReference),
+    Many(Vec<StoryPictureReference>),
+}
+
+fn named_references(value: NamedReferences) -> Vec<StoryPictureReference> {
+    match value {
+        NamedReferences::One(one) => vec![one],
+        NamedReferences::Many(many) => many,
+    }
+}
+
+/// Reads the pictures an element or a form is drawn from.
+///
+/// Documents written before an element could name more than one kept a single
+/// picture under `reference`; the alias on the field lets that one through, and
+/// this reads it as a list of one.
+fn deserialize_picture_references<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<StoryPictureReference>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<NamedReferences>::deserialize(deserializer)?;
+    Ok(value.map(named_references))
+}
+
+/// The patch form of the same field, which must tell "left off" from "null".
+fn deserialize_double_option_picture_references<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<Vec<StoryPictureReference>>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<NamedReferences>::deserialize(deserializer)?;
+    Ok(Some(value.map(named_references)))
+}
+
 /// One form an element takes: the same character at another age, the same
 /// place at another hour.
 ///
@@ -713,9 +754,14 @@ pub struct StoryElementVariant {
     /// The frame this form is drawn in, for a prop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ratio: Option<StoryAspect>,
-    /// The picture this form's main drawing is made from, where one is named.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reference: Option<StoryPictureReference>,
+    /// The pictures this form's main drawing is made from, in order.
+    #[serde(
+        default,
+        alias = "reference",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_picture_references"
+    )]
+    pub references: Option<Vec<StoryPictureReference>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -733,10 +779,14 @@ pub struct StoryElement {
     /// The other forms this element takes, in the order the card offers them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variants: Option<Vec<StoryElementVariant>>,
-    /// The picture the default form's main drawing is made from, where one is
-    /// named.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reference: Option<StoryPictureReference>,
+    /// The pictures the default form's main drawing is made from, in order.
+    #[serde(
+        default,
+        alias = "reference",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_picture_references"
+    )]
+    pub references: Option<Vec<StoryPictureReference>>,
     /// The voice this character speaks in, when the reader has given it one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<StoryVoiceProfile>,
@@ -981,13 +1031,14 @@ pub struct StoryElementPatch {
     /// The element's forms, whole; an empty list takes every one of them away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variants: Option<Vec<StoryElementVariant>>,
-    /// The default form's picture reference; a null takes it away.
+    /// The default form's picture references; a null takes them all away.
     #[serde(
         default,
+        alias = "reference",
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::deserialize_double_option"
+        deserialize_with = "deserialize_double_option_picture_references"
     )]
-    pub reference: Option<Option<StoryPictureReference>>,
+    pub references: Option<Option<Vec<StoryPictureReference>>>,
 }
 
 /// The fields a caller may move on an act, for `updateStoryAct`.
@@ -1203,12 +1254,12 @@ impl StoryDocument {
             .elements
             .iter()
             .flat_map(|element| {
-                element.reference.iter().chain(
+                element.references.iter().flatten().chain(
                     element
                         .variants
                         .iter()
                         .flatten()
-                        .filter_map(|form| form.reference.as_ref()),
+                        .flat_map(|form| form.references.iter().flatten()),
                 )
             })
             .filter_map(|reference| match reference {
@@ -1971,11 +2022,11 @@ fn check_story(story: &StoryDocument) -> Result<(), CommandError> {
     }
     for element in &story.elements {
         let mut seen: Vec<&str> = Vec::new();
-        if let Some(reference) = &element.reference {
+        for reference in element.references.iter().flatten() {
             check_picture_reference(story, reference)?;
         }
         for form in element.variants.iter().flatten() {
-            if let Some(reference) = &form.reference {
+            for reference in form.references.iter().flatten() {
                 check_picture_reference(story, reference)?;
             }
             let name = form.name.trim();
@@ -2459,10 +2510,10 @@ pub fn apply_story_command(
                         // Forms are the reader's work: a re-listing that says
                         // nothing of them leaves them where they were.
                         variants: element.variants.clone().or_else(|| before.variants.clone()),
-                        reference: element
-                            .reference
+                        references: element
+                            .references
                             .clone()
-                            .or_else(|| before.reference.clone()),
+                            .or_else(|| before.references.clone()),
                         voice: element.voice.clone().or_else(|| before.voice.clone()),
                         image_model: element
                             .image_model
@@ -2566,10 +2617,15 @@ pub fn apply_story_command(
                             ));
                         }
                     }
+                    for reference in form.references.iter().flatten() {
+                        check_picture_reference(story, reference)?;
+                    }
                 }
             }
-            if let Some(Some(reference)) = &patch.reference {
-                check_picture_reference(story, reference)?;
+            if let Some(Some(references)) = &patch.references {
+                for reference in references {
+                    check_picture_reference(story, reference)?;
+                }
             }
             let previous = StoryElementPatch {
                 name: patch.name.as_ref().map(|_| element.name.clone()),
@@ -2597,7 +2653,10 @@ pub fn apply_story_command(
                     .variants
                     .as_ref()
                     .map(|_| element.variants.clone().unwrap_or_default()),
-                reference: patch.reference.as_ref().map(|_| element.reference.clone()),
+                references: patch
+                    .references
+                    .as_ref()
+                    .map(|_| element.references.clone()),
             };
             let mut next = story.clone();
             for held in next.elements.iter_mut() {
@@ -2635,8 +2694,8 @@ pub fn apply_story_command(
                         Some(variants.clone())
                     };
                 }
-                if let Some(reference) = &patch.reference {
-                    held.reference = reference.clone();
+                if let Some(references) = &patch.references {
+                    held.references = references.clone();
                 }
             }
             check_story(&next)?;

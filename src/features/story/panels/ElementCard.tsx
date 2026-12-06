@@ -10,6 +10,7 @@ import {
   elementForm,
   elementOf,
   pictureReferenceAsset,
+  referenceKey,
   slotWithoutTake,
   targetKey,
   voiceNamed,
@@ -135,23 +136,26 @@ export const ElementCard = memo(function ElementCard({
   // the form when the card stands on one.
   const slotName =
     variant === undefined ? element.name : `${element.name} · ${variant.name}`;
-  const activeReference =
-    variant === undefined ? element.reference : variant.reference;
-  const referenceAsset = pictureReferenceAsset(story, activeReference);
-  const referenceName =
-    activeReference === undefined
-      ? undefined
-      : activeReference.kind === "asset"
-        ? (images.find((entry) => entry.id === activeReference.assetId)?.name ??
+  const activeReferences =
+    variant === undefined
+      ? element.references
+      : (variant.references ?? element.references);
+  const referenceCards = (activeReferences ?? []).map((reference) => ({
+    reference,
+    assetId: pictureReferenceAsset(story, reference),
+    name:
+      reference.kind === "asset"
+        ? (images.find((entry) => entry.id === reference.assetId)?.name ??
           t("story:elements.referenceAsset"))
         : (() => {
-            const held = elementOf(story, activeReference.elementId);
+            const held = elementOf(story, reference.elementId);
             if (held === undefined) return t("story:elements.referenceGone");
-            const form = elementForm(held, activeReference.variantId);
+            const form = elementForm(held, reference.variantId);
             return form === undefined
               ? held.name
               : `${held.name} · ${form.name}`;
-          })();
+          })(),
+  }));
   const main = currentTake(mainSlot);
   const formChoice = variant === undefined ? {} : { variantId: variant.id };
   const mainPromptEdited =
@@ -197,7 +201,7 @@ export const ElementCard = memo(function ElementCard({
     description?: string;
     imageModel?: string | null;
     ratio?: StoryAspect | null;
-    reference?: StoryPictureReference | null;
+    references?: StoryPictureReference[] | null;
   }) => {
     if (variant === undefined) {
       write(story, element, patch);
@@ -224,10 +228,10 @@ export const ElementCard = memo(function ElementCard({
                     ratio: patch.ratio === null ? undefined : patch.ratio,
                   }
                 : {}),
-              ...(patch.reference !== undefined
+              ...(patch.references !== undefined
                 ? {
-                    reference:
-                      patch.reference === null ? undefined : patch.reference,
+                    references:
+                      patch.references === null ? undefined : patch.references,
                   }
                 : {}),
             }
@@ -514,21 +518,44 @@ export const ElementCard = memo(function ElementCard({
         data-testid={`story-element-reference-${element.name}`}
       >
         <span className="story-hint">{t("story:elements.reference")}</span>
-        {activeReference === undefined || referenceName === undefined ? (
+        {referenceCards.length === 0 ? (
           <span className="story-hint">
             {t("story:elements.referenceNone")}
           </span>
         ) : (
-          <span className="story-reference-current">
-            {referenceAsset !== undefined && (
-              <img
-                alt={referenceName}
-                decoding="async"
-                loading="lazy"
-                src={assetThumbUrl(referenceAsset, 96)}
-              />
-            )}
-            <span>{referenceName}</span>
+          <span className="story-reference-list">
+            {referenceCards.map(({ reference, assetId, name }, at) => (
+              <span
+                className="story-reference-chip"
+                data-testid={`story-reference-chip-${element.name}-${at}`}
+                key={referenceKey(reference)}
+              >
+                {assetId !== undefined && (
+                  <img
+                    alt={name}
+                    decoding="async"
+                    loading="lazy"
+                    src={assetThumbUrl(assetId, 96)}
+                  />
+                )}
+                <span className="story-reference-name">{name}</span>
+                <button
+                  aria-label={t("story:elements.referenceRemove", { name })}
+                  className="story-reference-remove"
+                  data-testid={`story-element-reference-remove-${element.name}-${at}`}
+                  onClick={() => {
+                    const rest = (activeReferences ?? []).filter(
+                      (held) => referenceKey(held) !== referenceKey(reference),
+                    );
+                    writeForm({ references: rest.length === 0 ? null : rest });
+                  }}
+                  title={t("story:elements.referenceRemove", { name })}
+                  type="button"
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
           </span>
         )}
         <button
@@ -539,16 +566,6 @@ export const ElementCard = memo(function ElementCard({
         >
           {t("story:elements.referenceChoose")}
         </button>
-        {activeReference !== undefined && (
-          <button
-            className="link"
-            data-testid={`story-element-reference-clear-${element.name}`}
-            onClick={() => writeForm({ reference: null })}
-            type="button"
-          >
-            {t("story:elements.referenceClear")}
-          </button>
-        )}
       </div>
 
       <textarea
@@ -687,12 +704,13 @@ export const ElementCard = memo(function ElementCard({
 
       {pickingReference && (
         <ElementReferencePicker
-          current={activeReference}
+          current={activeReferences ?? []}
           element={element}
-          onChoose={(reference) => {
-            writeForm({ reference });
-            setPickingReference(false);
-          }}
+          onChoose={(references) =>
+            writeForm({
+              references: references.length === 0 ? null : references,
+            })
+          }
           onClose={() => setPickingReference(false)}
           story={story}
         />

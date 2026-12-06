@@ -422,12 +422,14 @@ export function collectAssetReferences(moka: MokaFile): Map<string, string[]> {
     add(story.narrator?.referenceAssetId, story.id);
     for (const element of story.elements) {
       add(element.voice?.referenceAssetId, element.id);
-      picture(element.reference, element.id);
+      for (const reference of element.references ?? [])
+        picture(reference, element.id);
       slotFiles(element.main, element.id);
       if (element.turnaround !== undefined)
         slotFiles(element.turnaround, element.id);
       for (const variant of element.variants ?? []) {
-        picture(variant.reference, element.id);
+        for (const reference of variant.references ?? [])
+          picture(reference, element.id);
         slotFiles(variant.main, element.id);
         if (variant.turnaround !== undefined)
           slotFiles(variant.turnaround, element.id);

@@ -525,7 +525,7 @@ describe("writing a batch's answers into the story", () => {
       description: "四十岁上下，蓝色大衣，黑色长裤。",
       main: { takes: [] },
       turnaround: { takes: [] },
-      reference: { kind: "element", elementId: ids.hero },
+      references: [{ kind: "element", elementId: ids.hero }],
     });
   });
 

@@ -552,6 +552,34 @@ export function pictureReferenceAsset(
 }
 
 /**
+ * The files a list of references names, in order and without repeats.
+ *
+ * An element reference and a file reference may name the same picture; the ask
+ * carries a picture once.
+ */
+export function pictureReferenceAssets(
+  story: StoryDocument,
+  references: readonly StoryPictureReference[] | undefined,
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const reference of references ?? []) {
+    const assetId = pictureReferenceAsset(story, reference);
+    if (assetId === undefined || seen.has(assetId)) continue;
+    seen.add(assetId);
+    ids.push(assetId);
+  }
+  return ids;
+}
+
+/** What tells one named reference from another of the same kind. */
+export function referenceKey(reference: StoryPictureReference): string {
+  return reference.kind === "asset"
+    ? `asset:${reference.assetId}`
+    : `element:${reference.elementId}:${reference.variantId ?? ""}`;
+}
+
+/**
  * The drawing an element stands in a shot with, which is its four-view
  * turn-around wherever one was drawn.
  *
