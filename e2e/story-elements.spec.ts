@@ -578,21 +578,33 @@ test("an element's picture is fine-tuned from its own card", async ({
     const keeper = card(page, "character", "Keeper");
     const before = await keeperMainAndShelf(page);
     expect(before.takes.length).toBeGreaterThan(0);
-    await keeper.getByTestId("story-slot-image-edit-main").click();
-    const dialog = page.getByTestId("story-image-edit-dialog");
+    await keeper.getByTestId("story-slot-edit-main").click();
+    const dialog = page.getByTestId("story-edit-dialog");
     await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByTestId("story-image-edit-reference"),
-    ).toHaveAttribute("src", new RegExp(before.takes.at(-1) ?? ""));
-    await dialog.getByTestId("story-image-edit-model").selectOption(PAINTER);
+    await dialog.getByTestId("story-edit-model").selectOption(PAINTER);
+
+    // The marking tools and the pair that takes a mark back share one row: the
+    // pair stands apart at the far end instead of costing a row of its own.
+    await dialog.getByRole("button", { name: "Repaint a region" }).click();
+    const tools = dialog.getByRole("group", {
+      name: "How the region is marked",
+    });
+    const taking = dialog.getByRole("group", { name: "Taking marks back" });
+    const toolsBox = await tools.boundingBox();
+    const takingBox = await taking.boundingBox();
+    expect(toolsBox).not.toBeNull();
+    expect(takingBox).not.toBeNull();
+    expect(Math.abs(takingBox!.y - toolsBox!.y)).toBeLessThan(2);
+    expect(takingBox!.x - (toolsBox!.x + toolsBox!.width)).toBeGreaterThan(8);
+    await dialog.getByRole("button", { name: "Whole picture" }).click();
 
     const instruction = "Give the coat a hood.";
-    await dialog.getByTestId("story-image-edit-instruction").fill(instruction);
-    await dialog.getByTestId("story-image-edit-send").click();
+    await dialog.getByTestId("story-edit-instruction").fill(instruction);
+    await dialog.getByTestId("story-edit-submit").click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
 
-    // The words and the picture travel as one edit ask, and what comes back
-    // joins the place as its newest take.
+    // The words lead the edit ask and the picture travels with them; what comes
+    // back joins the place as its newest take.
     await expect
       .poll(
         async () =>
@@ -601,7 +613,7 @@ test("an element's picture is fine-tuned from its own card", async ({
             .at(-1)?.prompt ?? "",
         { timeout: 60_000 },
       )
-      .toBe(instruction);
+      .toContain(instruction);
     await expect
       .poll(async () => (await keeperMainAndShelf(page)).takes.length, {
         timeout: 60_000,

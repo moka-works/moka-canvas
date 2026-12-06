@@ -537,22 +537,50 @@ export function StoryEditDialog({
 
         {painting && (
           <div className="tool-params">
-            <div
-              aria-label={t("editor:repaint.howMarked")}
-              className="tool-choices"
-              role="group"
-            >
-              {MARK_TOOLS.map((offered) => (
+            <div className="tool-choices-line">
+              <div
+                aria-label={t("editor:repaint.howMarked")}
+                className="tool-choices"
+                role="group"
+              >
+                {MARK_TOOLS.map((offered) => (
+                  <button
+                    aria-pressed={tool === offered}
+                    key={offered}
+                    onClick={() => setTool(offered)}
+                    title={t(MARK_HINTS[offered])}
+                    type="button"
+                  >
+                    {t(MARK_LABELS[offered])}
+                  </button>
+                ))}
+              </div>
+              <div
+                aria-label={t("editor:repaint.takingBack")}
+                className="tool-choices tool-choices-end"
+                role="group"
+              >
                 <button
-                  aria-pressed={tool === offered}
-                  key={offered}
-                  onClick={() => setTool(offered)}
-                  title={t(MARK_HINTS[offered])}
+                  disabled={draft === null && marks.length === 0}
+                  onClick={() => {
+                    setDraft(null);
+                    setMarks((state) => state.slice(0, -1));
+                  }}
                   type="button"
                 >
-                  {t(MARK_LABELS[offered])}
+                  {t("editor:action.undoLastMark")}
                 </button>
-              ))}
+                <button
+                  disabled={draft === null && marks.length === 0}
+                  onClick={() => {
+                    setDraft(null);
+                    setMarks([]);
+                  }}
+                  type="button"
+                >
+                  {t("editor:action.clearMarking")}
+                </button>
+              </div>
             </div>
             <p className="dialog-note">{t(MARK_HINTS[tool])}</p>
             <div className="settings-columns">
@@ -580,32 +608,6 @@ export function StoryEditDialog({
                   value={softness}
                 />
               </label>
-            </div>
-            <div
-              aria-label={t("editor:repaint.takingBack")}
-              className="tool-choices"
-              role="group"
-            >
-              <button
-                disabled={draft === null && marks.length === 0}
-                onClick={() => {
-                  setDraft(null);
-                  setMarks((state) => state.slice(0, -1));
-                }}
-                type="button"
-              >
-                {t("editor:action.undoLastMark")}
-              </button>
-              <button
-                disabled={draft === null && marks.length === 0}
-                onClick={() => {
-                  setDraft(null);
-                  setMarks([]);
-                }}
-                type="button"
-              >
-                {t("editor:action.clearMarking")}
-              </button>
             </div>
           </div>
         )}
@@ -641,6 +643,7 @@ export function StoryEditDialog({
           )}
           <button
             className="primary"
+            data-testid="story-edit-submit"
             disabled={busy || refusal !== null}
             title={refusal ?? undefined}
             type="submit"

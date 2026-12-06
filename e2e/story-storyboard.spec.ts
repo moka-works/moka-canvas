@@ -502,7 +502,9 @@ test("an episode is boarded, framed, and filmed", async ({ page }) => {
     // The dialog's words come from the catalogue rather than standing as raw
     // keys: the picture-edit copy is a section of its own.
     const editDialog = page.getByTestId("story-edit-dialog");
-    await expect(editDialog.getByRole("heading")).toHaveText("Edit Keeper");
+    await expect(editDialog.getByRole("heading")).toHaveText(
+      "Fine-tune Keeper",
+    );
     await expect(editDialog.getByText("What to change")).toBeVisible();
     // Nothing is on its way, so the dialog is closed from its corner rather
     // than by a cancel that has nothing to take back.

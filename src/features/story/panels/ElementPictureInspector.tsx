@@ -256,7 +256,7 @@ export function ElementPictureInspector({
                 onClick={() => setEditing(true)}
                 type="button"
               >
-                {t("story:panels.edit")}
+                {t("story:panels.fineTune")}
               </button>
               <button
                 data-testid="story-inspector-library"
