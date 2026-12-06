@@ -766,10 +766,12 @@ describe("planning the drawings", () => {
 
   it("draws a main picture from the reference its card names", () => {
     const held = story();
-    held.elements.find((element) => element.id === ids.hero)!.reference = {
-      kind: "asset",
-      assetId: "asset-reference",
-    };
+    held.elements.find((element) => element.id === ids.hero)!.references = [
+      {
+        kind: "asset",
+        assetId: "asset-reference",
+      },
+    ];
     const items = planElementArt(held, [{ elementId: ids.hero, view: "main" }]);
     expect(items[0].inputs).toEqual([
       { role: "reference", assetId: "asset-reference" },
@@ -787,7 +789,7 @@ describe("planning the drawings", () => {
         description: "二十年以后，头发白了。",
         main: { takes: [] },
         turnaround: { takes: [] },
-        reference: { kind: "element", elementId: ids.hero },
+        references: [{ kind: "element", elementId: ids.hero }],
       },
     ];
     const items = planElementArt(held, [

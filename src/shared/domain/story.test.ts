@@ -84,6 +84,7 @@ import type {
   StoryDocument,
   StoryElement,
   StoryKeyframe,
+  StoryPictureReference,
   StorySlot,
   StoryVoiceProfile,
 } from "./types";
@@ -768,7 +769,7 @@ describe("mergeElements", () => {
           description: "旧的蓝衣描述",
           main: { takes: [take("asset-blue-main")] },
           turnaround: { takes: [take("asset-blue-sheet")] },
-          reference: { kind: "asset", assetId: "asset-reference" },
+          references: [{ kind: "asset", assetId: "asset-reference" }],
           imageModel: "model-blue",
         },
         {
@@ -796,7 +797,7 @@ describe("mergeElements", () => {
       id: "variant-blue",
       description: "黑色短发，蓝色上装，黑色长裤。",
       imageModel: "model-blue",
-      reference: { kind: "asset", assetId: "asset-reference" },
+      references: [{ kind: "asset", assetId: "asset-reference" }],
     });
     expect(merged[0].variants?.[0].main.takes[0].assetIds).toEqual([
       "asset-blue-main",
@@ -806,7 +807,7 @@ describe("mergeElements", () => {
       name: "红衣",
       description: "黑色短发，红色上装，黑色长裤。",
       main: { takes: [] },
-      reference: { kind: "element", elementId: hero.id },
+      references: [{ kind: "element", elementId: hero.id }],
     });
     expect(mergeElements(merged, [draft], [])).toEqual(merged);
 
@@ -1801,6 +1802,34 @@ describe("the elements commands", () => {
     )!;
     expect(hero.description).toBe("换了件衣服。");
     expect(hero.name).toBe("林");
+  });
+
+  it("keeps several reference pictures on an element and clears them with a null", () => {
+    const moka = buildStoryMokaFile();
+    const ids = storyIds();
+    const references: StoryPictureReference[] = [
+      { kind: "asset", assetId: "asset-reference-one" },
+      { kind: "element", elementId: ids.scene },
+    ];
+    const next = expectRoundTrip(moka, {
+      type: "updateStoryElement",
+      storyId: ids.story,
+      elementId: ids.hero,
+      patch: { references },
+    });
+    expect(
+      storyOfFile(next).elements.find((e) => e.id === ids.hero)?.references,
+    ).toEqual(references);
+
+    const cleared = expectRoundTrip(next, {
+      type: "updateStoryElement",
+      storyId: ids.story,
+      elementId: ids.hero,
+      patch: { references: null },
+    });
+    expect(
+      storyOfFile(cleared).elements.find((e) => e.id === ids.hero)?.references,
+    ).toBeUndefined();
   });
 
   it("writes an element's forms whole, clears them with an empty list, and undoes it", () => {
@@ -2944,7 +2973,7 @@ describe("the assets a story holds", () => {
         description: "",
         main: { takes: [take("asset-young-main")] },
         turnaround: { takes: [take("asset-young-sheet")] },
-        reference: { kind: "asset", assetId: "asset-young-reference" },
+        references: [{ kind: "asset", assetId: "asset-young-reference" }],
       },
     ];
     const shot = story.chapters[0]!.acts[0]!.keyframes[0]!;

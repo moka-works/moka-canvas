@@ -1318,8 +1318,8 @@ export interface StoryElementVariant {
   imageModel?: string;
   /** The frame this form is drawn in, for a prop. */
   ratio?: StoryAspect;
-  /** The picture this form's main drawing is made from, where one is named. */
-  reference?: StoryPictureReference;
+  /** The pictures this form's main drawing is made from, in order. */
+  references?: StoryPictureReference[];
 }
 
 /** Something the story is made of: a character, a place, a thing. */
@@ -1334,10 +1334,9 @@ export interface StoryElement {
   /** The full-length turn-around view, which only a character is drawn with. */
   turnaround?: StorySlot;
   /**
-   * The picture the default form's main drawing is made from, where one is
-   * named.
+   * The pictures the default form's main drawing is made from, in order.
    */
-  reference?: StoryPictureReference;
+  references?: StoryPictureReference[];
   /**
    * The other forms this element takes, in the order the card offers them.
    *
@@ -1614,8 +1613,8 @@ export interface StoryElementPatch {
   ratio?: StoryAspect | null;
   /** The element's forms, whole; an empty list takes every one of them away. */
   variants?: StoryElementVariant[];
-  /** The default form's picture reference; a null takes it away. */
-  reference?: StoryPictureReference | null;
+  /** The default form's picture references; a null takes them all away. */
+  references?: StoryPictureReference[] | null;
 }
 
 /**

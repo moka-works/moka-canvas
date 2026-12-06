@@ -8767,28 +8767,72 @@ body.is-dragging-split {
   gap: 8px;
 }
 
-.story-reference-current {
+.story-reference-list {
   align-items: center;
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
 }
 
-.story-reference-current img {
+.story-reference-chip {
+  align-items: center;
+  background: var(--surface);
   border: 1px solid var(--stroke);
   border-radius: var(--radius-sm);
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 7px 3px 3px;
+  position: relative;
+}
+
+.story-reference-chip img {
+  border-radius: 5px;
   height: 34px;
   object-fit: contain;
   width: 34px;
 }
 
-.story-reference-current span {
+.story-reference-name {
   color: var(--ink);
   font-size: 12px;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.story-reference-remove {
+  align-items: center;
+  background: #e5484d;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  font-size: 9px;
+  height: 16px;
+  justify-content: center;
+  line-height: 1;
+  opacity: 0;
+  padding: 0;
+  pointer-events: none;
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  transition: opacity 120ms ease;
+  width: 16px;
+}
+
+.story-reference-chip:hover .story-reference-remove,
+.story-reference-chip:focus-within .story-reference-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.story-reference-remove:hover {
+  background: #cf2e34;
 }
 
 .story-picks-heading {

@@ -16,8 +16,8 @@ use crate::domain::commands::make_node;
 use crate::domain::story::{
     StoryAct, StoryActPatch, StoryBriefPatch, StoryChapter, StoryChapterCut, StoryDocument,
     StoryEdit, StoryEditClip, StoryElement, StoryElementPatch, StoryKeyframe, StoryKeyframePatch,
-    StorySlot, StorySlotTarget, StoryTake, StoryVoiceProfile, REFERENCE_IMAGES_MAX,
-    STORY_SCHEMA_VERSION,
+    StoryPictureReference, StorySlot, StorySlotTarget, StoryTake, StoryVoiceProfile,
+    REFERENCE_IMAGES_MAX, STORY_SCHEMA_VERSION,
 };
 use crate::domain::{
     now_iso, DocumentCommand, MokaFile, TimelineClip, TimelineDocument, TimelineSettings,
@@ -1284,7 +1284,7 @@ fn element_from(value: &Value, existing: Option<&StoryElement>) -> Result<StoryE
         main: empty_slot(),
         turnaround: None,
         variants: None,
-        reference: None,
+        references: None,
         voice: None,
         image_model: None,
         ratio: None,
@@ -1323,9 +1323,24 @@ fn element_from(value: &Value, existing: Option<&StoryElement>) -> Result<StoryE
         element.variants = serde_json::from_value(variants.clone())
             .map_err(|error| ToolError::validation(format!("variants is not valid: {error}")))?;
     }
-    if let Some(reference) = value.get("reference") {
-        element.reference = serde_json::from_value(reference.clone())
-            .map_err(|error| ToolError::validation(format!("reference is not valid: {error}")))?;
+    if let Some(value) = value.get("references").or_else(|| value.get("reference")) {
+        if value.is_null() {
+            element.references = None;
+        } else {
+            let references =
+                match serde_json::from_value::<Vec<StoryPictureReference>>(value.clone()) {
+                    Ok(list) => list,
+                    // An older caller names one picture where this build takes a list.
+                    Err(_) => vec![serde_json::from_value(value.clone()).map_err(|error| {
+                        ToolError::validation(format!("references is not valid: {error}"))
+                    })?],
+                };
+            element.references = if references.is_empty() {
+                None
+            } else {
+                Some(references)
+            };
+        }
     }
     Ok(element)
 }

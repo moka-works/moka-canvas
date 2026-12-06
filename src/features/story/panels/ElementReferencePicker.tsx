@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { assetThumbUrl } from "../../../api/assets";
 import {
   currentTake,
+  referenceKey,
   type StoryDocument,
   type StoryElement,
   type StoryPictureReference,
@@ -34,8 +35,8 @@ export function ElementReferencePicker({
 }: {
   story: StoryDocument;
   element: StoryElement;
-  current: StoryPictureReference | undefined;
-  onChoose: (reference: StoryPictureReference) => void;
+  current: readonly StoryPictureReference[];
+  onChoose: (references: StoryPictureReference[]) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -58,9 +59,15 @@ export function ElementReferencePicker({
     .filter((held) => held.id !== element.id)
     .filter((held) => matches(held.name));
   const images = shelf.filter((entry) => matches(entry.name));
-  const chosenElement =
-    current?.kind === "element" ? current.elementId : undefined;
-  const chosenAsset = current?.kind === "asset" ? current.assetId : undefined;
+  const chosen = new Set(current.map((reference) => referenceKey(reference)));
+  const choose = (reference: StoryPictureReference) => {
+    const key = referenceKey(reference);
+    onChoose(
+      chosen.has(key)
+        ? current.filter((held) => referenceKey(held) !== key)
+        : [...current, reference],
+    );
+  };
 
   return createPortal(
     <div
@@ -111,11 +118,20 @@ export function ElementReferencePicker({
                       const take = currentTake(held.main);
                       return (
                         <button
-                          className={`story-pick${chosenElement === held.id ? " is-current" : ""}`}
+                          className={`story-pick${
+                            chosen.has(
+                              referenceKey({
+                                kind: "element",
+                                elementId: held.id,
+                              }),
+                            )
+                              ? " is-current"
+                              : ""
+                          }`}
                           data-testid={`story-reference-element-${held.id}`}
                           key={held.id}
                           onClick={() =>
-                            onChoose({ kind: "element", elementId: held.id })
+                            choose({ kind: "element", elementId: held.id })
                           }
                           type="button"
                         >
@@ -163,11 +179,17 @@ export function ElementReferencePicker({
                   <div className="story-picks-grid">
                     {images.map((entry) => (
                       <button
-                        className={`story-pick${chosenAsset === entry.id ? " is-current" : ""}`}
+                        className={`story-pick${
+                          chosen.has(
+                            referenceKey({ kind: "asset", assetId: entry.id }),
+                          )
+                            ? " is-current"
+                            : ""
+                        }`}
                         data-testid={`story-reference-asset-${entry.id}`}
                         key={entry.id}
                         onClick={() =>
-                          onChoose({ kind: "asset", assetId: entry.id })
+                          choose({ kind: "asset", assetId: entry.id })
                         }
                         type="button"
                       >
@@ -205,7 +227,8 @@ export function ElementReferencePicker({
               event.target.value = "";
               if (chosen === undefined) return;
               const assetId = await filePictureFromComputer(chosen);
-              if (assetId !== undefined) onChoose({ kind: "asset", assetId });
+              if (assetId !== undefined)
+                onChoose([...current, { kind: "asset", assetId }]);
             }}
             ref={file}
             type="file"

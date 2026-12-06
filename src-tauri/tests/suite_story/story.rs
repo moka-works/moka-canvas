@@ -11,9 +11,10 @@ use moka_canvas::domain::story::{
     self, StoryAct, StoryActSound, StoryBrief, StoryChapter, StoryChapterCut, StoryDialogueLine,
     StoryDocument, StoryEdit, StoryEditClip, StoryEditPatch, StoryElement, StoryElementKind,
     StoryElementPatch, StoryElementView, StoryKeyframe, StoryKeyframePatch, StoryPending,
-    StoryPromptOverride, StoryShotGranularity, StoryShotSize, StorySlot, StorySlotTarget,
-    StoryTake, MAX_ACTS_PER_CHAPTER, MAX_CHAPTERS_PER_STORY, MAX_ELEMENTS_PER_STORY,
-    MAX_KEYFRAMES_PER_ACT, MAX_STORIES_PER_PROJECT, MAX_TAKES_PER_SLOT, STORY_NAME_MAX,
+    StoryPictureReference, StoryPromptOverride, StoryShotGranularity, StoryShotSize, StorySlot,
+    StorySlotTarget, StoryTake, MAX_ACTS_PER_CHAPTER, MAX_CHAPTERS_PER_STORY,
+    MAX_ELEMENTS_PER_STORY, MAX_KEYFRAMES_PER_ACT, MAX_STORIES_PER_PROJECT, MAX_TAKES_PER_SLOT,
+    STORY_NAME_MAX,
 };
 use moka_canvas::domain::validate::{validate_moka_file, MAX_PROMPT_LENGTH};
 use moka_canvas::domain::{
@@ -187,7 +188,7 @@ fn element(id: &str, kind: StoryElementKind) -> StoryElement {
             None
         },
         variants: None,
-        reference: None,
+        references: None,
         voice: None,
         image_model: None,
         ratio: None,
@@ -385,7 +386,7 @@ fn story_document() -> MokaFile {
                     ..Default::default()
                 }),
                 variants: None,
-                reference: None,
+                references: None,
                 voice: None,
                 image_model: None,
                 ratio: None,
@@ -1026,6 +1027,55 @@ fn moves_only_the_fields_an_element_patch_names() {
         .unwrap();
     assert_eq!(hero.name, "林先生");
     assert_eq!(hero.description, "四十岁上下，深色大衣，说话很慢。");
+}
+
+#[test]
+fn keeps_several_references_on_an_element_and_takes_them_all_away() {
+    let moka = story_document();
+    let references = vec![
+        StoryPictureReference::Asset {
+            asset_id: "asset-reference-one".into(),
+        },
+        StoryPictureReference::Element {
+            element_id: SCENE.into(),
+            variant_id: None,
+        },
+    ];
+    let set = round_trip(
+        &moka,
+        vec![DocumentCommand::UpdateStoryElement {
+            story_id: STORY.into(),
+            element_id: HERO.into(),
+            patch: StoryElementPatch {
+                references: Some(Some(references.clone())),
+                ..Default::default()
+            },
+        }],
+    );
+    let hero = story_of(&set)
+        .elements
+        .iter()
+        .find(|element| element.id == HERO)
+        .unwrap();
+    assert_eq!(hero.references, Some(references));
+
+    let cleared = round_trip(
+        &set,
+        vec![DocumentCommand::UpdateStoryElement {
+            story_id: STORY.into(),
+            element_id: HERO.into(),
+            patch: StoryElementPatch {
+                references: Some(None),
+                ..Default::default()
+            },
+        }],
+    );
+    let hero = story_of(&cleared)
+        .elements
+        .iter()
+        .find(|element| element.id == HERO)
+        .unwrap();
+    assert_eq!(hero.references, None);
 }
 
 #[test]

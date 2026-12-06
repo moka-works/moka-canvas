@@ -78,7 +78,7 @@ function cast() {
     rate: 1.1,
     referenceAssetId: "asset-voice",
   };
-  keeper.reference = { kind: "asset", assetId: "asset-ref" };
+  keeper.references = [{ kind: "asset", assetId: "asset-ref" }];
   const young = createElementVariant(keeper, "Young");
   keeper.variants = [
     {
@@ -90,11 +90,13 @@ function cast() {
     },
   ];
   const platform = createElement("scene", "Platform", "A platform");
-  platform.reference = {
-    kind: "element",
-    elementId: keeper.id,
-    variantId: "form-young",
-  };
+  platform.references = [
+    {
+      kind: "element",
+      elementId: keeper.id,
+      variantId: "form-young",
+    },
+  ];
   const story = createStory("From");
   story.chapters = [
     {
@@ -186,19 +188,23 @@ describe("element packages", () => {
       rate: 1.1,
       referenceAssetId: "new-asset-voice",
     });
-    expect(keeper?.reference).toEqual({
-      kind: "asset",
-      assetId: "new-asset-ref",
-    });
+    expect(keeper?.references).toEqual([
+      {
+        kind: "asset",
+        assetId: "new-asset-ref",
+      },
+    ]);
     expect(keeper?.variants?.[0]?.id).not.toBe("form-young");
     expect(keeper?.variants?.[0]?.main.takes[0]?.assetIds).toEqual([
       "new-asset-young",
     ]);
-    expect(platform?.reference).toEqual({
-      kind: "element",
-      elementId: keeper?.id,
-      variantId: keeper?.variants?.[0]?.id,
-    });
+    expect(platform?.references).toEqual([
+      {
+        kind: "element",
+        elementId: keeper?.id,
+        variantId: keeper?.variants?.[0]?.id,
+      },
+    ]);
   });
 
   it("leaves a name the telling already holds alone, and its files unasked", () => {
@@ -220,11 +226,13 @@ describe("element packages", () => {
     expect(plan.planned.map(({ source }) => source.name)).toEqual(["Platform"]);
     expect(plan.assets).toEqual([]);
     const imported = materializeImportedElements(plan, new Map());
-    expect(imported[0]?.reference).toEqual({
-      kind: "element",
-      elementId: held.id,
-      variantId: "keeper-young",
-    });
+    expect(imported[0]?.references).toEqual([
+      {
+        kind: "element",
+        elementId: held.id,
+        variantId: "keeper-young",
+      },
+    ]);
   });
 
   it("refuses a package from a newer format and one with no elements", () => {

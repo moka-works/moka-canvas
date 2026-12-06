@@ -1387,6 +1387,7 @@ fn plan_element_art(
                     }
                     None => format!("element:{}:{}", view, element.id),
                 };
+                let reference_assets = picture_reference_assets(story, look.references);
                 let prompt = if let Some(prompt) = image_prompt_override(story, &id) {
                     prompt.to_string()
                 } else if view == "turnaround" {
@@ -1399,14 +1400,13 @@ fn plan_element_art(
                         }),
                     )?
                 } else {
-                    let reference = picture_reference_asset(story, look.reference);
                     render(
                         Prompt::StoryElementMain,
                         json!({
                             "kind": element.kind.as_str(),
                             "name": look.name,
                             "description": look.description,
-                            "hasReference": reference.is_some(),
+                            "hasReference": !reference_assets.is_empty(),
                             "aspect": aspect.as_str(),
                             "style": story.brief.style,
                         }),
@@ -1417,9 +1417,10 @@ fn plan_element_art(
                         .map(|asset_id| vec![json!({"role": "reference", "assetId": asset_id})])
                         .unwrap_or_default()
                 } else {
-                    picture_reference_asset(story, look.reference)
-                        .map(|asset_id| vec![json!({"role": "reference", "assetId": asset_id})])
-                        .unwrap_or_default()
+                    reference_assets
+                        .into_iter()
+                        .map(|asset_id| json!({"role": "reference", "assetId": asset_id}))
+                        .collect()
                 };
                 let name = if view == "turnaround" {
                     format!("{} turn-around", look.name)
@@ -2579,7 +2580,7 @@ struct ElementLook<'a> {
     description: &'a str,
     main: &'a StorySlot,
     turnaround: Option<&'a StorySlot>,
-    reference: Option<&'a StoryPictureReference>,
+    references: Option<&'a [StoryPictureReference]>,
     image_model: Option<&'a str>,
     ratio: Option<StoryAspect>,
 }
@@ -2600,7 +2601,7 @@ fn element_look<'a>(
                 description: &form.description,
                 main: &form.main,
                 turnaround: form.turnaround.as_ref(),
-                reference: form.reference.as_ref(),
+                references: form.references.as_deref().or(element.references.as_deref()),
                 image_model: form.image_model.as_deref(),
                 ratio: form.ratio.or(element.ratio),
             })
@@ -2610,11 +2611,27 @@ fn element_look<'a>(
             description: &element.description,
             main: &element.main,
             turnaround: element.turnaround.as_ref(),
-            reference: element.reference.as_ref(),
+            references: element.references.as_deref(),
             image_model: element.image_model.as_deref(),
             ratio: element.ratio,
         }),
     }
+}
+
+fn picture_reference_assets(
+    story: &StoryDocument,
+    references: Option<&[StoryPictureReference]>,
+) -> Vec<String> {
+    let mut assets: Vec<String> = Vec::new();
+    for reference in references.into_iter().flatten() {
+        let Some(asset_id) = picture_reference_asset(story, Some(reference)) else {
+            continue;
+        };
+        if !assets.contains(&asset_id) {
+            assets.push(asset_id);
+        }
+    }
+    assets
 }
 
 fn picture_reference_asset(

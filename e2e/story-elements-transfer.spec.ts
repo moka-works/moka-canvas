@@ -49,7 +49,7 @@ async function landedCast(page: Page) {
               turnaround?: { takes?: Array<{ assetIds?: string[] }> };
             }>;
             voice?: { referenceAssetId?: string };
-            reference?: { kind?: string; assetId?: string };
+            references?: Array<{ kind?: string; assetId?: string }>;
           }>;
         }>;
       };
@@ -75,8 +75,8 @@ async function landedCast(page: Page) {
       if (element.voice?.referenceAssetId !== undefined) {
         ids.push(element.voice.referenceAssetId);
       }
-      if (element.reference?.kind === "asset") {
-        ids.push(element.reference.assetId ?? "");
+      for (const reference of element.references ?? []) {
+        if (reference.kind === "asset") ids.push(reference.assetId ?? "");
       }
     }
     return {

@@ -698,6 +698,39 @@ function encodeStoryVoiceProfile(
   return doc;
 }
 
+function encodePictureReference(
+  reference: StoryPictureReference,
+): Record<string, unknown> {
+  if (reference.kind === "asset") {
+    return { kind: "asset", assetId: reference.assetId };
+  }
+  return {
+    kind: "element",
+    elementId: reference.elementId,
+    ...(reference.variantId === undefined
+      ? {}
+      : { variantId: reference.variantId }),
+  };
+}
+
+function encodeStoryElementVariant(
+  variant: StoryElementVariant,
+): Record<string, unknown> {
+  const doc: Record<string, unknown> = {
+    id: variant.id,
+    name: variant.name,
+    description: variant.description,
+    main: encodeStorySlot(variant.main),
+  };
+  if (variant.turnaround !== undefined)
+    doc.turnaround = encodeStorySlot(variant.turnaround);
+  if (variant.imageModel !== undefined) doc.imageModel = variant.imageModel;
+  if (variant.ratio !== undefined) doc.ratio = variant.ratio;
+  if (variant.references !== undefined && variant.references.length > 0)
+    doc.references = variant.references.map(encodePictureReference);
+  return doc;
+}
+
 function encodeStoryElement(element: StoryElement): Record<string, unknown> {
   const doc: Record<string, unknown> = {
     id: element.id,
@@ -713,6 +746,10 @@ function encodeStoryElement(element: StoryElement): Record<string, unknown> {
     doc.voice = encodeStoryVoiceProfile(element.voice);
   if (element.imageModel !== undefined) doc.imageModel = element.imageModel;
   if (element.ratio !== undefined) doc.ratio = element.ratio;
+  if (element.variants !== undefined)
+    doc.variants = element.variants.map(encodeStoryElementVariant);
+  if (element.references !== undefined && element.references.length > 0)
+    doc.references = element.references.map(encodePictureReference);
   return doc;
 }
 
@@ -2181,9 +2218,28 @@ function decodeStoryElement(value: unknown): StoryElement {
   }
   const variants = decodeStoryElementVariants(doc.variants);
   if (variants !== undefined) element.variants = variants;
-  const reference = decodePictureReference(doc.reference);
-  if (reference !== undefined) element.reference = reference;
+  const references = decodePictureReferences(doc.references ?? doc.reference);
+  if (references !== undefined) element.references = references;
   return element;
+}
+
+/**
+ * The pictures an element or a form is drawn from, as a document carries them.
+ *
+ * Older documents kept one picture under `reference`; that one is read as a
+ * list of one, so a telling written before an element could name several
+ * keeps what it named.
+ */
+function decodePictureReferences(
+  value: unknown,
+): StoryPictureReference[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const entries = Array.isArray(value) ? value : [value];
+  const references = entries.flatMap((entry) => {
+    const reference = decodePictureReference(entry);
+    return reference === undefined ? [] : [reference];
+  });
+  return references.length === 0 ? undefined : references;
 }
 
 /** The picture one form is drawn from, as a document carries it. */
@@ -2240,8 +2296,8 @@ function decodeStoryElementVariants(
     if (ratio !== undefined && STORY_ASPECTS.includes(ratio as StoryAspect)) {
       form.ratio = ratio as StoryAspect;
     }
-    const reference = decodePictureReference(doc.reference);
-    if (reference !== undefined) form.reference = reference;
+    const references = decodePictureReferences(doc.references ?? doc.reference);
+    if (references !== undefined) form.references = references;
     return [form];
   });
   return forms.length === 0 ? undefined : forms;
