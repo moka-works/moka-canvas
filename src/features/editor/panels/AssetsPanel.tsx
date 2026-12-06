@@ -87,27 +87,28 @@ export function AssetsPanel() {
   );
   return (
     <div className="side-assets">
-      <div className="side-assets-actions">
-        <button
-          data-testid="shelf-from-project"
-          onClick={fromTheProject}
-          title={t("editor:shelf.fromProjectHint")}
-          type="button"
-        >
-          {t("editor:shelf.fromProject")}
-        </button>
-      </div>
       <AssetShelf
         emptyText={t("assets:shelf.emptyBoard", {
           kind: t(ASSET_KIND_LABELS[kind]).toLowerCase(),
         })}
         focusedId={focusedAssetId}
+        headExtras={
+          <button
+            data-testid="shelf-from-project"
+            onClick={fromTheProject}
+            title={t("editor:shelf.fromProjectHint")}
+            type="button"
+          >
+            {t("editor:shelf.fromProject")}
+          </button>
+        }
         kind={kind}
         kinds={SHELF_KINDS}
         lens={heldLens(held)}
         onFocusClear={forgetFocusedAsset}
         onKindChange={chooseKind}
         onSelect={inspectOnShelf}
+        roomLayout
         selectedId={inspected}
         unplaced={{
           titleKey: "assets:shelf.unplaced",

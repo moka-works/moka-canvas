@@ -47,11 +47,10 @@ test("the shelf leaves its leftover room blank below the last file", async ({
   const home = projectHome("shelf");
   await forgetProjects();
   await page.goto("/");
-  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await createProject(page, join(home, "project"), "Shelf Spacing");
 
   await showAssets(page);
-  const shelf = page.locator(".side-resources");
   const input = page.getByLabel("Import files", { exact: true });
   for (const name of ["one.png", "two.png", "three.png"]) {
     await input.setInputFiles({
@@ -75,19 +74,29 @@ test("the shelf leaves its leftover room blank below the last file", async ({
   // Three small files are read without scrolling, and what the column has left
   // over stays at the bottom of it rather than being shared into the rows: the
   // blank below the last file is room for another one.
+  const results = page.locator(".side-resource-results");
   const leftOver =
-    (await bottomOf(shelf)) -
+    (await bottomOf(results)) -
     (await bottomOf(page.locator(".side-resource-group").last()));
   expect(leftOver).toBeGreaterThan(await heightOf(rows.last()));
 
-  // Each part of the panel keeps the height its own content asks for: the head
-  // is one row of small buttons, the kinds are one row of tabs, and a file is a
-  // thumbnail with two lines beside it. Stretched, these read 110, 112 and 76.
-  expect(await heightOf(page.locator(".side-resources-head"))).toBeLessThan(40);
-  expect(await heightOf(page.locator(".side-asset-kinds"))).toBeLessThan(40);
+  // The room shelf keeps its toolbar compact and gives each file a deliberate
+  // thumbnail, metadata and action region instead of stretching rows to fill
+  // the remaining column.
+  expect(await heightOf(page.locator(".side-resources-head"))).toBeLessThan(80);
+  expect(await heightOf(page.locator(".side-asset-kinds"))).toBeLessThan(60);
   for (const row of await rows.all()) {
-    expect(await heightOf(row)).toBeLessThan(90);
+    expect(await heightOf(row)).toBeLessThan(150);
   }
+
+  const kindsTop = (await page.locator(".side-asset-kinds").boundingBox())!.y;
+  await results.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  expect((await page.locator(".side-asset-kinds").boundingBox())!.y).toBe(
+    kindsTop,
+  );
+  await expect(page.getByTestId("shelf-asked")).toBeVisible();
 
   forgetHome(home);
 });

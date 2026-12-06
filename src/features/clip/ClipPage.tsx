@@ -6,7 +6,10 @@ import { PanelUnfold } from "../editor/components/PanelFold";
 import { PanelResizer } from "../editor/components/PanelResizer";
 import { panelWidthStyle } from "../editor/components/panelWidthVars";
 import { useAppStore } from "../editor/stores/appStore";
-import { usePanelFolds } from "../editor/stores/panelFolds";
+import {
+  useExclusiveNarrowPanels,
+  usePanelFolds,
+} from "../editor/stores/panelFolds";
 import { usePanelWidths } from "../editor/stores/panelWidths";
 import { useProjectStore } from "../editor/stores/projectStore";
 import { useRunStore } from "../editor/stores/runStore";
@@ -66,6 +69,7 @@ export function ClipPage() {
   const exportOpen = useExportStore((state) => state.open);
   const projectId = moka?.metadata.id ?? null;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useExclusiveNarrowPanels();
 
   // The room's keys live exactly as long as the room does, and a dialog that
   // is standing — the new-timeline question, or this list itself — keeps its

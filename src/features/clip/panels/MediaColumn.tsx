@@ -154,22 +154,25 @@ export function MediaColumn() {
         <>
           <div className="clip-media-head">
             <h2>{title}</h2>
-            <button
-              className="clip-media-project"
-              data-testid="clip-from-project"
-              onClick={fromTheProject}
-              title={t("clip:mediaColumn.fromProjectHint")}
-              type="button"
-            >
-              {t("clip:mediaColumn.fromProject")}
-            </button>
           </div>
           <div className="clip-media-scroll">
             <AssetShelf
               key={face}
               {...shelf}
               emptyText={t(shelf.emptyText)}
+              headExtras={
+                <button
+                  className="clip-media-project"
+                  data-testid="clip-from-project"
+                  onClick={fromTheProject}
+                  title={t("clip:mediaColumn.fromProjectHint")}
+                  type="button"
+                >
+                  {t("clip:mediaColumn.fromProject")}
+                </button>
+              }
               onSelect={chooseMedia}
+              roomLayout
               rowExtras={mediaRowExtras}
               selectedId={mediaSelection}
               unplaced={{

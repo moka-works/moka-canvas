@@ -339,3 +339,38 @@ test("narrow rooms keep their columns reachable", async ({ page }) => {
 
   forgetHome(home);
 });
+
+test("phone rooms show one drawer at a time", async ({ page }) => {
+  const home = projectHome("panel-fold-phone");
+  await forgetProjects();
+  await page.goto("/");
+  await createProject(page, join(home, "project"), "Phone Panels");
+  await page.setViewportSize({ width: 375, height: 700 });
+
+  await expect(page.locator(".editor-side")).toHaveCount(0);
+  await expect(page.locator(".editor-right")).toHaveCount(0);
+  await page.getByTestId("panel-unfold-left").click();
+  await expect(page.locator(".editor-side")).toBeVisible();
+  await expect(page.locator(".editor-right")).toHaveCount(0);
+  await page.getByTestId("panel-unfold-right").click();
+  await expect(page.locator(".editor-right")).toBeVisible();
+  await expect(page.locator(".editor-side")).toHaveCount(0);
+
+  await openClipRoom(page);
+  await expect(page.locator(".clip-inspector")).toBeVisible();
+  await page.getByTestId("panel-unfold-left").click();
+  await expect(page.locator(".clip-column")).toBeVisible();
+  await expect(page.locator(".clip-inspector")).toHaveCount(0);
+  const stage = await page.locator(".clip-stage").boundingBox();
+  const rail = await page.locator(".work-rail").boundingBox();
+  expect(stage).not.toBeNull();
+  expect(rail).not.toBeNull();
+  expect(stage!.width).toBe(375 - Math.round(rail!.width));
+
+  await openAssetsRoom(page);
+  await page.getByTestId("panel-unfold-right").click();
+  await expect(page.locator(".assets-inspector")).toBeVisible();
+  await expect(page.locator(".assets-column")).toHaveCount(0);
+
+  forgetHome(home);
+});

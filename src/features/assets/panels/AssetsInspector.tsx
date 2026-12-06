@@ -65,7 +65,9 @@ export function AssetsInspector() {
         </button>
       </div>
       {tab === "assistant" ? (
-        <AgentDock room="assets" />
+        <div className="assistant-host">
+          <AgentDock room="assets" />
+        </div>
       ) : entry ? (
         <div className="inspector-asset" data-testid="assets-inspector-file">
           <h3 className="inspector-asset-name" title={entry.name}>

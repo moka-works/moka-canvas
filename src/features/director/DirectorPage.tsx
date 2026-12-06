@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -249,6 +250,17 @@ export function DirectorPage() {
       setRightOpen(false);
     };
     follow();
+    query.addEventListener("change", follow);
+    return () => query.removeEventListener("change", follow);
+  }, []);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 700px)");
+    const follow = () => {
+      if (!query.matches) return;
+      setLeftOpen(false);
+      setRightOpen(false);
+    };
     query.addEventListener("change", follow);
     return () => query.removeEventListener("change", follow);
   }, []);
@@ -1597,7 +1609,14 @@ export function DirectorPage() {
         <div className="director-body">
           {leftOpen && (
             <>
-              <div className="director-pane" style={{ width: leftWidth }}>
+              <div
+                className="director-pane is-left"
+                style={
+                  {
+                    "--director-pane-width": `${leftWidth}px`,
+                  } as CSSProperties
+                }
+              >
                 <StageBoard
                   models={models}
                   onAddCamera={addCameraOf}
@@ -1702,7 +1721,11 @@ export function DirectorPage() {
                 onFitAll={() => viewportApi.current?.fitAll()}
                 onFocusSelection={() => viewportApi.current?.focusSelection()}
                 onResetView={() => viewportApi.current?.resetView()}
-                onToggleLeft={() => setLeftOpen((held) => !held)}
+                onToggleLeft={() => {
+                  const next = !leftOpen;
+                  setLeftOpen(next);
+                  if (next && window.innerWidth < 700) setRightOpen(false);
+                }}
                 onToggleMotion={() => {
                   if (mode !== "motion") {
                     useDirectorStore.getState().setMode("motion");
@@ -1711,7 +1734,11 @@ export function DirectorPage() {
                     setMotionOpen((held) => !held);
                   }
                 }}
-                onToggleRight={() => setRightOpen((held) => !held)}
+                onToggleRight={() => {
+                  const next = !rightOpen;
+                  setRightOpen(next);
+                  if (next && window.innerWidth < 700) setLeftOpen(false);
+                }}
                 onTransformMode={(next) =>
                   useDirectorStore.getState().setTransformMode(next)
                 }
@@ -1723,6 +1750,20 @@ export function DirectorPage() {
                 rightOpen={rightOpen}
                 transformMode={transformMode}
                 view={view}
+              />
+              <DirectorOnboarding
+                onBack={() => setOnboarding((held) => Math.max(0, held - 1))}
+                onFinish={() => {
+                  rememberUiPrefs({ directorOnboarding: "done" });
+                  setOnboardingOpen(false);
+                }}
+                onNext={() => setOnboarding((held) => held + 1)}
+                onSkip={() => {
+                  rememberUiPrefs({ directorOnboarding: "skipped" });
+                  setOnboardingOpen(false);
+                }}
+                open={onboardingOpen}
+                step={onboarding}
               />
             </div>
             {mode === "motion" && (
@@ -1765,7 +1806,14 @@ export function DirectorPage() {
                 onPointerDown={(event) => beginResize("right", event)}
                 role="separator"
               />
-              <div className="director-pane" style={{ width: rightWidth }}>
+              <div
+                className="director-pane is-right"
+                style={
+                  {
+                    "--director-pane-width": `${rightWidth}px`,
+                  } as CSSProperties
+                }
+              >
                 <ShotCard
                   images={images}
                   models={models}
@@ -1880,20 +1928,6 @@ export function DirectorPage() {
           {t("director:models.uploading")}
         </p>
       )}
-      <DirectorOnboarding
-        onBack={() => setOnboarding((held) => Math.max(0, held - 1))}
-        onFinish={() => {
-          rememberUiPrefs({ directorOnboarding: "done" });
-          setOnboardingOpen(false);
-        }}
-        onNext={() => setOnboarding((held) => held + 1)}
-        onSkip={() => {
-          rememberUiPrefs({ directorOnboarding: "skipped" });
-          setOnboardingOpen(false);
-        }}
-        open={onboardingOpen}
-        step={onboarding}
-      />
       {lightbox && (
         <div
           className="dialog-backdrop"

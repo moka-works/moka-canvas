@@ -191,14 +191,16 @@ export function SettingsDialog() {
         )}
 
         {error && (
-          <p className="dialog-error" role="alert">
-            {error}
-          </p>
-        )}
-        {error && guidance && (
-          <p className="dialog-note" data-testid="error-guidance">
-            {guidance}
-          </p>
+          <div className="settings-status">
+            <p className="dialog-error" role="alert">
+              {error}
+            </p>
+            {guidance && (
+              <p className="dialog-note" data-testid="error-guidance">
+                {guidance}
+              </p>
+            )}
+          </div>
         )}
 
         {!editorOpen && (

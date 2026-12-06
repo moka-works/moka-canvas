@@ -63,7 +63,9 @@ export function RightPanel() {
         </button>
       </div>
       {tab === "assistant" ? (
-        <AgentDock room="canvas" />
+        <div className="assistant-host">
+          <AgentDock room="canvas" />
+        </div>
       ) : tab === "history" ? (
         <HistoryPanel />
       ) : (

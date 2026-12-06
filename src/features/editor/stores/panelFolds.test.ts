@@ -40,6 +40,19 @@ describe("panelFolds", () => {
     expect(usePanelFolds.getState().right).toBe(false);
   });
 
+  it("opens only one drawer at phone width", () => {
+    const width = vi.spyOn(window, "innerWidth", "get").mockReturnValue(375);
+    usePanelFolds.getState().setFolded("right", true);
+    usePanelFolds.getState().toggle("right");
+    expect(usePanelFolds.getState().left).toBe(true);
+    expect(usePanelFolds.getState().right).toBe(false);
+
+    usePanelFolds.getState().toggle("left");
+    expect(usePanelFolds.getState().left).toBe(false);
+    expect(usePanelFolds.getState().right).toBe(true);
+    width.mockRestore();
+  });
+
   it("keeps what was folded in the preferences file, and reads it back", async () => {
     usePanelFolds.getState().setFolded("left", true);
     expect(currentUiPrefs().panelFolds).toEqual({

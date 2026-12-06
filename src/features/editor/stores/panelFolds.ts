@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { create } from "zustand";
 import {
   currentUiPrefs,
@@ -44,6 +45,18 @@ const foldsOf = (state: PanelFoldsState): StoredFolds => ({
   right: state.right,
 });
 
+function withSide(
+  state: PanelFoldsState,
+  side: PanelSide,
+  folded: boolean,
+): StoredFolds {
+  const next = { ...foldsOf(state), [side]: folded };
+  if (!folded && typeof window !== "undefined" && window.innerWidth < 700) {
+    next[side === "left" ? "right" : "left"] = true;
+  }
+  return next;
+}
+
 export const usePanelFolds = create<PanelFoldsState>()((set, get) => {
   const write = (next: StoredFolds) => {
     keep(next);
@@ -51,7 +64,23 @@ export const usePanelFolds = create<PanelFoldsState>()((set, get) => {
   };
   return {
     ...read(),
-    setFolded: (side, folded) => write({ ...foldsOf(get()), [side]: folded }),
-    toggle: (side) => write({ ...foldsOf(get()), [side]: !get()[side] }),
+    setFolded: (side, folded) => write(withSide(get(), side, folded)),
+    toggle: (side) => write(withSide(get(), side, !get()[side])),
   };
 });
+
+export function useExclusiveNarrowPanels() {
+  useEffect(() => {
+    const fit = () => {
+      if (window.innerWidth >= 700) return;
+      const folds = usePanelFolds.getState();
+      if (!folds.left && !folds.right) {
+        folds.setFolded("right", true);
+        folds.setFolded("left", true);
+      }
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+}

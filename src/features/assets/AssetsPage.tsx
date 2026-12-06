@@ -7,7 +7,10 @@ import { PanelUnfold } from "../editor/components/PanelFold";
 import { PanelResizer } from "../editor/components/PanelResizer";
 import { panelWidthStyle } from "../editor/components/panelWidthVars";
 import { useAppStore } from "../editor/stores/appStore";
-import { usePanelFolds } from "../editor/stores/panelFolds";
+import {
+  useExclusiveNarrowPanels,
+  usePanelFolds,
+} from "../editor/stores/panelFolds";
 import { usePanelWidths } from "../editor/stores/panelWidths";
 import { useProjectStore } from "../editor/stores/projectStore";
 import { i18n } from "../../shared/i18n";
@@ -35,6 +38,7 @@ export function AssetsPage() {
   const leftFolded = usePanelFolds((state) => state.left);
   const rightFolded = usePanelFolds((state) => state.right);
   const projectId = moka?.metadata.id ?? null;
+  useExclusiveNarrowPanels();
 
   // Entering the room is a seam in the history: what is undone here is not
   // undone on a board, and a board's undos stop at the door.

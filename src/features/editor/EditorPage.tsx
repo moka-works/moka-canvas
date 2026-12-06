@@ -17,7 +17,7 @@ import { useEditorKeyboard } from "./interactions/keyboard";
 import { askSavePath, fileSafeName } from "./launcher/savePath";
 import { useAppStore } from "./stores/appStore";
 import { useEditorStore, useEffectiveTool } from "./stores/editorStore";
-import { usePanelFolds } from "./stores/panelFolds";
+import { useExclusiveNarrowPanels, usePanelFolds } from "./stores/panelFolds";
 import { usePanelWidths } from "./stores/panelWidths";
 import { useActiveCanvas, useProjectStore } from "./stores/projectStore";
 import { useRunStore, useRunsInFlight } from "./stores/runStore";
@@ -92,6 +92,7 @@ export function EditorPage() {
   const announcement = useEditorStore((state) => state.announcement);
   const inFlight = useRunsInFlight();
   useEditorKeyboard();
+  useExclusiveNarrowPanels();
 
   useEffect(() => {
     void useRunStore.getState().load();

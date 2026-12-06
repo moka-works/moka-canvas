@@ -76,22 +76,26 @@ function ModelCard({
             ⠿
           </span>
         )}
-        <strong>{model.displayName}</strong>
-        <span className="model-card-tag">
-          {protocolLabel(protocols, model.protocol)}
-        </span>
-        {audioReference !== null && (
-          <span
-            className="model-card-tag"
-            title={t("settings:audioReference.hint")}
-          >
-            {audioReference}
-          </span>
-        )}
-        {!model.enabled && (
-          <span className="model-card-tag">{t("settings:card.off")}</span>
-        )}
-        <label className="settings-check">
+        <div className="model-card-identity">
+          <strong title={model.displayName}>{model.displayName}</strong>
+          <div className="model-card-tags">
+            <span className="model-card-tag">
+              {protocolLabel(protocols, model.protocol)}
+            </span>
+            {audioReference !== null && (
+              <span
+                className="model-card-tag"
+                title={t("settings:audioReference.hint")}
+              >
+                {audioReference}
+              </span>
+            )}
+            {!model.enabled && (
+              <span className="model-card-tag">{t("settings:card.off")}</span>
+            )}
+          </div>
+        </div>
+        <label className="settings-check model-card-default">
           <input
             aria-label={t("settings:card.useAsDefault", {
               name: model.displayName,
@@ -110,7 +114,7 @@ function ModelCard({
           <span>{t("settings:card.default")}</span>
         </label>
       </div>
-      <p className="model-card-detail">
+      <p className="model-card-detail" title={`${model.model} · ${model.url}`}>
         {model.model} · <code>{model.url}</code>
       </p>
       <p className="model-card-detail">
@@ -120,7 +124,7 @@ function ModelCard({
             })
           : t("settings:card.noKey")}
       </p>
-      <div className="settings-row">
+      <div className="settings-row model-card-actions">
         <button
           disabled={saving}
           onClick={() => useModelStore.getState().editModel(model.id)}
@@ -291,23 +295,32 @@ export function ModelsTab({ category }: { category: Capability }) {
     protocolFeatures(protocols, fallback.protocol).needsVoice === true &&
     (view?.preferences.speech.voice ?? "").trim() === "";
 
+  const addButton = (
+    <button
+      className="is-primary"
+      disabled={saving}
+      onClick={() => useModelStore.getState().newModel(category)}
+      type="button"
+    >
+      {t("settings:models.new", { category: lower })}
+    </button>
+  );
+
   return (
-    <div className="settings-section">
-      <div className="settings-row">
-        <button
-          className="primary"
-          disabled={saving}
-          onClick={() => useModelStore.getState().newModel(category)}
-          type="button"
-        >
-          {t("settings:models.new", { category: lower })}
-        </button>
-      </div>
+    <div
+      className={`settings-section${models.length === 0 ? " settings-models-empty" : ""}`}
+    >
+      {models.length > 0 && (
+        <div className="settings-row settings-models-toolbar">{addButton}</div>
+      )}
 
       {models.length === 0 ? (
-        <p className="settings-hint" data-testid={`${category}-empty`}>
-          {t("settings:models.empty", { category: lower })}
-        </p>
+        <div className="settings-empty-state">
+          <p className="settings-hint" data-testid={`${category}-empty`}>
+            {t("settings:models.empty", { category: lower })}
+          </p>
+          {addButton}
+        </div>
       ) : (
         <>
           <ModelOrderList

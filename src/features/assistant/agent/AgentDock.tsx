@@ -304,6 +304,7 @@ export function AgentDock({
   );
   const [other, setOther] = useState("");
   const transcript = useRef<HTMLOListElement | null>(null);
+  const work = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     useAgentStore.getState().setRoom(room);
@@ -326,6 +327,12 @@ export function AgentDock({
     const list = transcript.current;
     if (list !== null) list.scrollTop = list.scrollHeight;
   }, [messages, busy, approval, question]);
+
+  useEffect(() => {
+    if ((approval || question) && work.current !== null) {
+      work.current.scrollTop = work.current.scrollHeight;
+    }
+  }, [approval, question]);
 
   const send = () => {
     if (draft.trim() === "" || busy) return;
@@ -391,128 +398,140 @@ export function AgentDock({
         </select>
       </div>
 
-      {historyOpen && <SessionsPanel room={room} />}
-
-      {warnings.length > 0 && (
-        <p className="agent-warning" title={warnings.join("\n")}>
-          {t("agent:context.warnings")}
-        </p>
-      )}
-      {notice && <p className="agent-warning">{notice}</p>}
-
-      <ol
-        className="agent-messages"
-        data-testid="agent-messages"
-        ref={transcript}
-      >
-        {messages.length === 0 && (
-          <li className="agent-empty">
-            <p>{t("agent:empty")}</p>
-            <p className="agent-muted">{t("agent:emptyHint")}</p>
-          </li>
-        )}
-        {messages.map((message) => (
-          <Line key={message.id} message={message} />
-        ))}
-      </ol>
-
-      {plan && plan.length > 0 && (
-        <div className="agent-plan" data-testid="agent-plan">
-          <p className="agent-plan-title">{t("agent:plan.title")}</p>
-          <ol>
-            {plan.map((item) => (
-              <li className={`is-${item.status}`} key={item.id}>
-                <span className="agent-plan-box" />
-                {item.title}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {question && (
-        <div className="agent-question" data-testid="agent-question">
-          <p className="agent-question-title">{t("agent:question.title")}</p>
-          <p>{question.question}</p>
-          <div className="agent-question-actions">
-            {question.options.map((option) => (
-              <button
-                key={option}
-                onClick={() =>
-                  useAgentStore.getState().answerQuestion(room, option)
-                }
-                type="button"
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-          <form
-            className="agent-question-other"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (other.trim() === "") return;
-              useAgentStore.getState().answerQuestion(room, other.trim());
-              setOther("");
-            }}
-          >
-            <input
-              onChange={(event) => setOther(event.target.value)}
-              placeholder={t("agent:question.other")}
-              value={other}
-            />
-            <button type="submit">{t("agent:question.answer")}</button>
-            <button
-              onClick={() => useAgentStore.getState().dismissQuestion(room)}
-              type="button"
-            >
-              {t("agent:question.dismiss")}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {approval && (
-        <div className="agent-approval" data-testid="agent-approval">
-          <p className="agent-approval-title">{t("agent:approval.title")}</p>
-          <p className="agent-approval-tool">{approval.title}</p>
-          <p className="agent-approval-risk">
-            {t(
-              RISK_KEYS[approval.risk as keyof typeof RISK_KEYS] ??
-                "agent:approval.title",
+      <div className="agent-work" ref={work}>
+        {historyOpen ? (
+          <SessionsPanel room={room} />
+        ) : (
+          <>
+            {warnings.length > 0 && (
+              <p className="agent-warning" title={warnings.join("\n")}>
+                {t("agent:context.warnings")}
+              </p>
             )}
-          </p>
-          {approval.risk === "destroy" && (
-            <p className="agent-approval-irreversible">
-              {t("agent:approval.irreversible")}
-            </p>
-          )}
-          <pre className="agent-approval-input">
-            {JSON.stringify(approval.input, null, 2)}
-          </pre>
-          <div className="agent-approval-actions">
-            <button
-              className="is-primary"
-              onClick={() => useAgentStore.getState().approve(room)}
-              type="button"
-            >
-              {t("agent:approval.approve")}
-            </button>
-            <button
-              onClick={() => useAgentStore.getState().deny(room)}
-              type="button"
-            >
-              {t("agent:approval.deny")}
-            </button>
-          </div>
-        </div>
-      )}
+            {notice && <p className="agent-warning">{notice}</p>}
 
-      {error && (
-        <p className="agent-error" role="alert">
-          {error}
-        </p>
-      )}
+            <ol
+              className="agent-messages"
+              data-testid="agent-messages"
+              ref={transcript}
+            >
+              {messages.length === 0 && (
+                <li className="agent-empty">
+                  <p>{t("agent:empty")}</p>
+                  <p className="agent-muted">{t("agent:emptyHint")}</p>
+                </li>
+              )}
+              {messages.map((message) => (
+                <Line key={message.id} message={message} />
+              ))}
+            </ol>
+
+            {plan && plan.length > 0 && (
+              <div className="agent-plan" data-testid="agent-plan">
+                <p className="agent-plan-title">{t("agent:plan.title")}</p>
+                <ol>
+                  {plan.map((item) => (
+                    <li className={`is-${item.status}`} key={item.id}>
+                      <span className="agent-plan-box" />
+                      {item.title}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {question && (
+              <div className="agent-question" data-testid="agent-question">
+                <p className="agent-question-title">
+                  {t("agent:question.title")}
+                </p>
+                <p>{question.question}</p>
+                <div className="agent-question-actions">
+                  {question.options.map((option) => (
+                    <button
+                      key={option}
+                      onClick={() =>
+                        useAgentStore.getState().answerQuestion(room, option)
+                      }
+                      type="button"
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  className="agent-question-other"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (other.trim() === "") return;
+                    useAgentStore.getState().answerQuestion(room, other.trim());
+                    setOther("");
+                  }}
+                >
+                  <input
+                    onChange={(event) => setOther(event.target.value)}
+                    placeholder={t("agent:question.other")}
+                    value={other}
+                  />
+                  <button type="submit">{t("agent:question.answer")}</button>
+                  <button
+                    onClick={() =>
+                      useAgentStore.getState().dismissQuestion(room)
+                    }
+                    type="button"
+                  >
+                    {t("agent:question.dismiss")}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {approval && (
+              <div className="agent-approval" data-testid="agent-approval">
+                <p className="agent-approval-title">
+                  {t("agent:approval.title")}
+                </p>
+                <p className="agent-approval-tool">{approval.title}</p>
+                <p className="agent-approval-risk">
+                  {t(
+                    RISK_KEYS[approval.risk as keyof typeof RISK_KEYS] ??
+                      "agent:approval.title",
+                  )}
+                </p>
+                {approval.risk === "destroy" && (
+                  <p className="agent-approval-irreversible">
+                    {t("agent:approval.irreversible")}
+                  </p>
+                )}
+                <pre className="agent-approval-input">
+                  {JSON.stringify(approval.input, null, 2)}
+                </pre>
+                <div className="agent-approval-actions">
+                  <button
+                    className="is-primary"
+                    onClick={() => useAgentStore.getState().approve(room)}
+                    type="button"
+                  >
+                    {t("agent:approval.approve")}
+                  </button>
+                  <button
+                    onClick={() => useAgentStore.getState().deny(room)}
+                    type="button"
+                  >
+                    {t("agent:approval.deny")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <p className="agent-error" role="alert">
+                {error}
+              </p>
+            )}
+          </>
+        )}
+      </div>
 
       <form
         className="agent-composer"

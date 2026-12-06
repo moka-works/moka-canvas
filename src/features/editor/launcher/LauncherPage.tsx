@@ -146,19 +146,54 @@ export function LauncherPage() {
 
   return (
     <div className="launcher">
-      <header className="launcher-hero">
-        {/* The same artwork the packaged app and the browser tab use. */}
-        <img
-          alt=""
-          aria-hidden="true"
-          className="brand-mark"
-          src="/favicon.png"
-        />
-        <div className="launcher-hero-words">
-          <h1>{t("app:name")}</h1>
-          <p>{t("app:tagline")}</p>
+      <section className="launcher-start">
+        <header className="launcher-hero">
+          <img
+            alt=""
+            aria-hidden="true"
+            className="brand-mark"
+            src="/favicon.png"
+          />
+          <div className="launcher-hero-words">
+            <h1>{t("app:name")}</h1>
+            <p>{t("app:tagline")}</p>
+          </div>
+        </header>
+
+        <div className="launcher-actions">
+          <button
+            className="is-primary"
+            disabled={locked}
+            onClick={() => setDialog("create")}
+            type="button"
+          >
+            {t("app:newProject")}
+          </button>
+          <button
+            disabled={locked}
+            onClick={() => setDialog("open")}
+            type="button"
+          >
+            {t("app:openProject")}
+          </button>
+          <button
+            disabled={locked}
+            onClick={() => setDialog("import")}
+            type="button"
+          >
+            {t("app:importProject")}
+          </button>
+          <button
+            className="launcher-settings"
+            data-testid="launcher-settings"
+            disabled={locked}
+            onClick={() => useModelStore.getState().openSettings()}
+            type="button"
+          >
+            {t("app:settings")}
+          </button>
         </div>
-      </header>
+      </section>
 
       <section
         aria-label={t("app:recentProjects")}
@@ -227,38 +262,6 @@ export function LauncherPage() {
           </ul>
         )}
       </section>
-
-      <div className="launcher-actions">
-        <button
-          disabled={locked}
-          onClick={() => setDialog("create")}
-          type="button"
-        >
-          {t("app:newProject")}
-        </button>
-        <button
-          disabled={locked}
-          onClick={() => setDialog("open")}
-          type="button"
-        >
-          {t("app:openProject")}
-        </button>
-        <button
-          disabled={locked}
-          onClick={() => setDialog("import")}
-          type="button"
-        >
-          {t("app:importProject")}
-        </button>
-        <button
-          data-testid="launcher-settings"
-          disabled={locked}
-          onClick={() => useModelStore.getState().openSettings()}
-          type="button"
-        >
-          {t("app:settings")}
-        </button>
-      </div>
 
       {busy && <p className="launcher-busy">{t("app:opening")}</p>}
 

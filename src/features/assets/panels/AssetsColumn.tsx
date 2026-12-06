@@ -117,6 +117,7 @@ export function AssetsColumn() {
           lens={view === "unused" ? unheldLens(placed) : undefined}
           onKindChange={(next) => useAssetsStore.getState().setKind(next)}
           onSelect={(id) => useAssetsStore.getState().select(id)}
+          roomLayout
           selectedId={inspectedAssetId}
           showAddNodes={false}
         />

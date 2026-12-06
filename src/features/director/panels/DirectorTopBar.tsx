@@ -58,60 +58,69 @@ export function DirectorTopBar({
   const { t } = useTranslation(["director", "editor"]);
   return (
     <header className="director-topbar">
-      <button className="button" disabled={busy} onClick={onBack} type="button">
-        {t("director:page.back")}
-      </button>
-      <h1>{scene.title}</h1>
-      <div
-        aria-label={t("director:shots.strip")}
-        className="director-shot-strip"
-        role="tablist"
-      >
-        {scene.shots.map((shot) => (
-          <button
-            aria-selected={scene.activeShotId === shot.id}
-            className="director-shot-chip"
-            disabled={busy}
-            key={shot.id}
-            onClick={() => onSelectShot(shot.id)}
-            role="tab"
-            title={`${shot.duration}s · ${shot.aspectRatio} · ${shot.fps}fps`}
-            type="button"
-          >
-            <span>{shot.name}</span>
-            <small>
-              {shot.duration}s · {shot.aspectRatio}
-            </small>
-          </button>
-        ))}
+      <div className="director-topbar-identity">
         <button
-          aria-label={t("director:shots.add")}
-          className="director-shot-add"
+          className="button"
           disabled={busy}
-          onClick={onAddShot}
-          title={t("director:shots.add")}
+          onClick={onBack}
           type="button"
         >
-          +
+          {t("director:page.back")}
         </button>
+        <h1>{scene.title}</h1>
       </div>
-      <div
-        aria-label={t("director:mode.label")}
-        className="director-modes"
-        role="tablist"
-      >
-        {MODES.map((item) => (
+      <div className="director-topbar-center">
+        <div
+          aria-label={t("director:shots.strip")}
+          className="director-shot-strip"
+          role="tablist"
+        >
+          {scene.shots.map((shot) => (
+            <button
+              aria-selected={scene.activeShotId === shot.id}
+              className="director-shot-chip"
+              disabled={busy}
+              key={shot.id}
+              onClick={() => onSelectShot(shot.id)}
+              role="tab"
+              title={`${shot.duration}s · ${shot.aspectRatio} · ${shot.fps}fps`}
+              type="button"
+            >
+              <span>{shot.name}</span>
+              <small>
+                {shot.duration}s · {shot.aspectRatio}
+              </small>
+            </button>
+          ))}
           <button
-            aria-selected={mode === item}
-            className="director-mode"
-            key={item}
-            onClick={() => onMode(item)}
-            role="tab"
+            aria-label={t("director:shots.add")}
+            className="director-shot-add"
+            disabled={busy}
+            onClick={onAddShot}
+            title={t("director:shots.add")}
             type="button"
           >
-            {t(`director:mode.${item}`)}
+            +
           </button>
-        ))}
+        </div>
+        <div
+          aria-label={t("director:mode.label")}
+          className="director-modes"
+          role="tablist"
+        >
+          {MODES.map((item) => (
+            <button
+              aria-selected={mode === item}
+              className="director-mode"
+              key={item}
+              onClick={() => onMode(item)}
+              role="tab"
+              type="button"
+            >
+              {t(`director:mode.${item}`)}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="director-topbar-actions">
         <label className="director-render-select">
@@ -166,7 +175,7 @@ export function DirectorTopBar({
           ?
         </button>
         <button
-          className="button director-deliver"
+          className="button director-deliver is-primary"
           disabled={delivering || deliverDisabled}
           onClick={onDeliver}
           type="button"

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -101,6 +102,10 @@ export interface AssetShelfProps {
   onFocusClear?: () => void;
   /** A page's own row actions, ahead of the shelf's own. */
   rowExtras?: (entry: ResourceEntry) => ReactNode;
+  /** Room shelves keep their filters fixed and give each file a full card. */
+  roomLayout?: boolean;
+  /** Extra actions beside Import in the fixed shelf toolbar. */
+  headExtras?: ReactNode;
   /** Whether the canvas-only offer (Focus) appears. */
   canvasActions?: boolean;
   /**
@@ -255,6 +260,7 @@ function ResourceRow({
   inspected,
   usesHere,
   canvasActions,
+  roomLayout = false,
   extraActions,
   onSelect,
 }: {
@@ -268,6 +274,8 @@ function ResourceRow({
   usesHere: NodeId[];
   /** Whether the canvas-only offers are asked for on this shelf. */
   canvasActions: boolean;
+  /** Whether this row belongs to a room's full-card results list. */
+  roomLayout?: boolean;
   /** A page's own row actions, rendered ahead of the shelf's own. */
   extraActions?: ReactNode;
   onSelect: (id: AssetId) => void;
@@ -303,7 +311,7 @@ function ResourceRow({
   const where = shelfWhere(entry);
   return (
     <li
-      className={`resource-row${focused ? " is-focused" : ""}${
+      className={`resource-row${roomLayout ? " is-room-row" : ""}${focused ? " is-focused" : ""}${
         inspected ? " is-inspected" : ""
       }`}
       data-asset-id={entry.id}
@@ -585,6 +593,8 @@ export function AssetShelf({
   focusedId = null,
   onFocusClear,
   rowExtras,
+  roomLayout = false,
+  headExtras,
   canvasActions = true,
   headAction,
   emptyText,
@@ -789,7 +799,10 @@ export function AssetShelf({
   };
 
   return (
-    <section className="side-resources" ref={shelfRef}>
+    <section
+      className={`side-resources${roomLayout ? " is-room" : ""}`}
+      ref={shelfRef}
+    >
       <div className="side-resources-head">
         {showAddNodes && (
           <label className="side-add-nodes">
@@ -801,6 +814,7 @@ export function AssetShelf({
             {t("editor:shelf.addToCanvas")}
           </label>
         )}
+        {headExtras}
         {headAction ?? (
           <button
             disabled={busy}
@@ -815,6 +829,11 @@ export function AssetShelf({
         aria-label={t("editor:shelf.assetKind")}
         className="side-asset-kinds"
         role="tablist"
+        style={
+          roomLayout
+            ? ({ "--shelf-kind-count": kinds.length } as CSSProperties)
+            : undefined
+        }
       >
         {kinds.map((each) => (
           <button
@@ -888,92 +907,100 @@ export function AssetShelf({
         whereLocked={lens?.where != null}
         words={words}
       />
-      {filed > 0 && visible.length === 0 && (
-        <p className="inspector-empty" data-testid="shelf-no-match">
-          {t("editor:shelf.noMatch")}
-        </p>
-      )}
-      {unplaced && tray.length > 0 && (
-        <div
-          className="side-resource-group side-resource-tray"
-          data-testid="shelf-tray"
-        >
-          <h3>
-            {t(unplaced.titleKey)} · {tray.length}
-          </h3>
-          <ul className="side-resource-list">
-            {tray.map((entry) => (
-              <ResourceRow
-                broken={issues.has(entry.id)}
-                canvasActions={canvasActions}
-                entry={entry}
-                extraActions={unplaced.action(entry)}
-                focused={focusedId === entry.id}
-                inspected={selectedId === entry.id}
-                key={entry.id}
-                onSelect={(id) => onSelect?.(id)}
-                usesHere={
-                  canvasActions && activeCanvas
-                    ? canvasNodesUsing(activeCanvas, entry.id)
-                    : []
-                }
-              />
-            ))}
-          </ul>
-        </div>
-      )}
-      {groupShelf(visible).map(({ category, entries }) => (
-        <div className="side-resource-group" key={category}>
-          <h3>
-            {t(ASSET_CATEGORY_LABELS[category])} · {entries.length}
-          </h3>
-          <ul className="side-resource-list">
-            {entries.map((entry) => (
-              <ResourceRow
-                broken={issues.has(entry.id)}
-                canvasActions={canvasActions}
-                entry={entry}
-                extraActions={rowExtras?.(entry)}
-                focused={focusedId === entry.id}
-                inspected={selectedId === entry.id}
-                key={entry.id}
-                onSelect={(id) => onSelect?.(id)}
-                usesHere={
-                  canvasActions && activeCanvas
-                    ? canvasNodesUsing(activeCanvas, entry.id)
-                    : []
-                }
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
-      {matched.length > visible.length && (
-        <div className="side-shelf-paging">
-          <span data-testid="shelf-shown">
-            {t("editor:shelf.shown", {
-              shown: visible.length,
-              total: matched.length,
-            })}
-          </span>
-          <button
-            onClick={() => setPages((current) => current + 1)}
-            type="button"
+      <div
+        className={
+          roomLayout ? "side-resource-results" : "side-resource-results is-flat"
+        }
+      >
+        {filed > 0 && visible.length === 0 && (
+          <p className="inspector-empty" data-testid="shelf-no-match">
+            {t("editor:shelf.noMatch")}
+          </p>
+        )}
+        {unplaced && tray.length > 0 && (
+          <div
+            className="side-resource-group side-resource-tray"
+            data-testid="shelf-tray"
           >
-            {t("editor:shelf.showMore", {
-              count: Math.min(SHELF_PAGE, matched.length - visible.length),
-            })}
-          </button>
-        </div>
-      )}
-      {filed === 0 && tray.length === 0 && (
-        <p className="inspector-empty">
-          {emptyText ??
-            t("editor:shelf.empty", {
-              kind: t(ASSET_KIND_LABELS[kind]).toLowerCase(),
-            })}
-        </p>
-      )}
+            <h3>
+              {t(unplaced.titleKey)} · {tray.length}
+            </h3>
+            <ul className="side-resource-list">
+              {tray.map((entry) => (
+                <ResourceRow
+                  broken={issues.has(entry.id)}
+                  canvasActions={canvasActions}
+                  roomLayout={roomLayout}
+                  entry={entry}
+                  extraActions={unplaced.action(entry)}
+                  focused={focusedId === entry.id}
+                  inspected={selectedId === entry.id}
+                  key={entry.id}
+                  onSelect={(id) => onSelect?.(id)}
+                  usesHere={
+                    canvasActions && activeCanvas
+                      ? canvasNodesUsing(activeCanvas, entry.id)
+                      : []
+                  }
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+        {groupShelf(visible).map(({ category, entries }) => (
+          <div className="side-resource-group" key={category}>
+            <h3>
+              {t(ASSET_CATEGORY_LABELS[category])} · {entries.length}
+            </h3>
+            <ul className="side-resource-list">
+              {entries.map((entry) => (
+                <ResourceRow
+                  broken={issues.has(entry.id)}
+                  canvasActions={canvasActions}
+                  roomLayout={roomLayout}
+                  entry={entry}
+                  extraActions={rowExtras?.(entry)}
+                  focused={focusedId === entry.id}
+                  inspected={selectedId === entry.id}
+                  key={entry.id}
+                  onSelect={(id) => onSelect?.(id)}
+                  usesHere={
+                    canvasActions && activeCanvas
+                      ? canvasNodesUsing(activeCanvas, entry.id)
+                      : []
+                  }
+                />
+              ))}
+            </ul>
+          </div>
+        ))}
+        {matched.length > visible.length && (
+          <div className="side-shelf-paging">
+            <span data-testid="shelf-shown">
+              {t("editor:shelf.shown", {
+                shown: visible.length,
+                total: matched.length,
+              })}
+            </span>
+            <button
+              onClick={() => setPages((current) => current + 1)}
+              type="button"
+            >
+              {t("editor:shelf.showMore", {
+                count: Math.min(SHELF_PAGE, matched.length - visible.length),
+              })}
+            </button>
+          </div>
+        )}
+        {filed === 0 && tray.length === 0 && (
+          <p className="inspector-empty">
+            {emptyText ??
+              t("editor:shelf.empty", {
+                kind: t(ASSET_KIND_LABELS[kind]).toLowerCase(),
+              })}
+          </p>
+        )}
+      </div>
       {acceptFileDrops && dropping && (
         <div className="clip-media-drop">{t("editor:shelf.dropToImport")}</div>
       )}

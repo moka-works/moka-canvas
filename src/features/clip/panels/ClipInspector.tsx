@@ -99,7 +99,9 @@ export function ClipInspector() {
         </button>
       </div>
       {tab === "assistant" ? (
-        <AgentDock room="clip" />
+        <div className="assistant-host">
+          <AgentDock room="clip" />
+        </div>
       ) : timeline && transition ? (
         <TransitionCard timeline={timeline} transition={transition} />
       ) : timeline && clips.length > 0 ? (

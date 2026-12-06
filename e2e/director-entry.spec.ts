@@ -98,6 +98,24 @@ test("a director desk opens onto its staged scene and its views switch", async (
   expect(deliverBox).not.toBeNull();
   expect(deliverBox!.x).toBeGreaterThanOrEqual(0);
   expect(deliverBox!.x + deliverBox!.width).toBeLessThanOrEqual(880);
+  const wideStage = await page.locator(".director-stage").boundingBox();
+  expect(wideStage).not.toBeNull();
+  expect(wideStage!.width).toBe(880);
+
+  await page.setViewportSize({ width: 375, height: 700 });
+  await expect(page.locator(".director-pane")).toHaveCount(0);
+  await page.getByRole("button", { name: "◨", exact: true }).click();
+  await expect(page.locator(".director-pane")).toHaveCount(1);
+  const phoneStage = await page.locator(".director-stage").boundingBox();
+  expect(phoneStage).not.toBeNull();
+  expect(phoneStage!.width).toBe(375);
+  await page.getByRole("button", { name: "◨", exact: true }).click();
+  await expect(page.locator(".director-pane")).toHaveCount(0);
+  await expect(deliver).toBeVisible();
+  const phoneDeliver = await deliver.boundingBox();
+  expect(phoneDeliver).not.toBeNull();
+  expect(phoneDeliver!.x).toBeGreaterThanOrEqual(0);
+  expect(phoneDeliver!.x + phoneDeliver!.width).toBeLessThanOrEqual(375);
 
   await page.getByRole("button", { name: "Back to canvas" }).click();
   await expect(page.getByTestId("canvas-surface")).toBeVisible();

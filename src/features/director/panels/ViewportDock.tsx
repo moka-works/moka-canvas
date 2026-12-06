@@ -160,7 +160,7 @@ export function ViewportDock({
           {t("navigation.resetShort")}
         </button>
       </div>
-      <div className="director-dock-group">
+      <div className="director-dock-group is-pane-controls">
         <button
           aria-pressed={leftOpen}
           className="director-dock-button"

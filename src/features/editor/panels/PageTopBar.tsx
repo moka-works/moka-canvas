@@ -90,81 +90,85 @@ export function PageTopBar({
 
   return (
     <header className="editor-topbar">
-      <HomeMenu current={current} onGo={onGo} onHome={onHome} />
-      <strong className="editor-project-name" title={projectName}>
-        {projectName}
-      </strong>
-      {tabs}
-      <span
-        className={`save-status save-status-${saveStatus}`}
-        title={saveError ?? undefined}
-      >
-        {t(SAVE_LABEL[saveStatus])}
-      </span>
-      {saveStatus === "conflicted" && (
-        <button
-          onClick={() =>
-            void useProjectStore.getState().reload({ discardPending: true })
-          }
-          type="button"
-        >
-          {t("editor:topBar.reload")}
-        </button>
-      )}
-      <div
-        aria-label={t("editor:topBar.edit")}
-        className="tool-group"
-        role="group"
-      >
-        <button
-          aria-label={t("editor:topBar.undo")}
-          disabled={!canUndo}
-          onClick={() => undo()}
-          type="button"
-        >
-          ↶
-        </button>
-        <button
-          aria-label={t("editor:topBar.redo")}
-          disabled={!canRedo}
-          onClick={() => redo()}
-          type="button"
-        >
-          ↷
-        </button>
+      <div className="editor-topbar-identity">
+        <HomeMenu current={current} onGo={onGo} onHome={onHome} />
+        <strong className="editor-project-name" title={projectName}>
+          {projectName}
+        </strong>
       </div>
-      <button
-        onClick={() => useModelStore.getState().openSettings()}
-        type="button"
-      >
-        {t("editor:topBar.settings")}
-      </button>
-      <div className="export-menu" ref={exportRef}>
+      <div className="editor-topbar-center">{tabs}</div>
+      <div className="editor-topbar-actions">
+        <span
+          className={`save-status save-status-${saveStatus}`}
+          title={saveError ?? undefined}
+        >
+          {t(SAVE_LABEL[saveStatus])}
+        </span>
+        {saveStatus === "conflicted" && (
+          <button
+            onClick={() =>
+              void useProjectStore.getState().reload({ discardPending: true })
+            }
+            type="button"
+          >
+            {t("editor:topBar.reload")}
+          </button>
+        )}
+        <div
+          aria-label={t("editor:topBar.edit")}
+          className="tool-group"
+          role="group"
+        >
+          <button
+            aria-label={t("editor:topBar.undo")}
+            disabled={!canUndo}
+            onClick={() => undo()}
+            type="button"
+          >
+            ↶
+          </button>
+          <button
+            aria-label={t("editor:topBar.redo")}
+            disabled={!canRedo}
+            onClick={() => redo()}
+            type="button"
+          >
+            ↷
+          </button>
+        </div>
         <button
-          aria-expanded={hasExports ? exportOpen : undefined}
-          aria-haspopup={hasExports ? "menu" : undefined}
-          data-testid="export-menu-button"
-          disabled={!hasExports}
-          onClick={() => setExportOpen((seen) => !seen)}
-          title={hasExports ? undefined : t("editor:topBar.exportNothing")}
+          onClick={() => useModelStore.getState().openSettings()}
           type="button"
         >
-          {t("editor:topBar.export")}
+          {t("editor:topBar.settings")}
         </button>
-        {hasExports && exportOpen && (
-          <div
-            aria-label={t("editor:topBar.export")}
-            className="menu export-menu-pop"
-            data-testid="export-menu"
-            // A choice made under this button puts the menu down with it; a
-            // disabled answer never gets here, so the menu stays up for the
-            // reader to see what it says.
-            onClick={() => setExportOpen(false)}
-            role="menu"
+        <div className="export-menu" ref={exportRef}>
+          <button
+            aria-expanded={hasExports ? exportOpen : undefined}
+            aria-haspopup={hasExports ? "menu" : undefined}
+            data-testid="export-menu-button"
+            disabled={!hasExports}
+            onClick={() => setExportOpen((seen) => !seen)}
+            title={hasExports ? undefined : t("editor:topBar.exportNothing")}
+            type="button"
           >
-            {exportItems}
-          </div>
-        )}
+            {t("editor:topBar.export")}
+          </button>
+          {hasExports && exportOpen && (
+            <div
+              aria-label={t("editor:topBar.export")}
+              className="menu export-menu-pop"
+              data-testid="export-menu"
+              // A choice made under this button puts the menu down with it; a
+              // disabled answer never gets here, so the menu stays up for the
+              // reader to see what it says.
+              onClick={() => setExportOpen(false)}
+              role="menu"
+            >
+              {exportItems}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
