@@ -83,10 +83,12 @@ test("a telling's lines are read in a voice copied from the cards' recordings", 
       timeout: 30_000,
     });
     await page.getByTestId("story-elements-draw-all").click();
+    await page.getByTestId("story-bulk-draw-confirm").click();
     await expect(page.getByTestId("story-elements-views-all")).toBeEnabled({
       timeout: 60_000,
     });
     await page.getByTestId("story-elements-views-all").click();
+    await page.getByTestId("story-bulk-views-confirm").click();
     await expect(
       page
         .getByTestId("story-element-character-Keeper")

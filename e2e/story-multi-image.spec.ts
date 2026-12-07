@@ -136,6 +136,7 @@ test("a place asked for three pictures waits for the set, then keeps the choice"
     );
     await shot(page, "elements-count-3.png");
     await page.getByTestId("story-elements-draw-all").click();
+    await page.getByTestId("story-bulk-draw-confirm").click();
 
     // The set stands in the place whole, as a choice, not as takes landing one
     // at a time.
@@ -196,6 +197,7 @@ test("a place asked for three pictures waits for the set, then keeps the choice"
     // A four-view sheet is still one drawing.
     await page.getByTestId("story-elements-views-all-count").selectOption("1");
     await page.getByTestId("story-elements-views-all").click();
+    await page.getByTestId("story-bulk-views-confirm").click();
     for (const name of ["Keeper", "Traveller"]) {
       await expect(
         page

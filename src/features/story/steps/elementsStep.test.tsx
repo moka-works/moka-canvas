@@ -829,6 +829,7 @@ describe("the model a reading is asked of", () => {
     expect(currentUiPrefs().storyParallel).toBe(2);
 
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
     await waitFor(() => {
       expect(starts).toHaveLength(1);
     });
@@ -1259,6 +1260,7 @@ describe("the pictures of an element", () => {
 
     // The one element with no picture is asked for, which leaves a batch out.
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
     await waitFor(() => {
       expect(starts).toHaveLength(1);
     });
@@ -1454,16 +1456,73 @@ describe("the pictures of an element", () => {
     ).toContain(ids.heroMain);
   });
 
-  it("asks for every missing picture at once, and says how many that is", async () => {
+  it("reads the list of missing pictures before it draws any of them", async () => {
     openAtElements(buildStoryMokaFile());
     const button = screen.getByTestId("story-elements-draw-all");
     expect(button.textContent).toBe("Draw every missing picture (1)");
 
     fireEvent.click(button);
+    const dialog = screen.getByTestId("story-bulk-draw");
+    expect(dialog.textContent).toContain("Places still without a picture: 1");
+    expect(
+      within(dialog).getByTestId("story-bulk-draw-item-0").textContent,
+    ).toContain("旧车票");
+    // The list draws nothing by itself, and closing it takes nothing back.
+    expect(starts).toEqual([]);
+    fireEvent.click(screen.getByTestId("story-bulk-draw-cancel"));
+    expect(screen.queryByTestId("story-bulk-draw")).toBeNull();
+    expect(starts).toEqual([]);
+
+    // The confirm beneath the list is what pays for the pictures.
+    fireEvent.click(button);
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
     await waitFor(() => {
       expect(starts).toHaveLength(1);
     });
+    expect(screen.queryByTestId("story-bulk-draw")).toBeNull();
     expect(starts[0]?.items).toHaveLength(1);
+  });
+
+  it("lists every picture of the cast, each a way to its own card", () => {
+    const moka = buildStoryMokaFile();
+    moka.stories![0].elements = castOf("prop", 20);
+    openAtElements(moka);
+
+    fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    const dialog = screen.getByTestId("story-bulk-draw");
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(20);
+
+    // A row closes the list and turns to the page its card stands on, with no
+    // picture asked for on the way.
+    fireEvent.click(within(dialog).getByTestId("story-bulk-draw-item-14"));
+    expect(screen.queryByTestId("story-bulk-draw")).toBeNull();
+    expect(starts).toEqual([]);
+    expect(screen.getByTestId("story-elements-shown").textContent).toBe(
+      "Showing 10–18 of 20",
+    );
+    expect(screen.getByTestId("story-element-prop-道具 15")).toBeTruthy();
+  });
+
+  it("lists the characters still without four views, and draws them on confirm", async () => {
+    openAtElements(buildStoryMokaFile());
+
+    fireEvent.click(screen.getByTestId("story-elements-views-all"));
+    const dialog = screen.getByTestId("story-bulk-views");
+    expect(dialog.textContent).toContain("Characters still without");
+    expect(
+      within(dialog).getByTestId("story-bulk-views-item-0").textContent,
+    ).toContain("周");
+    expect(starts).toEqual([]);
+
+    fireEvent.click(screen.getByTestId("story-bulk-views-confirm"));
+    await waitFor(() => {
+      expect(starts).toHaveLength(1);
+    });
+    expect(starts[0]?.items[0]?.target).toEqual({
+      kind: "elementArt",
+      elementId: ids.partner,
+      view: "turnaround",
+    });
   });
 
   it("draws the set the reader chose for each missing picture", async () => {
@@ -1472,6 +1531,7 @@ describe("the pictures of an element", () => {
       target: { value: "3" },
     });
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
 
     await waitFor(() => {
       expect(starts).toHaveLength(1);
@@ -1537,6 +1597,7 @@ describe("the pictures of an element", () => {
     });
     fireEvent.click(screen.getByTestId("story-elements-draw-all-rewrite"));
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
 
     await waitFor(() => {
       expect(starts).toHaveLength(1);
@@ -2412,6 +2473,7 @@ describe("the bulk asks of a group", () => {
 
     fireEvent.click(screen.getByTestId("story-elements-group-scene"));
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
     await waitFor(() => {
       expect(starts).toHaveLength(1);
     });
@@ -2431,6 +2493,7 @@ describe("a cast too big for one batch", () => {
     openAtElements(moka);
 
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
+    fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
 
     await waitFor(() => expect(starts).toHaveLength(2), { timeout: 5_000 });
     expect(starts.map((held) => held.items.length)).toEqual([40, 5]);
