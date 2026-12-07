@@ -2026,6 +2026,71 @@ button.room-choice:hover .room-choice-arrow,
   color: var(--coral);
 }
 
+/* One row a shot that says something: what its dubbing stands at, and what
+   its lines would sound like under it. The list scrolls rather than growing
+   the bar, because a telling has as many shots as it has shots. */
+.production-voice > summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.production-voice-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 6px 0 0;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 0;
+}
+
+.production-voice-row,
+.voice-fit-suggestion {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.production-voice-shot {
+  font-weight: 600;
+  min-width: 140px;
+}
+
+.production-voice-row .has-missing,
+.production-voice-row .is-stale {
+  color: var(--coral);
+}
+
+.production-voice-trouble {
+  color: var(--coral);
+  margin: 4px 0 0;
+  max-height: 180px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  width: 100%;
+}
+
+.voice-fit {
+  border-left: 2px solid var(--stroke);
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0 8px;
+  padding-left: 8px;
+}
+
+.voice-fit p {
+  margin: 0;
+}
+
+.voice-fit-lines {
+  margin: 0;
+  padding-left: 18px;
+}
+
 .story-act.is-story-selected,
 .story-kf-row.is-story-selected {
   outline: 2px solid var(--primary);

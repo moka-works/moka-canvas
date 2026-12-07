@@ -13,12 +13,14 @@
 //! the client's to know, and it is the client that writes the story back.
 
 pub mod adopt;
+pub mod guard;
 pub mod ingest;
 pub mod jobs;
 pub mod plan;
 pub mod projection;
 pub mod tool;
 pub mod validate;
+pub mod voice;
 
 pub use plan::{planner_snapshot, ProjectionAsk, ProjectionPlannerSnapshot};
 pub use projection::{
@@ -27,6 +29,9 @@ pub use projection::{
     ProjectionLayout, ProjectionNodeUpdate, ProjectionPlan, ProjectionRequest,
 };
 
+pub use guard::{
+    StoryTargetGuard, StoryTargetHolder, StoryVoiceInput, TargetClaim, STORY_TARGET_BUSY,
+};
 pub use jobs::{
     StoryArtView, StoryJobItem, StoryJobKind, StoryJobManager, StoryJobRecord, StoryJobStatus,
     StoryTarget,

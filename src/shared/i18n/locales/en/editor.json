@@ -1412,5 +1412,115 @@
     "history": "Repaint a segment of this film",
     "promptHistory": "Change this card's prompt for a segment repaint",
     "toolLabel": "Segment repaint"
+  },
+  "voiceRow": {
+    "summary_one": "Dubbing · {{count}} shot with lines",
+    "summary_other": "Dubbing · {{count}} shots with lines",
+    "recorded_one": "{{count}} of {{total}} lines recorded",
+    "recorded_other": "{{count}} of {{total}} lines recorded",
+    "longest": "longest {{seconds}}s",
+    "missing_one": "{{count}} line has no recording",
+    "missing_other": "{{count}} lines have no recording",
+    "stale_one": "{{count}} line's words moved since it was read",
+    "stale_other": "{{count}} lines' words moved since they were read",
+    "expand": "Show line cards",
+    "fold": "Hide line cards",
+    "cardLine": "Line {{number}}",
+    "cardModel": "read by {{model}}",
+    "deploymentModel": "the deployment's default voice model",
+    "history": "Show a shot's line cards",
+    "storyGone": "This canvas is no longer attached to a story",
+    "cardsNotMade": "The line cards could not be made"
+  },
+  "fit": {
+    "title": "Length and rhythm",
+    "kind": {
+      "fit": "Every line fits the shot it is said in.",
+      "sped": "The lines fit at up to {{speed}}× speed.",
+      "overrun": "A line still runs {{overMs}} ms past its window.",
+      "unmeasured": "A recording could not be measured, so it will be laid at the shot's own length rather than guessed at.",
+      "missing_one": "{{count}} line has no recording yet.",
+      "missing_other": "{{count}} lines have no recording yet.",
+      "unplaced": "The shot has no picture yet, so its lines have nowhere to sit."
+    },
+    "spedLine": "{{line}} — played at {{speed}}×",
+    "overrunLine": "{{line}} — {{overMs}} ms past its window",
+    "suggested": "Suggested shot length {{seconds}}s (now {{current}}s)",
+    "useSuggested": "Use the suggested shot length",
+    "keepsOverrun": "Nothing is re-filmed or re-assembled: this writes the shot's length and leaves the video made from the old one to say it is out of date. Keeping the overrun is allowed — the assembly lays a line past its window rather than cutting it.",
+    "applied": "The shot now runs {{seconds}}s",
+    "staleVideo_one": "{{count}} video card made from the old length is now out of date",
+    "staleVideo_other": "{{count}} video cards made from the old length are now out of date",
+    "history": "Use the suggested shot length",
+    "storyGone": "This canvas is no longer attached to a story",
+    "nothingToFit": "There is nothing to fit: no measured line needs more room than the shot has",
+    "notWritten": "The shot's length could not be written"
+  },
+  "voice": {
+    "title": "Read the story's lines aloud",
+    "entry": "Dub the lines",
+    "selectionLabel": "Selected cards",
+    "entryLine": "This line",
+    "entryShots": "Selected shots",
+    "entryAct": "This act",
+    "entryChapter": "This chapter",
+    "scope": {
+      "line": "This line",
+      "act": "This act",
+      "chapter": "This chapter",
+      "shots": "The selected shots"
+    },
+    "modeTitle": "What to read",
+    "mode": {
+      "missing": "Only what is missing",
+      "changed": "Only lines whose words changed",
+      "all": "Everything again"
+    },
+    "modeAllNote_one": "Everything again reads {{count}} line. The lines are not confirmed one by one.",
+    "modeAllNote_other": "Everything again reads {{count}} lines. The lines are not confirmed one by one.",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines",
+    "references_one": "{{count}} reference recording",
+    "references_other": "{{count}} reference recordings",
+    "skippedCurrent_one": "{{count}} line already has a current recording and is skipped",
+    "skippedCurrent_other": "{{count}} lines already have a current recording and are skipped",
+    "skippedMissing_one": "{{count}} line has no recording yet and is outside this mode",
+    "skippedMissing_other": "{{count}} lines have no recording yet and are outside this mode",
+    "groupTitle": "Models",
+    "groupDefault": "the deployment's default",
+    "fallbackTitle": "What the resolver fell back to",
+    "fallback": {
+      "voice": "{{speaker}}: no voice is named for this line, so the machine's own speech settings read it.",
+      "model": "{{speaker}}: the model {{model}} is not on this machine, so {{fallback}} is asked instead.",
+      "room": "the room's own voice model",
+      "default": "the deployment's default"
+    },
+    "unnamed": "Unnamed speaker",
+    "nothingToAsk": "Nothing to read in this scope.",
+    "confirm_one": "Read {{count}} line",
+    "confirm_other": "Read {{count}} lines",
+    "cancel": "Cancel",
+    "starting": "Starting…",
+    "refused": "The batch was refused",
+    "lookFailed": "Could not look at the dubbing batch",
+    "cancelFailed": "Could not stop the dubbing batch",
+    "cardFailed": "The recording landed, but its card could not be stamped",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "cancelNote": "Stopping leaves everything already recorded in place.",
+    "staleNote": "The line or its voice changed while it was being read: this recording is kept as a candidate and is not the story's take.",
+    "results": {
+      "title": "Read by {{model}}"
+    },
+    "status": {
+      "pending": "waiting",
+      "succeeded": "read",
+      "failed": "failed",
+      "cancelled": "stopped",
+      "stale": "stale"
+    },
+    "history": {
+      "staleCandidate": "Keep a stale reading as a candidate"
+    }
   }
 }

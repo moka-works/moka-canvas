@@ -19,7 +19,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, Notify};
 
+use super::guard::{StoryTargetGuard, StoryTargetHolder, StoryVoiceInput, TargetClaim};
 use super::ingest::ingest_story_result;
+use super::voice;
 use crate::config::StoryConfig;
 use crate::domain::{new_id, now_iso, Capability};
 use crate::generate::{Cancel, DeltaSink, GenerateInput, GenerateRequest};
@@ -308,10 +310,50 @@ pub struct StoryJobItem {
     /// a network is, a refusal is not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retryable: Option<bool>,
+    /// The identity of what this piece asks, for the sound pieces that hold
+    /// their place while they are out. Two asks for one place that agree on
+    /// this attach; two that disagree queue behind each other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_digest: Option<String>,
+    /// What the ask was made of, read from the story when the piece started.
+    /// Kept beside the digest so a submit-time check can say which part of it
+    /// moved rather than only that something did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_input: Option<StoryVoiceInput>,
+    /// The piece whose answer this one rides: the same place asked for the
+    /// same thing while this batch was starting, so no second call is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached_to: Option<StoryTargetHolder>,
+    /// Why this piece is waiting rather than asking, as a code a client can
+    /// say in the reader's own language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_reason: Option<String>,
+    /// Who holds the place this piece is waiting for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_by: Option<StoryTargetHolder>,
+    /// Whether the line moved under the answer, which keeps the recording out
+    /// of the story's takes: it stays on this record and on the shelf, and the
+    /// story keeps what it had.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stale: bool,
+    /// Which of the compared fields moved, in a fixed order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale_fields: Vec<String>,
+    /// Whether the answer has been filed as the story's current take.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub applied: bool,
+    /// Why an answer could not be filed, when it could not. The recording is
+    /// kept either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl StoryJobItem {
@@ -351,6 +393,15 @@ impl StoryJobItem {
             error_code: None,
             error_details: None,
             retryable: None,
+            input_digest: None,
+            voice_input: None,
+            attached_to: None,
+            blocked_reason: None,
+            blocked_by: None,
+            stale: false,
+            stale_fields: Vec::new(),
+            applied: false,
+            apply_error: None,
             started_at: None,
             finished_at: None,
         }
@@ -557,6 +608,12 @@ enum ItemMessage {
     Started {
         index: usize,
     },
+    /// What the target guard said when the piece asked for its place, so the
+    /// record says who holds it rather than only that it is waiting.
+    Target {
+        index: usize,
+        state: TargetState,
+    },
     /// A shot the provider is now filming. Written down the moment it is
     /// placed, because that handle is the whole of what a restart comes back
     /// by.
@@ -574,6 +631,16 @@ enum ItemMessage {
     },
 }
 
+/// How a piece stands with the place it is aimed at.
+enum TargetState {
+    /// The place is its own for as long as it takes.
+    Held,
+    /// Another piece is asking for exactly the same thing; this one rides it.
+    Attached(StoryTargetHolder),
+    /// Another piece is asking for something else; this one waits behind it.
+    Blocked(StoryTargetHolder),
+}
+
 /// The story jobs this process is driving, and how to stop them.
 pub struct StoryJobManager {
     provider: Arc<ProviderExecutor>,
@@ -583,6 +650,9 @@ pub struct StoryJobManager {
     /// pieces waits its turn here rather than opening twenty connections, and
     /// two batches against one model wait in the same queue rather than two.
     gates: Mutex<HashMap<String, Arc<ModelGate>>>,
+    /// The story places this process is holding for the pieces out against
+    /// them. Per place, never global: a busy line holds nothing but itself.
+    guard: Arc<StoryTargetGuard>,
     limits: StoryConfig,
     /// What takes the first and last pictures out of a filmed act, where the
     /// deployment has a renderer. Best effort, as every preview is.
@@ -599,6 +669,7 @@ impl StoryJobManager {
             provider,
             active: Mutex::new(HashMap::new()),
             gates: Mutex::new(HashMap::new()),
+            guard: StoryTargetGuard::new(),
             limits,
             frames,
         })
@@ -644,27 +715,29 @@ impl StoryJobManager {
         kind: StoryJobKind,
         model: String,
         parallel: usize,
-        items: Vec<StoryJobItem>,
+        mut items: Vec<StoryJobItem>,
     ) -> Result<StoryJobRecord, ProjectError> {
         // The routes refuse a count outside the deployment's ceiling; a
         // caller that reached here some other way is held to it rather than
         // opening a queue the deployment never allowed.
         let parallel = parallel.clamp(1, self.limits.max_parallel_items.max(1));
-        let project_id = store
+        let opened = store
             .current()
             .await?
-            .ok_or_else(|| ProjectError::domain("PROJECT_NOT_OPEN", "No project is open"))?
-            .moka
-            .metadata
-            .id
-            .clone();
+            .ok_or_else(|| ProjectError::domain("PROJECT_NOT_OPEN", "No project is open"))?;
+        let project_id = opened.moka.metadata.id.clone();
         // The queue is set before the record is written: a batch asked for
         // with a wider or narrower count is one the room expects to run that
         // way from its first piece.
         self.gate_at(&model, parallel);
         let now = now_iso();
+        let id = new_id();
+        // The sound pieces take their places before the record exists, so a
+        // batch that asks for a line another batch is already reading says so
+        // on the record it answers with rather than after it.
+        self.claim_targets(&opened.moka, &story_id, &id, &model, &mut items);
         let record = StoryJobRecord {
-            id: new_id(),
+            id: id.clone(),
             project_id,
             story_id,
             kind,
@@ -678,7 +751,15 @@ impl StoryJobManager {
             created_at: now.clone(),
             updated_at: now,
         };
-        let record = store.create_story_job(record).await?;
+        let record = match store.create_story_job(record).await {
+            Ok(record) => record,
+            Err(error) => {
+                // Nothing was written, so nothing is driving these pieces and
+                // the places they took would be held by nobody.
+                self.guard.release_job(&id);
+                return Err(error);
+            }
+        };
         let driver = Arc::clone(self);
         let session = Arc::clone(store);
         let job_id = record.id.clone();
@@ -686,6 +767,55 @@ impl StoryJobManager {
             driver.drive(session, job_id).await;
         });
         Ok(record)
+    }
+
+    /// Takes the places this batch's sound pieces are aimed at, and says on
+    /// each piece how it stands.
+    ///
+    /// A piece asking for a place nobody holds takes it. One asking for the
+    /// same thing as the piece that holds it attaches to that piece and makes
+    /// no second call. One asking for something else is left queued and told
+    /// who holds the place, so the two never write one slot at once.
+    fn claim_targets(
+        &self,
+        moka: &crate::domain::MokaFile,
+        story_id: &str,
+        job_id: &str,
+        model: &str,
+        items: &mut [StoryJobItem],
+    ) {
+        let revision = moka.metadata.revision;
+        let story = moka
+            .stories
+            .iter()
+            .flatten()
+            .find(|story| story.id == story_id);
+        for item in items.iter_mut() {
+            let Some(target) = voice::slot_target(&item.target) else {
+                continue;
+            };
+            let Some(story) = story else { continue };
+            let Some(input) = voice::planned_input(story, &item.target, item, model, revision)
+            else {
+                continue;
+            };
+            let digest = input.digest();
+            match self.guard.claim(
+                &voice::guard_key(story_id, &target),
+                job_id,
+                &item.id,
+                &digest,
+            ) {
+                TargetClaim::Held => {}
+                TargetClaim::Attached(holder) => item.attached_to = Some(holder),
+                TargetClaim::Blocked(holder) => {
+                    item.blocked_reason = Some(super::STORY_TARGET_BUSY.to_string());
+                    item.blocked_by = Some(holder);
+                }
+            }
+            item.input_digest = Some(digest);
+            item.voice_input = Some(input);
+        }
     }
 
     /// Picks up the jobs a previous process was in the middle of.
@@ -740,6 +870,9 @@ impl StoryJobManager {
         record.status = StoryJobStatus::Cancelled;
         record.cancel_requested = true;
         record.updated_at = now_iso();
+        // Nobody is driving it, so whatever it took is held by nobody: the
+        // places it was asking for are free for the next ask.
+        self.guard.release_job(job_id);
         store.update_story_job(record).await
     }
 
@@ -796,7 +929,7 @@ impl StoryJobManager {
             .filter(|(_, item)| !item.is_answered())
             .map(|(index, _)| index)
             .collect();
-        let (sender, mut messages) = mpsc::channel::<ItemMessage>(pending.len().max(1) * 2);
+        let (sender, mut messages) = mpsc::channel::<ItemMessage>(pending.len().max(1) * 3);
 
         for index in &pending {
             if cancel.is_cancelled() {
@@ -829,6 +962,26 @@ impl StoryJobManager {
                     let item = &mut record.items[index];
                     item.status = StoryJobStatus::Running;
                     item.started_at = Some(now_iso());
+                    written = self.write(&store, &record).await;
+                }
+                ItemMessage::Target { index, state } => {
+                    let item = &mut record.items[index];
+                    match state {
+                        TargetState::Held => {
+                            item.attached_to = None;
+                            item.blocked_reason = None;
+                            item.blocked_by = None;
+                        }
+                        TargetState::Attached(holder) => {
+                            item.attached_to = Some(holder);
+                            item.blocked_reason = None;
+                            item.blocked_by = None;
+                        }
+                        TargetState::Blocked(holder) => {
+                            item.blocked_reason = Some(super::STORY_TARGET_BUSY.to_string());
+                            item.blocked_by = Some(holder);
+                        }
+                    }
                     written = self.write(&store, &record).await;
                 }
                 ItemMessage::Placed { index, task_id } => {
@@ -865,13 +1018,68 @@ impl StoryJobManager {
                         item.text = outcome.text;
                         item.asset_ids = outcome.asset_ids;
                     }
+                    // A line read aloud is filed here rather than by the room
+                    // that asked for it, and only once the story has been read
+                    // again: what it says now is what decides whether the
+                    // recording may become the story's current take.
+                    self.submit(&store, &context, &mut record.items[index])
+                        .await;
                     written = self.write(&store, &record).await;
+                    // The place is given back only once the record says what
+                    // became of the piece, so a piece waiting on it reads a
+                    // finished answer rather than one still on its way.
+                    if let Some(target) = voice::slot_target(&record.items[index].target) {
+                        self.guard.release(
+                            &voice::guard_key(&context.story_id, &target),
+                            &context.job_id,
+                            &record.items[index].id,
+                        );
+                    }
                 }
             }
         }
 
         self.settle(&store, &mut record, &cancel).await;
         self.release(&job_id);
+        // Whatever this batch still held — a piece that never ran because the
+        // batch was stopped while it waited — belongs to nobody now.
+        self.guard.release_job(&job_id);
+    }
+
+    /// Files an answered line into the story, when the story still says what
+    /// the piece was asked with.
+    ///
+    /// The other pieces of a batch are untouched by this: one line that moved
+    /// under its answer is one line whose recording stays a candidate, and the
+    /// rest of the batch lands as it always did.
+    async fn submit(
+        &self,
+        store: &Arc<FsProjectStore>,
+        context: &JobContext,
+        item: &mut StoryJobItem,
+    ) {
+        if item.status != StoryJobStatus::Succeeded || item.asset_ids.is_empty() {
+            return;
+        }
+        if !matches!(item.target, StoryTarget::LineVoice { .. }) {
+            return;
+        }
+        let Some(planned) = item.voice_input.clone() else {
+            return;
+        };
+        let submission = voice::submit_line_voice(
+            store,
+            &context.story_id,
+            &context.job_id,
+            &context.model,
+            item,
+            &planned,
+        )
+        .await;
+        item.stale = submission.stale;
+        item.stale_fields = submission.stale_fields;
+        item.applied = submission.applied;
+        item.apply_error = submission.apply_error;
     }
 
     /// Takes a job for driving, or says somebody already has it.
@@ -1017,7 +1225,146 @@ async fn work(
         .await;
 }
 
+/// What a piece may do with the place it is aimed at.
+enum TargetHold {
+    /// The place is its own; it asks the provider.
+    Take,
+    /// Somebody else already asked for exactly this, and their answer is what
+    /// this piece brings home.
+    Answered(ItemOutcome),
+    /// It will not ask at all: the batch was stopped while it waited, or the
+    /// answer it was riding never came.
+    Never,
+}
+
 impl StoryJobManager {
+    /// Takes the place a sound piece is aimed at, waiting behind whoever holds
+    /// it, and rides the answer of a piece asking for exactly the same thing.
+    ///
+    /// A piece is only ever here for the sound kinds: everything else takes no
+    /// place and asks as it always did.
+    async fn hold_target(
+        &self,
+        store: &Arc<FsProjectStore>,
+        context: &JobContext,
+        item: &StoryJobItem,
+        cancel: &Cancel,
+        sender: &mpsc::Sender<ItemMessage>,
+        index: usize,
+    ) -> TargetHold {
+        let Some(digest) = item.input_digest.as_deref() else {
+            return TargetHold::Take;
+        };
+        let Some(target) = voice::slot_target(&item.target) else {
+            return TargetHold::Take;
+        };
+        let key = voice::guard_key(&context.story_id, &target);
+
+        // A piece that attached when the batch started rides the piece it
+        // attached to, whatever became of the place in between: asking again
+        // would pay twice for one answer.
+        if let Some(holder) = item.attached_to.clone() {
+            if !self.guard.wait_released(&key, &holder, cancel).await {
+                return TargetHold::Never;
+            }
+            return match self.mirror(store, &holder).await {
+                Some(outcome) => TargetHold::Answered(outcome),
+                None => TargetHold::Never,
+            };
+        }
+
+        loop {
+            match self.guard.claim(&key, &context.job_id, &item.id, digest) {
+                TargetClaim::Held => {
+                    if sender
+                        .send(ItemMessage::Target {
+                            index,
+                            state: TargetState::Held,
+                        })
+                        .await
+                        .is_err()
+                    {
+                        self.guard.release(&key, &context.job_id, &item.id);
+                        return TargetHold::Never;
+                    }
+                    return TargetHold::Take;
+                }
+                TargetClaim::Attached(holder) => {
+                    if sender
+                        .send(ItemMessage::Target {
+                            index,
+                            state: TargetState::Attached(holder.clone()),
+                        })
+                        .await
+                        .is_err()
+                    {
+                        return TargetHold::Never;
+                    }
+                    if !self.guard.wait_released(&key, &holder, cancel).await {
+                        return TargetHold::Never;
+                    }
+                    return match self.mirror(store, &holder).await {
+                        Some(outcome) => TargetHold::Answered(outcome),
+                        None => TargetHold::Never,
+                    };
+                }
+                TargetClaim::Blocked(holder) => {
+                    if sender
+                        .send(ItemMessage::Target {
+                            index,
+                            state: TargetState::Blocked(holder.clone()),
+                        })
+                        .await
+                        .is_err()
+                    {
+                        return TargetHold::Never;
+                    }
+                    if !self.guard.wait_released(&key, &holder, cancel).await {
+                        return TargetHold::Never;
+                    }
+                    // The place is free again — or held by the next ask, which
+                    // this piece waits behind in turn.
+                }
+            }
+        }
+    }
+
+    /// What the piece a piece attached to came home with.
+    ///
+    /// Read from the record rather than remembered, so an answer that was
+    /// filed, failed or cancelled is the answer this piece reports. Nothing
+    /// came back at all — a holder that was cancelled before it answered — and
+    /// there is nothing to ride: the piece stays queued, which is what asking
+    /// for it again asks for.
+    async fn mirror(
+        &self,
+        store: &Arc<FsProjectStore>,
+        holder: &StoryTargetHolder,
+    ) -> Option<ItemOutcome> {
+        let record = store.get_story_job(&holder.job_id).await.ok()?;
+        let held = record.items.iter().find(|item| item.id == holder.item_id)?;
+        match held.status {
+            StoryJobStatus::Succeeded => Some(ItemOutcome::answered(
+                held.text.clone(),
+                held.asset_ids.clone(),
+            )),
+            StoryJobStatus::Failed => Some(ItemOutcome {
+                started: true,
+                text: None,
+                asset_ids: Vec::new(),
+                error: held
+                    .error
+                    .clone()
+                    .or_else(|| Some("The piece it was waiting on failed".to_string())),
+                code: held.error_code.clone(),
+                details: held.error_details.clone(),
+                retryable: held.retryable,
+                cancelled: false,
+            }),
+            _ => None,
+        }
+    }
+
     /// Asks for one piece and files what comes back.
     ///
     /// The slot is taken here rather than by the driver so that a batch of
@@ -1038,6 +1385,17 @@ impl StoryJobManager {
     ) -> Result<ItemOutcome, ExecutionError> {
         if cancel.is_cancelled() {
             return Ok(ItemOutcome::never_ran());
+        }
+        // The place comes before the model's queue: a piece that is waiting for
+        // a place another piece holds has asked nothing of the provider, and
+        // must not sit in a queue holding a slot it cannot use.
+        match self
+            .hold_target(store, context, item, cancel, sender, index)
+            .await
+        {
+            TargetHold::Take => {}
+            TargetHold::Answered(outcome) => return Ok(outcome),
+            TargetHold::Never => return Ok(ItemOutcome::never_ran()),
         }
         let Some(_permit) = gate.acquire(cancel).await else {
             return Ok(ItemOutcome::never_ran());

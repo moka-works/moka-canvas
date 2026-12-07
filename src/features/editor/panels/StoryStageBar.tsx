@@ -11,6 +11,15 @@ import {
   storyBatchScopes,
 } from "../interactions/batchPlan";
 import { requestStoryProjection } from "../interactions/storyProjection";
+import { projectVoice } from "../interactions/voiceProjection";
+import {
+  actVoiceScope,
+  chapterVoiceScope,
+  selectedLineScope,
+  shotsVoiceScope,
+  useVoiceBatchStore,
+  type VoiceBatchScope,
+} from "../interactions/voiceBatch";
 import { useBatchPlanStore } from "../stores/batchPlanStore";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
@@ -20,6 +29,9 @@ import {
   type StoryProductionStage,
   type StoryProductionView,
 } from "../stores/storyProductionStore";
+import { FitShotSection } from "./FitShotSection";
+import { VoiceBatchDialog } from "./VoiceBatchDialog";
+import { VoiceStatusRow } from "./VoiceStatusRow";
 import {
   deriveProductionStages,
   storyboardTargetNodeIds,
@@ -174,11 +186,35 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
     () => (moka === null ? null : deriveProductionStages(moka, canvas)),
     [canvas, moka],
   );
+  // Every shot that says something, read once for the whole bar: what its
+  // dubbing stands at, and what its lines would sound like under it.
+  const voice = useMemo(
+    () => (moka === null ? null : projectVoice(moka, canvas)),
+    [canvas, moka],
+  );
+  // What the reader has selected, read as dubbing scopes: the one line a card
+  // stands for, and the shots the cards stand for.
+  const selection = useEditorStore((state) => state.selection);
+  const lineScope = useMemo(
+    () => selectedLineScope(canvas, selection.nodeIds),
+    [canvas, selection.nodeIds],
+  );
+  const shotsScope = useMemo(
+    () => shotsVoiceScope(canvas, selection.nodeIds),
+    [canvas, selection.nodeIds],
+  );
   if (moka === null || derived === null || canvas.storyId === undefined) {
     return null;
   }
   const storyId = canvas.storyId;
   const chapters = storyBatchScopes(moka, storyId);
+
+  /** Opens the one dubbing dialog over the scope an entry stands for. */
+  const openDubbing = (scope: VoiceBatchScope) => {
+    useVoiceBatchStore
+      .getState()
+      .open({ canvasId: canvas.id, storyId, scope, mode: "missing" });
+  };
 
   /** Asks what a batch over one act or one chapter would do. */
   const askBatch = (scope: BatchScope, mode: BatchMode) => {
@@ -321,6 +357,94 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
         </details>
       )}
 
+      {voice !== null && voice.rows.length > 0 && (
+        <details
+          className="production-voice"
+          data-testid="production-voice"
+          open
+        >
+          <summary>
+            {t("editor:voiceRow.summary", { count: voice.rows.length })}
+          </summary>
+          <ul className="production-voice-list">
+            {voice.rows.map((row) => {
+              const fit = voice.fits.get(row.key);
+              return (
+                <li key={row.key}>
+                  <VoiceStatusRow canvasId={canvas.id} row={row} />
+                  {fit !== undefined && (
+                    <FitShotSection canvasId={canvas.id} fit={fit} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+
+      <details className="production-batch" data-testid="production-dubbing">
+        <summary>{t("editor:voice.entry")}</summary>
+        <ul className="production-batch-list">
+          <li className="production-batch-row">
+            <span>{t("editor:voice.selectionLabel")}</span>
+            <button
+              data-testid="production-dub-line"
+              disabled={lineScope === null}
+              onClick={() => {
+                if (lineScope !== null) openDubbing(lineScope);
+              }}
+              type="button"
+            >
+              {t("editor:voice.entryLine")}
+            </button>
+            <button
+              data-testid="production-dub-shots"
+              disabled={shotsScope.shots.length === 0}
+              onClick={() => openDubbing(shotsScope)}
+              type="button"
+            >
+              {t("editor:voice.entryShots")}
+            </button>
+          </li>
+          {chapters.map((chapter) => (
+            <li key={chapter.chapterId}>
+              <div className="production-batch-row">
+                <strong>{chapter.title}</strong>
+                <button
+                  data-testid={`production-dub-chapter-${chapter.chapterId}`}
+                  onClick={() =>
+                    openDubbing(chapterVoiceScope(chapter.chapterId))
+                  }
+                  type="button"
+                >
+                  {t("editor:voice.entryChapter")}
+                </button>
+              </div>
+              {chapter.acts.length > 0 && (
+                <ul className="production-batch-acts">
+                  {chapter.acts.map((act) => (
+                    <li className="production-batch-row" key={act.actId}>
+                      <span>{act.title}</span>
+                      <button
+                        data-testid={`production-dub-act-${act.actId}`}
+                        onClick={() =>
+                          openDubbing(
+                            actVoiceScope(chapter.chapterId, act.actId),
+                          )
+                        }
+                        type="button"
+                      >
+                        {t("editor:voice.entryAct")}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
+
       {(view.stage === "pictures" || view.stage === "sound") && (
         <div className="production-filters" data-testid="production-filters">
           <label>
@@ -377,6 +501,7 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
         </details>
       )}
       <PreviewDetails canvasId={canvas.id} view={view} />
+      <VoiceBatchDialog />
     </section>
   );
 }

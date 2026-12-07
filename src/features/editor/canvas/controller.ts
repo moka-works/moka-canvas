@@ -61,6 +61,10 @@ import {
 import { sameStory, type NodeStoryVisual } from "./storyVisual";
 import { sameFreshness, type NodeFreshnessVisual } from "./freshnessVisual";
 import { mediaInfoForNode, mediaSignature } from "./mediaCards";
+import {
+  foldedLineVoiceNodeIds,
+  useVoiceFoldStore,
+} from "../interactions/voiceProjection";
 import { applyCanvasTheme, canvasTheme, type CanvasThemeName } from "./theme";
 
 /** Screen-pixel radius in which an input port snaps a pending connection. */
@@ -272,6 +276,8 @@ export class LeaferEditorController {
 
   private cameraEndTimer: ReturnType<typeof setTimeout> | null = null;
   private disposers: (() => void)[] = [];
+  /** The scene last drawn, so a change of view state can redraw it as it was. */
+  private lastScene: SceneState | null = null;
 
   private stats = { renders: 0, nodeCreates: 0, nodeUpdates: 0 };
 
@@ -341,6 +347,15 @@ export class LeaferEditorController {
       container.removeEventListener("wheel", onWheel);
     });
 
+    // Folding a shot's dubbing is a change of view alone: the cards it hides
+    // stay in the document, so the scene is drawn again as it was, minus them.
+    this.disposers.push(
+      useVoiceFoldStore.subscribe(() => {
+        const scene = this.lastScene;
+        if (scene !== null) this.render(scene);
+      }),
+    );
+
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
   }
@@ -369,62 +384,83 @@ export class LeaferEditorController {
 
   render(scene: SceneState) {
     this.stats.renders += 1;
+    this.lastScene = scene;
     this.maskBlocked = scene.maskBlocked;
     if (!this.leafer) return;
 
-    if (scene.canvasId !== this.canvasId) {
-      this.canvasId = scene.canvasId;
+    // A shot's line cards are shown only while its dubbing is unfolded. They
+    // are hidden rather than taken away: what a folded shot keeps back is the
+    // same document, drawn without them.
+    const fold = useVoiceFoldStore.getState();
+    const folded = foldedLineVoiceNodeIds(scene.nodes, (key) =>
+      fold.isExpanded(scene.canvasId, key),
+    );
+    const shown: SceneState =
+      folded.size === 0
+        ? scene
+        : {
+            ...scene,
+            nodes: scene.nodes.filter((node) => !folded.has(node.id)),
+            edges: scene.edges.filter(
+              (edge) =>
+                !folded.has(edge.source.nodeId) &&
+                !folded.has(edge.target.nodeId),
+            ),
+          };
+
+    if (shown.canvasId !== this.canvasId) {
+      this.canvasId = shown.canvasId;
       this.clearScene();
     }
 
     // A palette is read while views are being built, so a switch has to happen
     // before them: everything already drawn was drawn in the old one and is
     // rebuilt below rather than patched in place.
-    applyCanvasTheme(scene.theme);
-    if (scene.theme !== this.lastTheme) {
-      this.lastTheme = scene.theme;
+    applyCanvasTheme(shown.theme);
+    if (shown.theme !== this.lastTheme) {
+      this.lastTheme = shown.theme;
       this.clearScene();
       // The workspace itself is painted by the canvas element rather than by a
       // view, so its background is taken by hand.
       this.leafer.set({ fill: canvasTheme.background });
     }
 
-    this.camera = scene.camera;
-    this.lastBackground = scene.background;
-    this.lastNodes = scene.nodes;
-    this.lastShowMinimap = scene.showMinimap;
+    this.camera = shown.camera;
+    this.lastBackground = shown.background;
+    this.lastNodes = shown.nodes;
+    this.lastShowMinimap = shown.showMinimap;
     this.lastGroups = new Map(
-      scene.groups.map((g) => [g.groupId, g.childNodeIds]),
+      shown.groups.map((g) => [g.groupId, g.childNodeIds]),
     );
     this.applyCamera();
-    this.grid.draw(scene.camera, scene.background);
+    this.grid.draw(shown.camera, shown.background);
 
-    const lowDetail = scene.camera.zoom < LOW_DETAIL_ZOOM;
-    const relatedNodes = scene.related ? new Set(scene.related.nodeIds) : null;
-    this.pickActive = scene.pick !== null;
+    const lowDetail = shown.camera.zoom < LOW_DETAIL_ZOOM;
+    const relatedNodes = shown.related ? new Set(shown.related.nodeIds) : null;
+    this.pickActive = shown.pick !== null;
     const seen = new Set<NodeId>();
-    for (const node of scene.nodes) {
+    for (const node of shown.nodes) {
       seen.add(node.id);
       const pickDimmed =
-        scene.pick !== null &&
-        node.id !== scene.pick.nodeId &&
-        !scene.pick.candidates.has(node.id);
-      const run = scene.runViews.get(node.id) ?? null;
+        shown.pick !== null &&
+        node.id !== shown.pick.nodeId &&
+        !shown.pick.candidates.has(node.id);
+      const run = shown.runViews.get(node.id) ?? null;
       const visual = {
-        selected: scene.selection.nodeIds.includes(node.id),
-        hovered: scene.hoveredNodeId === node.id,
+        selected: shown.selection.nodeIds.includes(node.id),
+        hovered: shown.hoveredNodeId === node.id,
         lowDetail,
         dimmed:
           pickDimmed ||
-          (scene.pick === null && relatedDimmed(relatedNodes, node.id)),
+          (shown.pick === null && relatedDimmed(relatedNodes, node.id)),
         run,
-        story: scene.storyLinks.get(node.id) ?? null,
-        freshness: scene.freshness.get(node.id) ?? null,
+        story: shown.storyLinks.get(node.id) ?? null,
+        freshness: shown.freshness.get(node.id) ?? null,
       };
       let view = this.nodeViews.get(node.id);
-      const media = mediaInfoForNode(node, scene.resources, scene.issues);
+      const media = mediaInfoForNode(node, shown.resources, shown.issues);
       const signature = mediaSignature(media);
-      const hideMask = scene.maskHidden.has(node.id);
+      const hideMask = shown.maskHidden.has(node.id);
       if (!view) {
         view = createNodeView(node, visual, media, hideMask);
         this.nodeLayer.add(view.group);
@@ -457,14 +493,14 @@ export class LeaferEditorController {
     this.syncHaloLoop();
 
     this.reconcileEdges(
-      scene,
-      scene.related ? new Set(scene.related.edgeIds) : null,
+      shown,
+      shown.related ? new Set(shown.related.edgeIds) : null,
     );
-    this.reconcileSelection(scene);
+    this.reconcileSelection(shown);
 
-    this.minimap.group.visible = scene.showMinimap;
-    if (scene.showMinimap) {
-      this.minimap.update(scene.nodes, scene.camera, this.size, minimapAccent);
+    this.minimap.group.visible = shown.showMinimap;
+    if (shown.showMinimap) {
+      this.minimap.update(shown.nodes, shown.camera, this.size, minimapAccent);
     }
 
     if (import.meta.env.DEV) {

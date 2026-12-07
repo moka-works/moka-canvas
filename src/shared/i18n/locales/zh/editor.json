@@ -1406,5 +1406,115 @@
     "history": "重拍这段影片的一个片段",
     "promptHistory": "为片段重拍修改这张卡的提示词",
     "toolLabel": "片段重拍"
+  },
+  "voiceRow": {
+    "summary_one": "配音 · {{count}} 个有台词的镜头",
+    "summary_other": "配音 · {{count}} 个有台词的镜头",
+    "recorded_one": "{{total}} 句中已录 {{count}} 句",
+    "recorded_other": "{{total}} 句中已录 {{count}} 句",
+    "longest": "最长 {{seconds}} 秒",
+    "missing_one": "{{count}} 句还没有录音",
+    "missing_other": "{{count}} 句还没有录音",
+    "stale_one": "{{count}} 句的台词在录音之后改过",
+    "stale_other": "{{count}} 句的台词在录音之后改过",
+    "expand": "展开逐句卡片",
+    "fold": "收起逐句卡片",
+    "cardLine": "第 {{number}} 句",
+    "cardModel": "由 {{model}} 朗读",
+    "deploymentModel": "本机默认的语音模型",
+    "history": "展开一个镜头的逐句配音卡",
+    "storyGone": "这块画布已经不再关联故事",
+    "cardsNotMade": "逐句配音卡未能创建"
+  },
+  "fit": {
+    "title": "时长与节奏",
+    "kind": {
+      "fit": "每句台词都放得进它所在的镜头。",
+      "sped": "台词最高以 {{speed}} 倍速放得进镜头。",
+      "overrun": "仍有一句超出镜头窗口 {{overMs}} 毫秒。",
+      "unmeasured": "有录音未能测出时长，将按镜头自身长度落轨，而不是猜一个时长。",
+      "missing_one": "{{count}} 句还没有录音。",
+      "missing_other": "{{count}} 句还没有录音。",
+      "unplaced": "这个镜头还没有画面，台词无处可放。"
+    },
+    "spedLine": "{{line}} —— 以 {{speed}} 倍速播放",
+    "overrunLine": "{{line}} —— 超出窗口 {{overMs}} 毫秒",
+    "suggested": "建议镜头时长 {{seconds}} 秒（当前 {{current}} 秒）",
+    "useSuggested": "采用建议镜头时长",
+    "keepsOverrun": "不会重拍也不会重新装配：这里只写镜头的时长，按旧时长拍出的视频会显示为已过期。保留超长也可以——装配会让这一句超出窗口，而不是把它剪掉。",
+    "applied": "镜头时长已设为 {{seconds}} 秒",
+    "staleVideo_one": "按旧时长拍摄的 {{count}} 张视频卡已过期",
+    "staleVideo_other": "按旧时长拍摄的 {{count}} 张视频卡已过期",
+    "history": "采用建议镜头时长",
+    "storyGone": "这块画布已经不再关联故事",
+    "nothingToFit": "没有需要调整的：没有任何已测量的台词比镜头更长",
+    "notWritten": "镜头时长未能写入"
+  },
+  "voice": {
+    "title": "朗读台词",
+    "entry": "配音",
+    "selectionLabel": "选中的卡片",
+    "entryLine": "这一句",
+    "entryShots": "选中的镜头",
+    "entryAct": "本幕",
+    "entryChapter": "本集",
+    "scope": {
+      "line": "这一句",
+      "act": "本幕",
+      "chapter": "本集",
+      "shots": "选中的镜头"
+    },
+    "modeTitle": "朗读哪些台词",
+    "mode": {
+      "missing": "只补缺失的",
+      "changed": "只读文字已变化的",
+      "all": "全部重读"
+    },
+    "modeAllNote_one": "全部重读会朗读 {{count}} 句，不逐句确认。",
+    "modeAllNote_other": "全部重读会朗读 {{count}} 句，不逐句确认。",
+    "lines_one": "{{count}} 句",
+    "lines_other": "{{count}} 句",
+    "references_one": "{{count}} 段参考录音",
+    "references_other": "{{count}} 段参考录音",
+    "skippedCurrent_one": "{{count}} 句已有当前录音，跳过",
+    "skippedCurrent_other": "{{count}} 句已有当前录音，跳过",
+    "skippedMissing_one": "{{count}} 句还没有录音，不在此模式内",
+    "skippedMissing_other": "{{count}} 句还没有录音，不在此模式内",
+    "groupTitle": "模型",
+    "groupDefault": "部署的默认模型",
+    "fallbackTitle": "解析器回退到了什么",
+    "fallback": {
+      "voice": "{{speaker}}：这句没有指定音色，由本机的语音设置朗读。",
+      "model": "{{speaker}}：本机没有模型 {{model}}，改由{{fallback}}朗读。",
+      "room": "故事室自己的语音模型",
+      "default": "部署的默认模型"
+    },
+    "unnamed": "未命名说话人",
+    "nothingToAsk": "这个范围里没有要朗读的台词。",
+    "confirm_one": "朗读 {{count}} 句",
+    "confirm_other": "朗读 {{count}} 句",
+    "cancel": "取消",
+    "starting": "正在开始…",
+    "refused": "批次被拒绝",
+    "lookFailed": "无法查看配音批次",
+    "cancelFailed": "无法停止配音批次",
+    "cardFailed": "录音已落盘，但对应卡片未能盖章",
+    "stop": "停止",
+    "stopping": "正在停止…",
+    "cancelNote": "停止不会撤回已经录好的部分。",
+    "staleNote": "朗读期间台词或音色已变化：这段录音只作为候选保留，不是故事的当前录音。",
+    "results": {
+      "title": "由 {{model}} 朗读"
+    },
+    "status": {
+      "pending": "等待中",
+      "succeeded": "已朗读",
+      "failed": "失败",
+      "cancelled": "已停止",
+      "stale": "已过期"
+    },
+    "history": {
+      "staleCandidate": "把过期录音保留为候选"
+    }
   }
 }

@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use axum::body::{to_bytes, Body, Bytes};
 use axum::extract::Path as Route;
 use axum::http::{header, HeaderMap, Request, StatusCode};
+use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
@@ -247,6 +248,11 @@ impl Harness {
     /// Creates the project a batch happens in, tells it one story, and answers
     /// with the directory a restart would open.
     async fn project(&self, name: &str) -> PathBuf {
+        self.project_with(name, story_document()).await
+    }
+
+    /// The same, for a story of the test's own making.
+    async fn project_with(&self, name: &str, story: Value) -> PathBuf {
         let created = self
             .send_json(
                 json_request(
@@ -268,13 +274,28 @@ impl Harness {
                 "/api/v1/projects/current/commands",
                 json!({
                     "expectedRevision": revision,
-                    "commands": [{ "type": "addStory", "story": story_document() }],
+                    "commands": [{ "type": "addStory", "story": story }],
                 }),
             ),
             StatusCode::OK,
         )
         .await;
         root
+    }
+
+    /// Writes one command into the document, as a room editing beside a batch
+    /// would.
+    async fn command(&self, command: Value) -> Value {
+        let revision = document_revision(&self.document().await);
+        self.send_json(
+            json_request(
+                "POST",
+                "/api/v1/projects/current/commands",
+                json!({ "expectedRevision": revision, "commands": [command] }),
+            ),
+            StatusCode::OK,
+        )
+        .await
     }
 
     async fn document(&self) -> Value {
@@ -446,6 +467,100 @@ fn story_document() -> Value {
 /// A batch of one kind, carrying the pieces given.
 fn batch(kind: &str, items: Vec<Value>) -> Value {
     json!({ "storyId": STORY, "kind": kind, "items": items })
+}
+
+/// A telling with one chapter, one act and two shots, each holding one line
+/// that has never been read aloud.
+fn story_with_lines() -> Value {
+    let shot = |id: &str, line_id: &str, text: &str| {
+        json!({
+            "id": id,
+            "title": id,
+            "shotSize": "wide",
+            "cameraMove": "pushIn",
+            "angle": "eyeLevel",
+            "content": "雨中的站台。",
+            "motion": "灯光一盏一盏亮起来。",
+            "dialogue": [{ "id": line_id, "speaker": "林", "text": text, "tone": "平静" }],
+            "durationMs": 2000,
+            "art": { "takes": [] },
+            "video": { "takes": [] }
+        })
+    };
+    json!({
+        "id": STORY,
+        "name": "雨夜列车",
+        "schemaVersion": 1,
+        "brief": {
+            "idea": "末班列车上，两个陌生人交换了各自要说的话。",
+            "totalDurationMs": 120000,
+            "aspect": "16:9",
+            "genre": "对白剧情",
+            "style": "现代都市风"
+        },
+        "chapters": [{
+            "id": "chapter-1",
+            "title": "第一章 站台",
+            "synopsis": "他在站台上等一班已经停运的列车。",
+            "targetDurationMs": 60000,
+            "acts": [{
+                "id": "act-1",
+                "title": "第 1 幕",
+                "summary": "站台上的灯一盏一盏亮起来。",
+                "characterIds": [],
+                "propIds": [],
+                "sound": { "music": "", "sfx": "" },
+                "keyframes": [
+                    shot("frame-1", "line-1", "车已经停运了。"),
+                    shot("frame-2", "line-2", "那我们走回去吧。"),
+                ],
+                "video": { "takes": [] }
+            }]
+        }],
+        "elements": [],
+        "shotGranularity": "act",
+        "createdAt": NOW,
+        "updatedAt": NOW,
+    })
+}
+
+/// One line of one shot, as a piece is aimed at it.
+fn line_voice_target(keyframe: &str, line: &str) -> Value {
+    json!({
+        "kind": "lineVoice",
+        "chapterId": "chapter-1",
+        "actId": "act-1",
+        "keyframeId": keyframe,
+        "lineId": line,
+    })
+}
+
+/// One line read aloud, with the voice the room's own planner sends.
+fn spoken(id: &str, keyframe: &str, line: &str, text: &str) -> Value {
+    let mut item = piece(id, line_voice_target(keyframe, line), "speech", text);
+    item["params"] = json!({ "voice": "alloy" });
+    item
+}
+
+/// What one shot's lines were read as, as the document holds them now.
+fn voices_of(document: &Value, keyframe: &str) -> Vec<Value> {
+    document["moka"]["stories"][0]["chapters"][0]["acts"][0]["keyframes"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|shot| shot["id"] == json!(keyframe))
+        .and_then(|shot| shot["voices"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// The takes one line of one shot holds.
+fn takes_of(document: &Value, keyframe: &str, line: &str) -> Vec<Value> {
+    voices_of(document, keyframe)
+        .into_iter()
+        .find(|voice| voice["lineId"] == json!(line))
+        .and_then(|voice| voice["slot"]["takes"].as_array().cloned())
+        .unwrap_or_default()
 }
 
 /// One piece, aimed at a slot of the kind its target names.
@@ -719,6 +834,47 @@ fn answering(recorded: Recorded, finished: Arc<AtomicBool>) -> Router {
             "/v1/videos/{reference}/content",
             get(|| async { ([(header::CONTENT_TYPE, "video/mp4")], SHOT.to_vec()) }),
         )
+}
+
+/// A provider that reads a line only when it is told to, so a test can look
+/// at what is asked while a line is still being read.
+fn speaking_when_told(recorded: Recorded, open: Arc<AtomicBool>) -> Router {
+    Router::new().route(
+        "/v1/audio/speech",
+        post(move |body: Bytes| {
+            let recorded = recorded.clone();
+            let open = Arc::clone(&open);
+            async move {
+                recorded.note(&body);
+                while !open.load(Ordering::SeqCst) {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+                ([(header::CONTENT_TYPE, "audio/wav")], speech(1))
+            }
+        }),
+    )
+}
+
+/// A provider that reads every line but one, which it refuses in its own
+/// words: one refusal is one line's bad luck.
+fn refusing_one_line() -> Router {
+    Router::new().route(
+        "/v1/audio/speech",
+        post(move |body: Bytes| async move {
+            let refused = serde_json::from_slice::<Value>(&body)
+                .ok()
+                .and_then(|asked| asked["input"].as_str().map(|text| text.contains("走回去")))
+                .unwrap_or(false);
+            if refused {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": { "message": "that line cannot be read" } })),
+                )
+                    .into_response();
+            }
+            ([(header::CONTENT_TYPE, "audio/wav")], speech(1)).into_response()
+        }),
+    )
 }
 
 /// A provider that paints the first picture, refuses the second, and paints
@@ -2076,4 +2232,375 @@ async fn only_the_records_whose_answers_were_read_in_are_forgotten() {
             StatusCode::NOT_FOUND,
         )
         .await;
+}
+
+// ---------------------------------------------------------------------------
+// One place of a story, one ask at a time
+// ---------------------------------------------------------------------------
+
+/// Waits until the stand-in provider has been asked what a test expects it to
+/// be asked, or gives up.
+async fn until_asked(recorded: &Recorded, count: usize) {
+    for _ in 0..200 {
+        if recorded.count() >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("the provider was never asked {count} times");
+}
+
+/// The same line asked for twice while the first ask is still out is one ask:
+/// the second rides the first's answer and pays for nothing.
+#[tokio::test]
+async fn the_same_line_asked_twice_is_answered_once() {
+    let tmp = TempDir::new().unwrap();
+    let harness = harness_at(&tmp);
+    let recorded = Recorded::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let provider = serve(speaking_when_told(recorded.clone(), Arc::clone(&open))).await;
+    harness
+        .configure(&provider, &[(SPEAKER, Capability::Speech)])
+        .await;
+    harness
+        .project_with("Story Attach", story_with_lines())
+        .await;
+
+    let asked = || {
+        batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经停运了。")],
+        )
+    };
+    let first = harness.start_ok(asked()).await;
+    let first_id = first["id"].as_str().unwrap().to_string();
+    assert!(
+        first["items"][0]["inputDigest"].is_string(),
+        "the piece carries the identity of what it asks: {first}"
+    );
+    until_asked(&recorded, 1).await;
+
+    let second = harness.start_ok(asked()).await;
+    let second_id = second["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        second["items"][0]["attachedTo"],
+        json!({ "jobId": first_id, "itemId": "line:1" }),
+        "{second}"
+    );
+    assert_eq!(second["items"][0]["blockedReason"], Value::Null, "{second}");
+
+    open.store(true, Ordering::SeqCst);
+    let settled_first = harness.settled(&first_id).await;
+    let settled_second = harness.settled(&second_id).await;
+    assert_eq!(settled_first["status"], "succeeded", "{settled_first}");
+    assert_eq!(settled_second["status"], "succeeded", "{settled_second}");
+    assert_eq!(recorded.count(), 1, "one line is read once");
+
+    // What the second piece brings home is the first's recording, and the
+    // story keeps one take of the line rather than two of the same file.
+    assert_eq!(
+        settled_second["items"][0]["assetIds"],
+        settled_first["items"][0]["assetIds"]
+    );
+    assert_eq!(settled_first["items"][0]["applied"], json!(true));
+    let document = harness.document().await;
+    let takes = takes_of(&document, "frame-1", "line-1");
+    assert_eq!(takes.len(), 1, "{document}");
+    assert_eq!(
+        takes[0]["assetIds"], settled_first["items"][0]["assetIds"],
+        "the story's current take is the recording that was paid for"
+    );
+}
+
+/// The same line asked for with other words waits behind the ask that holds
+/// it, says who holds it, and is not sent to the provider while that one runs.
+#[tokio::test]
+async fn a_line_asked_for_differently_waits_behind_the_one_reading_it() {
+    let tmp = TempDir::new().unwrap();
+    let harness = harness_at(&tmp);
+    let recorded = Recorded::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let provider = serve(speaking_when_told(recorded.clone(), Arc::clone(&open))).await;
+    harness
+        .configure(&provider, &[(SPEAKER, Capability::Speech)])
+        .await;
+    harness
+        .project_with("Story Blocked", story_with_lines())
+        .await;
+
+    let first = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经停运了。")],
+        ))
+        .await;
+    let first_id = first["id"].as_str().unwrap().to_string();
+    until_asked(&recorded, 1).await;
+
+    let second = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经开了。")],
+        ))
+        .await;
+    let second_id = second["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        second["items"][0]["blockedReason"],
+        json!("STORY_TARGET_BUSY"),
+        "{second}"
+    );
+    assert_eq!(
+        second["items"][0]["blockedBy"],
+        json!({ "jobId": first_id, "itemId": "line:1" }),
+        "{second}"
+    );
+
+    // While the first ask is out, the second has asked nothing of anybody.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(recorded.count(), 1, "the second line was not sent");
+    let waiting = harness.job(&second_id).await;
+    assert_eq!(waiting["items"][0]["status"], "queued", "{waiting}");
+
+    open.store(true, Ordering::SeqCst);
+    let settled_first = harness.settled(&first_id).await;
+    let settled_second = harness.settled(&second_id).await;
+    assert_eq!(settled_first["status"], "succeeded", "{settled_first}");
+    assert_eq!(settled_second["status"], "succeeded", "{settled_second}");
+    assert_eq!(recorded.count(), 2, "the second ask ran once its turn came");
+
+    // It was asked with words the story does not hold, so its recording is
+    // kept as a candidate and the story keeps the take it already had.
+    assert_eq!(settled_second["items"][0]["stale"], json!(true));
+    assert!(
+        settled_second["items"][0]["staleFields"]
+            .as_array()
+            .is_some_and(|fields| fields.contains(&json!("text"))),
+        "what moved is said: {settled_second}"
+    );
+    assert_ne!(settled_second["items"][0]["applied"], json!(true));
+    let document = harness.document().await;
+    let takes = takes_of(&document, "frame-1", "line-1");
+    assert_eq!(takes.len(), 1, "{document}");
+    assert_eq!(takes[0]["assetIds"], settled_first["items"][0]["assetIds"]);
+}
+
+/// The guard is per place: a line being read holds no other line, and the
+/// other line's batch runs beside it.
+#[tokio::test]
+async fn a_line_being_read_holds_no_other_line() {
+    let tmp = TempDir::new().unwrap();
+    let harness = harness_at(&tmp);
+    let recorded = Recorded::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let provider = serve(speaking_when_told(recorded.clone(), Arc::clone(&open))).await;
+    harness
+        .configure(&provider, &[(SPEAKER, Capability::Speech)])
+        .await;
+    harness
+        .project_with("Story Beside", story_with_lines())
+        .await;
+
+    let first = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经停运了。")],
+        ))
+        .await;
+    let first_id = first["id"].as_str().unwrap().to_string();
+    until_asked(&recorded, 1).await;
+
+    let second = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:2", "frame-2", "line-2", "那我们走回去吧。")],
+        ))
+        .await;
+    let second_id = second["id"].as_str().unwrap().to_string();
+    assert_eq!(second["items"][0]["blockedReason"], Value::Null, "{second}");
+    assert_eq!(second["items"][0]["attachedTo"], Value::Null, "{second}");
+
+    // Both asks are at the provider while neither has answered.
+    until_asked(&recorded, 2).await;
+
+    open.store(true, Ordering::SeqCst);
+    let settled_first = harness.settled(&first_id).await;
+    let settled_second = harness.settled(&second_id).await;
+    assert_eq!(settled_first["status"], "succeeded", "{settled_first}");
+    assert_eq!(settled_second["status"], "succeeded", "{settled_second}");
+    let document = harness.document().await;
+    assert_eq!(takes_of(&document, "frame-1", "line-1").len(), 1);
+    assert_eq!(takes_of(&document, "frame-2", "line-2").len(), 1);
+}
+
+/// A line rewritten while its recording was being made keeps the story as it
+/// was: the answer is recorded stale, with what moved, and never becomes the
+/// current take.
+#[tokio::test]
+async fn a_line_rewritten_while_it_is_read_is_recorded_stale() {
+    let tmp = TempDir::new().unwrap();
+    let harness = harness_at(&tmp);
+    let recorded = Recorded::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let provider = serve(speaking_when_told(recorded.clone(), Arc::clone(&open))).await;
+    harness
+        .configure(&provider, &[(SPEAKER, Capability::Speech)])
+        .await;
+    harness
+        .project_with("Story Stale", story_with_lines())
+        .await;
+
+    let job = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经停运了。")],
+        ))
+        .await;
+    let job_id = job["id"].as_str().unwrap().to_string();
+    until_asked(&recorded, 1).await;
+
+    // The reader rewrites the line while the recording is still being made.
+    harness
+        .command(json!({
+            "type": "updateStoryKeyframe",
+            "storyId": STORY,
+            "chapterId": "chapter-1",
+            "actId": "act-1",
+            "keyframeId": "frame-1",
+            "patch": {
+                "dialogue": [{
+                    "id": "line-1",
+                    "speaker": "林",
+                    "text": "车已经开了。",
+                    "tone": "平静"
+                }]
+            }
+        }))
+        .await;
+
+    open.store(true, Ordering::SeqCst);
+    let settled = harness.settled(&job_id).await;
+    assert_eq!(settled["status"], "succeeded", "{settled}");
+    let item = &settled["items"][0];
+    assert_eq!(item["stale"], json!(true), "{settled}");
+    assert!(
+        item["staleFields"]
+            .as_array()
+            .is_some_and(|fields| fields.contains(&json!("text"))),
+        "what moved is said: {settled}"
+    );
+    assert_ne!(item["applied"], json!(true), "{settled}");
+    assert!(
+        !item["assetIds"].as_array().unwrap().is_empty(),
+        "the recording is kept as a candidate: {settled}"
+    );
+
+    // The story keeps what it had, and the recording is on the shelf.
+    let document = harness.document().await;
+    assert!(
+        takes_of(&document, "frame-1", "line-1").is_empty(),
+        "{document}"
+    );
+    let asset_id = item["assetIds"][0].as_str().unwrap();
+    let filed = document["moka"]["resources"]["voice"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .any(|entry| entry["id"] == json!(asset_id));
+    assert!(filed, "the recording is on the shelf: {document}");
+}
+
+/// One line the provider refuses is that line's failure: the others are read,
+/// filed, and the refusal keeps what the provider said.
+#[tokio::test]
+async fn one_line_refused_leaves_the_others_read_and_filed() {
+    let tmp = TempDir::new().unwrap();
+    let harness = harness_at(&tmp);
+    let provider = serve(refusing_one_line()).await;
+    harness
+        .configure(&provider, &[(SPEAKER, Capability::Speech)])
+        .await;
+    harness
+        .project_with("Story Refused Line", story_with_lines())
+        .await;
+
+    let job = harness
+        .start_ok(batch(
+            "voice",
+            vec![
+                spoken("line:1", "frame-1", "line-1", "车已经停运了。"),
+                spoken("line:2", "frame-2", "line-2", "那我们走回去吧。"),
+            ],
+        ))
+        .await;
+    let job_id = job["id"].as_str().unwrap().to_string();
+
+    let settled = harness.settled(&job_id).await;
+    assert_eq!(settled["status"], "failed", "{settled}");
+    assert_eq!(settled["items"][0]["status"], "succeeded", "{settled}");
+    assert_eq!(settled["items"][0]["applied"], json!(true), "{settled}");
+    assert_eq!(settled["items"][1]["status"], "failed", "{settled}");
+    assert!(
+        settled["items"][1]["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("that line cannot be read"),
+        "the provider's own words are kept: {settled}"
+    );
+    assert!(settled["items"][1]["errorDetails"]["detail"].is_string());
+
+    // The line that was read is the story's current take; the refused one has
+    // no recording and no take.
+    let document = harness.document().await;
+    assert_eq!(takes_of(&document, "frame-1", "line-1").len(), 1);
+    assert!(takes_of(&document, "frame-2", "line-2").is_empty());
+}
+
+/// A cancelled batch gives its places back, so the next ask for the line is
+/// not left waiting behind a piece that will never answer.
+#[tokio::test]
+async fn a_cancelled_line_gives_its_place_back() {
+    let tmp = TempDir::new().unwrap();
+    let harness = harness_at(&tmp);
+    let recorded = Recorded::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let provider = serve(speaking_when_told(recorded.clone(), Arc::clone(&open))).await;
+    harness
+        .configure(&provider, &[(SPEAKER, Capability::Speech)])
+        .await;
+    harness
+        .project_with("Story Cancel Guard", story_with_lines())
+        .await;
+
+    let first = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经停运了。")],
+        ))
+        .await;
+    let first_id = first["id"].as_str().unwrap().to_string();
+    until_asked(&recorded, 1).await;
+
+    let (status, _) = harness.cancel(&first_id).await;
+    assert_eq!(status, StatusCode::OK);
+    // The provider answers what it was holding, and the piece that was asked
+    // for is already stopped: it ends cancelled rather than filed.
+    open.store(true, Ordering::SeqCst);
+    let settled_first = harness.settled(&first_id).await;
+    assert_eq!(settled_first["status"], "cancelled", "{settled_first}");
+
+    // A different ask for the same line: blocked if the place were still
+    // held, and asked at once because it is not.
+    let second = harness
+        .start_ok(batch(
+            "voice",
+            vec![spoken("line:1", "frame-1", "line-1", "车已经开了。")],
+        ))
+        .await;
+    let second_id = second["id"].as_str().unwrap().to_string();
+    assert_eq!(second["items"][0]["blockedReason"], Value::Null, "{second}");
+
+    let settled_second = harness.settled(&second_id).await;
+    assert_eq!(settled_second["status"], "succeeded", "{settled_second}");
+    assert_eq!(recorded.count(), 2, "the next ask was really made");
 }

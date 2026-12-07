@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::api::ApiState;
 use crate::domain::story::{
-    StoryAct, StoryAspect, StoryChapter, StoryDocument, StoryElement, StoryFilmRole, StoryKeyframe,
-    StoryPictureReference, StoryShotGranularity, StorySlot, StoryVoiceProfile, MAX_IMAGES_PER_ASK,
-    MAX_KEYFRAME_MS,
+    StoryAct, StoryAspect, StoryChapter, StoryDialogueLine, StoryDocument, StoryElement,
+    StoryFilmRole, StoryKeyframe, StoryPictureReference, StoryShotGranularity, StorySlot,
+    StoryVoiceProfile, MAX_IMAGES_PER_ASK, MAX_KEYFRAME_MS,
 };
 use crate::domain::MokaFile;
 use crate::prompts::{self, Prompt};
@@ -2257,6 +2257,83 @@ fn act_pieces<'a>(
 // The sound of an act
 // -----------------------------------------------------------------------------
 
+/// One line read aloud, as the room and the job guard both read it.
+///
+/// Built once here so that a batch's piece and the identity a job holds its
+/// target by are the same ask: the guard's submit-time check re-plans the line
+/// from the live document through this and compares it with what was planned,
+/// rather than through a second reading of the voice chain that could drift
+/// from the first.
+pub(crate) struct LineVoiceAsk {
+    /// The words the ask carries — the line itself, with no speaker's name
+    /// folded into it.
+    pub text: String,
+    /// The tone the line is read in, when it has one.
+    pub tone: Option<String>,
+    /// The voice the chain resolves to: the character, then the narrator, then
+    /// whatever the deployment answers with.
+    pub voice: StoryVoiceProfile,
+    /// The parameters the ask is sent with.
+    pub params: Value,
+    /// The recordings the ask travels with.
+    pub inputs: Vec<Value>,
+}
+
+/// What one line of one shot would be asked as, read from the story as it
+/// stands.
+pub(crate) fn line_voice_ask(
+    story: &StoryDocument,
+    act: &StoryAct,
+    line: &StoryDialogueLine,
+) -> LineVoiceAsk {
+    let voice = resolve_voice(story, line.character_id.as_deref(), &line.speaker);
+    // The reference travels as the item's input picture; a speech service
+    // takes no reference in its params, and a batch that named one there would
+    // be refused before it was sent.
+    let mut params = json!({});
+    if voice.reference_asset_id.is_none() && !voice.voice.trim().is_empty() {
+        params["voice"] = json!(voice.voice);
+    }
+    if let Some(rate) = voice.rate {
+        params["rate"] = json!(rate);
+    }
+    if let Some(pitch) = voice.pitch {
+        params["pitch"] = json!(pitch);
+    }
+    let tone = line
+        .tone
+        .as_deref()
+        .map(str::trim)
+        .filter(|tone| !tone.is_empty())
+        .map(str::to_string);
+    let instructions = [
+        act.summary.trim().to_string(),
+        tone.as_deref()
+            .map(|tone| format!("（{tone}）"))
+            .unwrap_or_default(),
+        voice.instructions.clone().unwrap_or_default(),
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" ");
+    if !instructions.is_empty() {
+        params["instructions"] = json!(instructions);
+    }
+    let inputs = voice
+        .reference_asset_id
+        .as_ref()
+        .map(|asset_id| vec![json!({"role": "reference", "assetId": asset_id})])
+        .unwrap_or_default();
+    LineVoiceAsk {
+        text: line.text.clone(),
+        tone,
+        voice,
+        params,
+        inputs,
+    }
+}
+
 pub(crate) fn plan_line_voices(
     story: &StoryDocument,
     chapter_id: &str,
@@ -2282,43 +2359,8 @@ pub(crate) fn plan_line_voices(
                     continue;
                 }
                 let line_id = line.id.clone().unwrap_or_else(crate::domain::new_id);
-                let voice = resolve_voice(story, line.character_id.as_deref(), &line.speaker);
-                let item_model = none_if_empty(model).or_else(|| none_if_empty(&voice.model));
-                // The reference travels as the item's input picture; a speech
-                // service takes no reference in its params, and a batch that
-                // named one there would be refused before it was sent.
-                let mut params = json!({});
-                if voice.reference_asset_id.is_none() && !voice.voice.trim().is_empty() {
-                    params["voice"] = json!(voice.voice);
-                }
-                if let Some(rate) = voice.rate {
-                    params["rate"] = json!(rate);
-                }
-                if let Some(pitch) = voice.pitch {
-                    params["pitch"] = json!(pitch);
-                }
-                let instructions = [
-                    act.summary.trim().to_string(),
-                    line.tone
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|tone| !tone.is_empty())
-                        .map(|tone| format!("（{tone}）"))
-                        .unwrap_or_default(),
-                    voice.instructions.clone().unwrap_or_default(),
-                ]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-                if !instructions.is_empty() {
-                    params["instructions"] = json!(instructions);
-                }
-                let inputs = voice
-                    .reference_asset_id
-                    .as_ref()
-                    .map(|asset_id| vec![json!({"role": "reference", "assetId": asset_id})])
-                    .unwrap_or_default();
+                let ask = line_voice_ask(story, act, line);
+                let item_model = none_if_empty(model).or_else(|| none_if_empty(&ask.voice.model));
                 if line.id.is_none() {
                     warnings.push(format!(
                         "line “{}” has no id yet; its take will be filed under a new one",
@@ -2340,10 +2382,10 @@ pub(crate) fn plan_line_voices(
                             "lineId": line_id,
                         }),
                         "speech",
-                        line.text.clone(),
+                        ask.text,
                         None,
-                        inputs,
-                        params,
+                        ask.inputs,
+                        ask.params,
                         Some(format!("{} line", keyframe.title)),
                         None,
                         None,
