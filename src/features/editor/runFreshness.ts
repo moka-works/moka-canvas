@@ -53,6 +53,51 @@ function assetIdOf(node: WorkflowNode): string | undefined {
     : undefined;
 }
 
+/**
+ * The files of every take set on a canvas, in part order, keyed by the set.
+ *
+ * A card that belongs to a take set asks for its siblings' files, and asking
+ * the canvas for them one card at a time reads the whole canvas once per card.
+ * A board projected from a long story holds hundreds of cards in sets, so the
+ * answer is read once per canvas and kept for as long as that canvas's nodes
+ * are the same array.
+ */
+const takeSetFiles = new WeakMap<WorkflowNode[], Map<string, string[]>>();
+
+function takeSetKey(link: StoryNodeLink): string | null {
+  const takeSet = link.takeSet;
+  if (takeSet === undefined) return null;
+  return `${link.storyId}\u0000${targetKey(link.target)}\u0000${takeSet.id}`;
+}
+
+function takeSetIndex(canvas: CanvasDocument): Map<string, string[]> {
+  const held = takeSetFiles.get(canvas.nodes);
+  if (held) return held;
+  const parts = new Map<string, { part: number; assetId: string }[]>();
+  for (const candidate of canvas.nodes) {
+    const link = candidate.story;
+    if (link === undefined || link.takeSet === undefined) continue;
+    const key = takeSetKey(link);
+    if (key === null) continue;
+    const assetId = assetIdOf(candidate);
+    if (assetId === undefined) continue;
+    const list = parts.get(key);
+    if (list) list.push({ part: link.takeSet.part ?? 0, assetId });
+    else parts.set(key, [{ part: link.takeSet.part ?? 0, assetId }]);
+  }
+  const index = new Map<string, string[]>();
+  for (const [key, list] of parts) {
+    index.set(
+      key,
+      list
+        .sort((one, other) => one.part - other.part)
+        .map((entry) => entry.assetId),
+    );
+  }
+  takeSetFiles.set(canvas.nodes, index);
+  return index;
+}
+
 function hasLegacyResult(node: WorkflowNode): boolean {
   if (assetIdOf(node) !== undefined) return true;
   if (node.kind === "extension") {
@@ -81,24 +126,12 @@ function linkedAssetIds(
   node: WorkflowNode,
   link: StoryNodeLink,
 ): string[] {
-  const takeSet = link.takeSet;
-  if (takeSet === undefined) {
+  const key = takeSetKey(link);
+  if (key === null) {
     const assetId = assetIdOf(node);
     return assetId === undefined ? [] : [assetId];
   }
-  return canvas.nodes
-    .filter(
-      (candidate) =>
-        candidate.story?.storyId === link.storyId &&
-        targetKey(candidate.story.target) === targetKey(link.target) &&
-        candidate.story.takeSet?.id === takeSet.id,
-    )
-    .sort(
-      (one, other) =>
-        (one.story?.takeSet?.part ?? 0) - (other.story?.takeSet?.part ?? 0),
-    )
-    .map(assetIdOf)
-    .filter((assetId): assetId is string => assetId !== undefined);
+  return takeSetIndex(canvas).get(key) ?? [];
 }
 
 /** Archive comparison is deliberately independent of both input stalenesses. */

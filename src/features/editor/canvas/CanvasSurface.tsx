@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
-import type { CanvasDocument, NodeId } from "../../../shared/domain";
+import type {
+  CanvasDocument,
+  MokaFile,
+  NodeId,
+  WorkflowNode,
+} from "../../../shared/domain";
 import { i18n } from "../../../shared/i18n";
 import type {
   ControllerCallbacks,
@@ -40,6 +45,68 @@ import { freshnessVisual, type NodeFreshnessVisual } from "./freshnessVisual";
 
 /** How often words arriving from a run may redraw the scene, at the most. */
 const RUN_REDRAW_MS = 100;
+
+/**
+ * What a card shows of its story link and its freshness.
+ *
+ * Both are read against the whole story and the whole canvas, so a board
+ * projected from a long story pays for them once per card per redraw — and a
+ * redraw happens for every hover. They only change when the card, the story or
+ * the server's digest for that card changes, so the answer is kept until one
+ * of those does.
+ */
+interface DerivedCard {
+  node: WorkflowNode;
+  digest: string | undefined;
+  drift: boolean;
+  story: NodeStoryVisual | null;
+  fresh: NodeFreshnessVisual | null;
+}
+
+const derivedCards = new WeakMap<
+  WorkflowNode[],
+  { stories: MokaFile["stories"]; cards: Map<NodeId, DerivedCard> }
+>();
+
+function deriveCard(
+  moka: MokaFile,
+  canvas: CanvasDocument,
+  node: WorkflowNode,
+  digest: string | undefined,
+  drift: boolean,
+): DerivedCard {
+  let held = derivedCards.get(canvas.nodes);
+  if (!held || held.stories !== moka.stories) {
+    held = { stories: moka.stories, cards: new Map() };
+    derivedCards.set(canvas.nodes, held);
+  }
+  const previous = held.cards.get(node.id);
+  if (
+    previous !== undefined &&
+    previous.node === node &&
+    previous.digest === digest &&
+    previous.drift === drift
+  ) {
+    return previous;
+  }
+  const derived: DerivedCard = {
+    node,
+    digest,
+    drift,
+    story: storyLinkVisual(moka, node.story),
+    fresh: freshnessVisual(
+      nodeFreshness({
+        moka,
+        canvas,
+        node,
+        currentDigest: digest,
+        storyDrift: drift,
+      }),
+    ),
+  };
+  held.cards.set(node.id, derived);
+  return derived;
+}
 
 function activeCanvas(): CanvasDocument | null {
   const { moka, activeCanvasId } = useProjectStore.getState();
@@ -238,18 +305,15 @@ export function CanvasSurface() {
           // One revision check for the whole canvas rather than one per card.
           const digests = currentRunDigests(canvas.id);
           for (const node of sceneNodes) {
-            const visual = storyLinkVisual(moka, node.story);
-            if (visual) storyLinks.set(node.id, visual);
-            const current = freshnessVisual(
-              nodeFreshness({
-                moka,
-                canvas,
-                node,
-                currentDigest: digests?.[node.id],
-                storyDrift: drift.has(node.id),
-              }),
+            const derived = deriveCard(
+              moka,
+              canvas,
+              node,
+              digests?.[node.id],
+              drift.has(node.id),
             );
-            if (current) freshness.set(node.id, current);
+            if (derived.story) storyLinks.set(node.id, derived.story);
+            if (derived.fresh) freshness.set(node.id, derived.fresh);
           }
         }
         instance.render({

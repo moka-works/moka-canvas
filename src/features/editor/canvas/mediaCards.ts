@@ -56,25 +56,50 @@ export function formatDuration(ms: number | undefined): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/**
+ * One lookup per registry rather than one per question.
+ *
+ * Every card on a board asks after its own file, and a project may hold
+ * thousands of them; the registry is only rebuilt when it is replaced, so the
+ * answer is kept for as long as that registry is the same object.
+ */
+const resourceIndexes = new WeakMap<
+  MokaFile["resources"],
+  Map<AssetId, ResourceEntry>
+>();
+
 /** Flattens the registry into an id → entry lookup. */
 export function buildResourceIndex(
   moka: MokaFile,
 ): Map<AssetId, ResourceEntry> {
+  const held = resourceIndexes.get(moka.resources);
+  if (held) return held;
   const index = new Map<AssetId, ResourceEntry>();
   for (const entries of Object.values(moka.resources)) {
     for (const entry of entries) index.set(entry.id, entry);
   }
+  resourceIndexes.set(moka.resources, index);
   return index;
 }
+
+const issueIndexes = new WeakMap<
+  SelfCheckReport,
+  Map<AssetId, Exclude<MediaState, "ready">>
+>();
+const noIssues = new Map<AssetId, Exclude<MediaState, "ready">>();
 
 /** assetId → issue reason for everything the open-time self-check flagged. */
 export function buildIssueIndex(
   selfCheck: SelfCheckReport | null,
 ): Map<AssetId, Exclude<MediaState, "ready">> {
+  if (selfCheck === null) return noIssues;
+  const held = issueIndexes.get(selfCheck);
+  if (held) return held;
   const index = new Map<AssetId, Exclude<MediaState, "ready">>();
   for (const issue of selfCheck?.issues ?? []) {
     index.set(issue.assetId, issue.reason);
   }
+  issueIndexes.set(selfCheck, index);
   return index;
 }
 
