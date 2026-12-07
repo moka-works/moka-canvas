@@ -24,10 +24,10 @@ import { SHELF_KINDS, heldLens } from "./shelfFilter";
  *
  * What the column lists is what the board being looked at holds by default,
  * with the kind counts read the same way; the scope toggle turns it over to
- * every file the project does. Files brought in and placed nowhere wait in the
- * tray above the list, where each one can be put on this board with one press —
- * a file is only filed when it is imported, never carded onto a board behind
- * the reader's back.
+ * every file the project does. A file is only filed when it is imported, never
+ * carded onto a board behind the reader's back — so an import turns the scope
+ * over too, where the new file sits among the project's other files and the
+ * files not on this board offer one press to add them.
  */
 
 /** Reads a file chosen on the shelf in the inspector beside the canvas. */
@@ -51,9 +51,9 @@ function fromTheProject() {
 }
 
 /**
- * The tray's own offer: a file waiting for a place lands on this board as a
- * card, in the middle of the view, the same way an insert from the picker
- * lands — one press rather than a drag for the common case.
+ * The offer a file not on this board carries: one press lands it on the board
+ * as a card, in the middle of the view, the same way an insert from the picker
+ * lands — a press rather than a drag for the common case.
  */
 function AddToCanvasAction({ entry }: { entry: ResourceEntry }) {
   const { t } = useTranslation();
@@ -121,18 +121,21 @@ export function AssetsPanel() {
         kinds={SHELF_KINDS}
         lens={onlyBoard ? heldLens(held) : undefined}
         onFocusClear={forgetFocusedAsset}
+        onImported={() => {
+          // A newly filed file is not on this board, and a board-only list
+          // would leave it invisible: turn the column over so the import can
+          // be seen and placed.
+          if (onlyBoard) setOnlyBoard(false);
+        }}
         onKindChange={chooseKind}
         onSelect={inspectOnShelf}
         roomLayout
-        selectedId={inspected}
-        unplaced={
-          onlyBoard
-            ? {
-                titleKey: "assets:shelf.unplaced",
-                action: (entry) => <AddToCanvasAction entry={entry} />,
-              }
-            : undefined
+        rowExtras={(entry) =>
+          !onlyBoard && !held.has(entry.id) ? (
+            <AddToCanvasAction entry={entry} />
+          ) : null
         }
+        selectedId={inspected}
       />
     </div>
   );

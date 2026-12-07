@@ -269,6 +269,9 @@ describe("the file the shelf was asked about", () => {
 
   it("reads a file of words out of the file itself", async () => {
     await openShelf();
+    // The words are the project's, not this board's: the scope is turned over
+    // so the shelf lists them.
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
     fireEvent.click(screen.getByTestId("asset-kind-text"));
 
     const row = document.querySelector<HTMLElement>(".resource-row");
@@ -295,6 +298,7 @@ describe("the file the shelf was asked about", () => {
           statusText: "Service Unavailable",
         }),
     });
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
     fireEvent.click(screen.getByTestId("asset-kind-text"));
 
     const row = document.querySelector<HTMLElement>(".resource-row");

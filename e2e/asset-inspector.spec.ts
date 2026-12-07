@@ -106,26 +106,31 @@ test("the shelf reads this canvas alone until its scope is turned over", async (
   await createProject(page, join(home, "project"), "Asset Scope");
   await showAssets(page);
 
-  // An import files the picture without carding it, so this board still uses
-  // none — and the count says so.
-  await importFile(page, "still.png", TINY_PNG, "image/png");
   const scope = page.getByTestId("shelf-only-board");
   const imageCount = page.getByTestId("asset-kind-image").locator("span");
   await expect(scope).toBeChecked();
-  await expect(imageCount).toHaveText("0");
-  await expect(page.getByTestId("shelf-tray")).toContainText("still.png");
 
-  // Turned over, the whole project's pictures are listed and counted, and the
-  // waiting tray has nothing left to say above them.
-  await scope.uncheck();
+  // An import files the picture without carding it: the column turns over to
+  // the project so the new file can be seen, and the count reads the project.
+  await importFile(page, "still.png", TINY_PNG, "image/png");
+  await expect(scope).not.toBeChecked();
   await expect(imageCount).toHaveText("1");
-  await expect(page.getByTestId("shelf-tray")).toHaveCount(0);
   await expect(rowOf(page, "still.png")).toBeVisible();
 
-  // Back to this canvas: the picture waits again rather than counting.
+  // Back to this canvas: the board uses no picture, so none is listed or
+  // counted — a board-only list carries nothing from the rest of the project.
   await scope.check();
   await expect(imageCount).toHaveText("0");
-  await expect(page.getByTestId("shelf-tray")).toContainText("still.png");
+  await expect(rowOf(page, "still.png")).toHaveCount(0);
+
+  // Turned over, the whole project's pictures are listed and counted, and the
+  // row offers the way onto this board.
+  await scope.uncheck();
+  await expect(imageCount).toHaveText("1");
+  await expect(rowOf(page, "still.png")).toBeVisible();
+  await expect(
+    rowOf(page, "still.png").getByTestId("shelf-add-to-canvas"),
+  ).toBeVisible();
 
   forgetHome(home);
 });

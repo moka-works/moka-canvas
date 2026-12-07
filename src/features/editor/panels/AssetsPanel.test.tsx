@@ -130,13 +130,12 @@ describe("the board's shelf, one kind at a time", () => {
     openShelf(buildShelfMokaFile());
     expect(listed()).toEqual(["lake.png"]);
 
-    // A file no card holds is not this board's material: the text waits in the
-    // tray for a place rather than standing in the list.
+    // A file no card holds is not this board's material: the text is left out
+    // rather than standing in a board-only list.
     showKind("text");
     expect(listed()).toEqual([]);
-    expect(screen.getByTestId("shelf-tray").textContent).toContain(
-      "opening-lines.md",
-    );
+    expect(rowsShown()).toEqual([]);
+    expect(screen.getByText(/This board uses no text files yet/)).toBeTruthy();
 
     showKind("audio");
     expect(listed()).toEqual([]);
@@ -154,7 +153,9 @@ describe("the board's shelf, one kind at a time", () => {
     expect(scope.checked).toBe(true);
     expect(listed()).toEqual(["lake.png"]);
     expect(countOf("image")).toBe("1");
-    expect(screen.getByTestId("shelf-tray").textContent).toContain("dawn.png");
+    // The waiting picture belongs to the project, not this board: a board-only
+    // list leaves it out rather than carrying it above the list.
+    expect(rowsShown()).toEqual(["lake.png"]);
 
     fireEvent.click(scope);
     expect(listed()).toEqual(["lake.png", "dawn.png"]);
@@ -171,9 +172,7 @@ describe("the board's shelf, one kind at a time", () => {
     fireEvent.click(scope);
     expect(listed()).toEqual([]);
     expect(countOf("text")).toBe("0");
-    expect(screen.getByTestId("shelf-tray").textContent).toContain(
-      "opening-lines.md",
-    );
+    expect(rowsShown()).toEqual([]);
   });
 
   it("switches its list with the board being looked at", () => {
@@ -189,14 +188,18 @@ describe("the board's shelf, one kind at a time", () => {
     expect(listed()).toEqual([]);
   });
 
-  it("puts a waiting file on this board from the tray", async () => {
+  it("puts a file not on this board on it from the whole-project list", async () => {
     const moka = withSecondPicture(buildShelfMokaFile());
     openShelf(moka);
-    const tray = screen.getByTestId("shelf-tray");
-    expect(tray.textContent).toContain("dawn.png");
+    // The waiting picture is out of the board-only list; turning the scope
+    // over shows it among the project's files, with the way onto this board.
     expect(listed()).toEqual(["lake.png"]);
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
+    expect(listed()).toEqual(["lake.png", "dawn.png"]);
+    const actions = screen.getAllByTestId("shelf-add-to-canvas");
+    expect(actions).toHaveLength(1);
 
-    fireEvent.click(tray.querySelector('[data-testid="shelf-add-to-canvas"]')!);
+    fireEvent.click(actions[0]!);
     await waitFor(() => {
       const canvas = useProjectStore.getState().moka?.canvas[0];
       expect(
@@ -206,8 +209,8 @@ describe("the board's shelf, one kind at a time", () => {
         ),
       ).toBe(true);
     });
-    // It is the board's material now: out of the tray, in the list.
-    expect(screen.queryByTestId("shelf-tray")).toBeNull();
+    // It is the board's material now: the row no longer offers to add it.
+    expect(screen.queryByTestId("shelf-add-to-canvas")).toBeNull();
     expect(listed()).toEqual(["lake.png", "dawn.png"]);
   });
 
@@ -306,13 +309,14 @@ describe("the board's shelf, one kind at a time", () => {
 
   it("asks for every word chosen on the shelf", () => {
     openShelf(withSecondPicture(buildShelfMokaFile()));
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
     fireEvent.click(screen.getByTestId("shelf-tag-dusk"));
-    // The waiting file answers the word as the list does — and waits above it.
-    expect(rowsShown()).toEqual(["dawn.png", "lake.png"]);
+    // The whole-project list answers the word across every file it holds.
+    expect(rowsShown()).toEqual(["lake.png", "dawn.png"]);
     fireEvent.click(screen.getByTestId("shelf-tag-lake"));
     expect(rowsShown()).toEqual(["lake.png"]);
     fireEvent.click(screen.getByTestId("shelf-clear"));
-    expect(rowsShown()).toEqual(["dawn.png", "lake.png"]);
+    expect(rowsShown()).toEqual(["lake.png", "dawn.png"]);
   });
 
   it("keeps only the files marked to hand", () => {
@@ -344,6 +348,9 @@ describe("the board's shelf, one kind at a time", () => {
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
     openShelf(moka);
+    // The reading is the project's, not this board's: the scope is turned over
+    // so the shelf can be asked about the whole project.
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
     showKind("audio");
     expect(rowsShown()).toEqual(["reading.wav"]);
     // A sound is filed as either music or a voice, so the audio tab is two
@@ -367,6 +374,7 @@ describe("the board's shelf, one kind at a time", () => {
   it("writes a keeper mark onto the shelf and keeps the list in step", async () => {
     const moka = openShelf(buildShelfMokaFile());
     const text = moka.resources.texts[0] as ResourceEntry;
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
     showKind("text");
     fetchMock.mockImplementation((_input, init) => {
       const edit = JSON.parse(String(init?.body)) as Partial<ResourceEntry>;
@@ -396,6 +404,7 @@ describe("the board's shelf, one kind at a time", () => {
   it("refiles an entry with the words and note written on its row", async () => {
     const moka = openShelf(buildShelfMokaFile());
     const text = moka.resources.texts[0] as ResourceEntry;
+    fireEvent.click(screen.getByTestId("shelf-only-board"));
     showKind("text");
     fetchMock.mockImplementation((_input, init) => {
       const edit = JSON.parse(String(init?.body)) as Partial<ResourceEntry>;

@@ -182,29 +182,31 @@ test("a project's files are read whole in one room and placed from the rooms tha
     timeout: 10_000,
   });
   await showAssets(page);
-  const tray = page.getByTestId("shelf-tray");
-  await expect(tray).toContainText("Imported, not placed · 2");
-  await expect(tray).toContainText("still.png");
-  await expect(tray).toContainText("plate.png");
+  const scope = page.getByTestId("shelf-only-board");
+  await expect(scope).toBeChecked();
+  // The board holds nothing, so its own list is empty: the files are the
+  // project's until they are placed.
   await expect(placedList(page)).toHaveCount(0);
 
-  // One press lands a waiting file on the board as a card, and the file leaves
-  // the tray for the board's own list.
+  // Turned over to the project, each file not on the board offers one press to
+  // land it as a card.
+  await scope.uncheck();
+  await expect(placedList(page)).toContainText("still.png");
+  await expect(placedList(page)).toContainText("plate.png");
   const hint = page.getByTestId("canvas-host").locator(".editor-canvas-hint");
-  await tray
+  await page
     .getByRole("button", { name: "Add still.png to the canvas" })
     .click();
   await expect(hint).toHaveText("1 nodes · 0 edges");
-  await expect(tray.getByText("still.png")).toHaveCount(0);
   await expect(placedList(page)).toContainText("still.png");
 
-  // The second picture follows, so nothing is left waiting and the board holds
-  // both cards.
-  await tray
+  // The second picture follows, so the board holds both cards and neither row
+  // offers to add it again.
+  await page
     .getByRole("button", { name: "Add plate.png to the canvas" })
     .click();
   await expect(hint).toHaveText("2 nodes · 0 edges");
-  await expect(page.getByTestId("shelf-tray")).toHaveCount(0);
+  await expect(page.getByTestId("shelf-add-to-canvas")).toHaveCount(0);
 
   // Back in the files room, the picture says where it is used, and the use is
   // a door to the board: the card framed and chosen.
@@ -323,8 +325,8 @@ test("the unused view sweeps what nothing holds after a confirmation", async ({
     timeout: 10_000,
   });
   await showAssets(page);
+  await page.getByTestId("shelf-only-board").uncheck();
   await page
-    .getByTestId("shelf-tray")
     .getByRole("button", { name: "Add kept.png to the canvas" })
     .click();
   await openAssetsRoom(page);
