@@ -10,7 +10,7 @@ use crate::domain::{
     ProjectMetadata, ResourceEntry, ResourceRegistry, RunRecord, RunStatus, SelfCheckIssue,
     SelfCheckNodeRef, SelfCheckReason, SelfCheckReport, MOKA_FILE_VERSION,
 };
-use crate::project::codec::{decode_moka_file, encode_moka_file};
+use crate::project::codec::{decode_moka_file_with_report, encode_moka_file, FormatDropReport};
 use crate::project::{
     AssetChange, AssetFile, AssetShelfEdit, ByteRange, ClearedAssets, CreateProject, FiledAsset,
     OpenProject, PackageReport, PackageScope, ProjectError, ProjectStore, SaveResult, StagedAsset,
@@ -63,6 +63,7 @@ struct OpenState {
     verified_against: std::collections::BTreeMap<String, String>,
     /// Whether that read has finished — true when there was nothing to read.
     self_check_verified: bool,
+    format_report: FormatDropReport,
     /// Which open this state belongs to; the read carries the same number.
     open_token: u64,
 }
@@ -142,7 +143,13 @@ impl ProjectRegistry {
             .and_then(|m| m.modified())
             .ok();
         let revision = moka.metadata.revision;
-        Ok(self.publish(root.to_path_buf(), moka, revision, stamp))
+        Ok(self.publish(
+            root.to_path_buf(),
+            moka,
+            revision,
+            stamp,
+            FormatDropReport::default(),
+        ))
     }
 
     /// Opens the project `entry` names: its directory, or a `.moka` file
@@ -167,7 +174,7 @@ impl ProjectRegistry {
         // sweep is for work a dead process left behind, so it must not run
         // again on a project this process itself is driving.
         let known = self.knows_root(&root);
-        let (moka, stamp) = FsProjectStore::load_from_disk(&self.config, &root)?;
+        let (moka, stamp, format_report) = FsProjectStore::load_from_disk(&self.config, &root)?;
         FsProjectStore::clean_tmp(&root);
         // A project made before saves asked where to go has no output folder
         // yet, and the save dialogs open at it: made here rather than left to
@@ -178,7 +185,7 @@ impl ProjectRegistry {
             FsProjectStore::sweep_interrupted_story_jobs(&root);
         }
         let revision = moka.metadata.revision;
-        Ok(self.publish(root, moka, revision, stamp))
+        Ok(self.publish(root, moka, revision, stamp, format_report))
     }
 
     /// Brings a package in and opens what it carried.
@@ -254,6 +261,7 @@ impl ProjectRegistry {
         moka: MokaFile,
         revision: i32,
         stamp: Option<std::time::SystemTime>,
+        format_report: FormatDropReport,
     ) -> (Arc<FsProjectStore>, OpenProject) {
         let id = moka.metadata.id.clone();
         let mut open = self.open.lock().expect("store poisoned");
@@ -262,7 +270,7 @@ impl ProjectRegistry {
             .get(&id)
             .cloned()
             .unwrap_or_else(|| Arc::new(FsProjectStore::new(Arc::clone(&self.config))));
-        let opened = store.publish(root, moka, revision, stamp);
+        let opened = store.publish(root, moka, revision, stamp, format_report);
         open.by_id.insert(id.clone(), Arc::clone(&store));
         open.current = Some(id);
         (store, opened)
@@ -673,7 +681,7 @@ impl FsProjectStore {
     fn load_from_disk(
         config: &AppConfig,
         root: &Path,
-    ) -> Result<(MokaFile, Option<std::time::SystemTime>), ProjectError> {
+    ) -> Result<(MokaFile, Option<std::time::SystemTime>, FormatDropReport), ProjectError> {
         let path = Self::moka_path(root);
         let bytes = std::fs::read(&path).map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
@@ -691,9 +699,9 @@ impl FsProjectStore {
                 "canvas.moka exceeds the configured size limit",
             ));
         }
-        let moka = decode_moka_file(&bytes)?;
+        let (moka, format_report) = decode_moka_file_with_report(&bytes)?;
         let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-        Ok((moka, stamp))
+        Ok((moka, stamp, format_report))
     }
 
     /// What the sizes alone say about the project's files, and what is left to read.
@@ -755,6 +763,7 @@ impl FsProjectStore {
         moka: MokaFile,
         revision: i32,
         stamp: Option<std::time::SystemTime>,
+        format_report: FormatDropReport,
     ) -> OpenProject {
         let (report, jobs) = Self::stat_check(&root, &moka);
         let verified = jobs.is_empty();
@@ -773,6 +782,7 @@ impl FsProjectStore {
                 self_check: report.clone(),
                 verified_against: std::collections::BTreeMap::new(),
                 self_check_verified: verified,
+                format_report: format_report.clone(),
                 open_token: token,
             });
         }
@@ -784,6 +794,7 @@ impl FsProjectStore {
             moka,
             self_check: report,
             self_check_verified: verified,
+            format_report,
         }
     }
 
@@ -1195,6 +1206,7 @@ impl ProjectStore for FsProjectStore {
                 moka: state.moka.clone(),
                 self_check: state.self_check.clone(),
                 self_check_verified: state.self_check_verified,
+                format_report: state.format_report.clone(),
             }
         }))
     }

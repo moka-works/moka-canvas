@@ -470,6 +470,41 @@ describe("document commands", () => {
     );
   });
 
+  it("keeps reserved node fields unchanged by a whole-data patch and its undo", () => {
+    const moka = buildGoldenMokaFile();
+    const canvasId = moka.canvas[0].id;
+    const node = createNode("image", { x: 800, y: 200 });
+    node.story = {
+      storyId: "story-1",
+      target: { kind: "element", elementId: "hero", view: "main" },
+      mode: "draft",
+    };
+    node.run = { digest: "input-before", at: "2026-01-01T00:00:00.000Z" };
+    node.runDismissed = "input-dismissed";
+    const added = apply(moka, { type: "addNode", canvasId, node }).next;
+    const changed = apply(added, {
+      type: "updateNode",
+      canvasId,
+      nodeId: node.id,
+      // Simulate an untrusted wire payload: the public NodePatch type has no
+      // story/run/runDismissed keys, and the command must ignore forged ones.
+      patch: {
+        data: { assetId: "asset-new" },
+        story: undefined,
+        run: { digest: "forged", at: "forged" },
+        runDismissed: "forged",
+      } as never,
+    });
+    const held = changed.next.canvas[0].nodes.find((n) => n.id === node.id)!;
+    expect(held.data).toEqual({ assetId: "asset-new" });
+    expect(held.story).toEqual(node.story);
+    expect(held.run).toEqual(node.run);
+    expect(held.runDismissed).toBe(node.runDismissed);
+
+    const undone = apply(changed.next, ...changed.inverse).next;
+    expect(undone.canvas[0].nodes.find((n) => n.id === node.id)).toEqual(node);
+  });
+
   it("moves nodes and restores positions via inverse", () => {
     const moka = buildGoldenMokaFile();
     const canvasId = moka.canvas[0].id;
@@ -914,6 +949,29 @@ describe("conversations a canvas carries", () => {
     expect(validateCanvas(canvas).map((issue) => issue.message)).toEqual([
       `Session "Too long" exceeds the message limit (${MAX_ASSISTANT_MESSAGES_PER_SESSION})`,
     ]);
+  });
+});
+
+describe("the native script controller", () => {
+  it("requires its story and has only an optional source-text input", () => {
+    expect(() => createNode("script", { x: 0, y: 0 })).toThrow(/story/i);
+    const node = createNode(
+      "script",
+      { x: 0, y: 0 },
+      { storyId: "story-1", generate: true },
+    );
+    expect(node.data).toEqual({ storyId: "story-1" });
+    expect(node.ports).toEqual([
+      expect.objectContaining({
+        id: "source",
+        direction: "input",
+        dataTypes: ["text"],
+        required: false,
+      }),
+    ]);
+    expect(node.ports.some((port) => port.direction === "output")).toBe(false);
+    expect(generationCapabilityFor(node.kind)).toBeNull();
+    expect(executorKeyForNode(node)).toBeNull();
   });
 });
 

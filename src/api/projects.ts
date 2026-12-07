@@ -1,9 +1,14 @@
 import type {
+  CanvasDecodeIssue,
+  CanvasDecodeReport,
   DocumentCommand,
   MokaFile,
   SelfCheckReport,
 } from "../shared/domain";
 import { http } from "./client";
+
+export type FormatDropIssue = CanvasDecodeIssue;
+export type FormatDropReport = CanvasDecodeReport;
 
 export interface OpenProjectResult {
   root: string;
@@ -15,6 +20,7 @@ export interface OpenProjectResult {
    * change looks like — and `selfCheck()` is how the rest arrives.
    */
   selfCheckVerified: boolean;
+  formatReport?: FormatDropReport;
 }
 
 /** The open project's file check on its own, and whether it is finished. */

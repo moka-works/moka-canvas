@@ -336,6 +336,7 @@ fn title_for(kind: NodeKind) -> String {
         NodeKind::Image => "Image",
         NodeKind::Audio => "Audio",
         NodeKind::Video => "Video",
+        NodeKind::Script => "Script",
         NodeKind::Operation => "Operation",
         NodeKind::Group => "Group",
         NodeKind::Export => "Export",
@@ -774,4 +775,101 @@ pub async fn effect(
         }),
         ..ToolOutcome::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::commands::apply_commands;
+    use crate::domain::{
+        CanvasDocument, ProjectMetadata, ResourceRegistry, RunStamp, MOKA_FILE_VERSION,
+    };
+
+    fn project(node: Option<WorkflowNode>) -> MokaFile {
+        let mut canvas = CanvasDocument::empty("canvas-1".into(), "Canvas".into());
+        canvas.story_id = Some("story-1".into());
+        canvas.nodes.extend(node);
+        let now = now_iso();
+        MokaFile {
+            version: MOKA_FILE_VERSION.into(),
+            metadata: ProjectMetadata {
+                id: "project-1".into(),
+                name: "Project".into(),
+                description: None,
+                cover_path: None,
+                revision: 1,
+                created_at: now.clone(),
+                updated_at: now,
+            },
+            resources: ResourceRegistry::default(),
+            folders: None,
+            timelines: None,
+            stories: None,
+            director_scenes: None,
+            canvas: vec![canvas],
+        }
+    }
+
+    #[test]
+    fn generic_add_cannot_make_a_script_or_forge_reserved_fields() {
+        let moka = project(None);
+        let input = json!({"canvasId": "canvas-1", "kind": "script", "storyId": "story-1"});
+        let args = Args::new("canvas.add_node", &input).unwrap();
+        assert!(add_node(&moka, &args).is_err());
+
+        let input = json!({
+            "canvasId": "canvas-1",
+            "kind": "image",
+            "story": {"storyId": "story-1"},
+            "run": {"digest": "forged", "at": "now"},
+            "runDismissed": "forged"
+        });
+        let args = Args::new("canvas.add_node", &input).unwrap();
+        let outcome = add_node(&moka, &args).unwrap();
+        let DocumentCommand::AddNode { node, .. } = &outcome.commands[0] else {
+            panic!("add_node returned another command");
+        };
+        assert!(node.story.is_none());
+        assert!(node.run.is_none());
+        assert!(node.run_dismissed.is_none());
+    }
+
+    #[test]
+    fn generic_update_cannot_clear_reserved_fields_or_orphan_a_script() {
+        let mut node = make_node(NodeKind::Image, "Image".into(), 0.0, 0.0);
+        node.id = "node-1".into();
+        node.run = Some(RunStamp {
+            digest: "actual".into(),
+            at: "2026-01-01T00:00:00Z".into(),
+        });
+        node.run_dismissed = Some("actual".into());
+        let moka = project(Some(node));
+        let input = json!({
+            "canvasId": "canvas-1",
+            "nodeId": "node-1",
+            "title": "Renamed",
+            "run": null,
+            "runDismissed": null
+        });
+        let args = Args::new("canvas.update_node", &input).unwrap();
+        let outcome = update_node(&moka, &args).unwrap();
+        let (updated, _) = apply_commands(&moka, &outcome.commands).unwrap();
+        let updated = updated.canvas[0].node("node-1").unwrap();
+        assert_eq!(updated.title, "Renamed");
+        assert_eq!(updated.run, moka.canvas[0].nodes[0].run);
+        assert_eq!(updated.run_dismissed, moka.canvas[0].nodes[0].run_dismissed);
+
+        let mut script = make_node(NodeKind::Script, "Script".into(), 0.0, 0.0);
+        script.id = "script-1".into();
+        script.data.story_id = Some("story-1".into());
+        let moka = project(Some(script));
+        let input = json!({
+            "canvasId": "canvas-1",
+            "nodeId": "script-1",
+            "data": {"storyId": null}
+        });
+        let args = Args::new("canvas.update_node", &input).unwrap();
+        let outcome = update_node(&moka, &args).unwrap();
+        assert!(apply_commands(&moka, &outcome.commands).is_err());
+    }
 }

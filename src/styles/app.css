@@ -2125,6 +2125,17 @@ body.is-dragging-panel {
   padding-bottom: 40px;
 }
 
+.side-tree-report {
+  background: var(--surface-raised);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  flex: none;
+  font-size: 12px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
 .tree-root,
 .tree-branch {
   list-style: none;

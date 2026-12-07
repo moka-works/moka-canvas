@@ -133,6 +133,47 @@ async fn canvas_moka_round_trips_through_disk() {
     assert_eq!(reopened.moka.metadata.revision, 1);
 }
 
+#[tokio::test]
+async fn opening_drops_unreadable_parts_without_rewriting_the_original_file() {
+    let tmp = TempDir::new().unwrap();
+    let (registry, store, root) = create_store(&tmp).await;
+    let original = std::fs::read(root.join("canvas.moka")).unwrap();
+    let mut document: bson::Document = bson::deserialize_from_slice(&original[4..]).unwrap();
+    let canvas = document
+        .get_mut("canvas")
+        .unwrap()
+        .as_array_mut()
+        .unwrap()
+        .first_mut()
+        .unwrap()
+        .as_document_mut()
+        .unwrap();
+    let nodes = canvas.get_mut("nodes").unwrap().as_array_mut().unwrap();
+    nodes.push(bson::bson!({
+        "id": "future-node",
+        "kind": "futureKind",
+        "title": "Future",
+        "bounds": {"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0},
+        "zIndex": 0,
+        "ports": [],
+        "data": {},
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z"
+    }));
+    let mut damaged = original[..4].to_vec();
+    damaged.extend(bson::serialize_to_vec(&document).unwrap());
+    std::fs::write(root.join("canvas.moka"), &damaged).unwrap();
+
+    let opened = registry.open_project(&root).await.unwrap().1;
+    assert_eq!(opened.format_report.dropped_nodes, 1);
+    assert!(opened.moka.canvas[0].nodes.is_empty());
+    assert_eq!(std::fs::read(root.join("canvas.moka")).unwrap(), damaged);
+
+    let current = store.current().await.unwrap().unwrap();
+    assert_eq!(current.format_report, opened.format_report);
+    assert_eq!(std::fs::read(root.join("canvas.moka")).unwrap(), damaged);
+}
+
 /// A write that fails publishes nothing.
 ///
 /// The document is replaced only after the durable write succeeded, so a

@@ -109,6 +109,7 @@ fn document() -> MokaFile {
             settings: Default::default(),
             sessions: None,
             folder_id: None,
+            story_id: None,
         }],
     }
 }
@@ -138,6 +139,9 @@ fn director_node(scene: &DirectorScene) -> WorkflowNode {
             }),
             ..NodeData::default()
         },
+        story: None,
+        run: None,
+        run_dismissed: None,
         created_at: now.clone(),
         updated_at: now,
     }

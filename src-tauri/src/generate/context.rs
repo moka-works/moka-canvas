@@ -541,6 +541,7 @@ fn label_word(kind: NodeKind) -> &'static str {
         NodeKind::Image => "Image",
         NodeKind::Audio => "Audio",
         NodeKind::Video => "Video",
+        NodeKind::Script => "Script",
         NodeKind::Director => "Director",
         _ => "Node",
     }
@@ -574,6 +575,9 @@ mod tests {
             z_index: 0,
             ports: derive_ports(kind),
             data,
+            story: None,
+            run: None,
+            run_dismissed: None,
             created_at: now.clone(),
             updated_at: now,
         }
@@ -685,6 +689,7 @@ mod tests {
             settings: DocumentSettings::default(),
             sessions: None,
             folder_id: None,
+            story_id: None,
         }
     }
 
@@ -1261,6 +1266,8 @@ mod tests {
             text: Some(text.to_string()),
             error: None,
             is_primary,
+            run_id: None,
+            digest: None,
         }
     }
 }

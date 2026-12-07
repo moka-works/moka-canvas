@@ -69,6 +69,7 @@ fn open_response(opened: OpenProject) -> OpenProjectResponse {
         moka: opened.moka,
         self_check: opened.self_check,
         self_check_verified: opened.self_check_verified,
+        format_report: opened.format_report,
     }
 }
 

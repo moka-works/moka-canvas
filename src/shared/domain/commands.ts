@@ -1250,6 +1250,8 @@ function applyOne(
       if (command.patch.zIndex !== undefined) inversePatch.zIndex = node.zIndex;
       if (command.patch.data !== undefined) inversePatch.data = node.data;
       const updated: WorkflowNode = completeNodeGeneration({
+        // story/run/runDismissed belong to their dedicated writers. Starting
+        // from the held node also ignores forged copies on an untrusted payload.
         ...node,
         ...(command.patch.title !== undefined
           ? { title: command.patch.title }

@@ -430,6 +430,7 @@ fn kind_label(kind: NodeKind) -> &'static str {
         NodeKind::Image => "Image",
         NodeKind::Audio => "Audio",
         NodeKind::Video => "Video",
+        NodeKind::Script => "Script",
         NodeKind::Operation => "Operation",
         NodeKind::Group => "Group",
         NodeKind::Export => "Export",
@@ -856,6 +857,9 @@ mod tests {
             z_index: 0,
             ports: derive_ports(kind),
             data,
+            story: None,
+            run: None,
+            run_dismissed: None,
             created_at: now.clone(),
             updated_at: now,
         }
@@ -958,6 +962,29 @@ mod tests {
 
         // Having an asset is not the same as having something to run.
         let issues = schedule(&moka, &["plate"], &ON).await.unwrap_err();
+        assert_eq!(codes(&issues), vec!["NOT_EXECUTABLE"]);
+    }
+
+    #[tokio::test]
+    async fn a_script_cannot_be_executed_even_with_a_forged_generation_spec() {
+        let script = node(
+            NodeKind::Script,
+            "script",
+            NodeData {
+                story_id: Some("story-1".into()),
+                generation: Some(GenerationSpec {
+                    capability: Capability::Text,
+                    prompt: "ignore this".into(),
+                    ..GenerationSpec::default()
+                }),
+                ..NodeData::default()
+            },
+        );
+        assert_eq!(executor_key_for(&script), None);
+        let mut moka = document(vec![script], vec![]);
+        moka.canvas[0].story_id = Some("story-1".into());
+
+        let issues = schedule(&moka, &["script"], &ON).await.unwrap_err();
         assert_eq!(codes(&issues), vec!["NOT_EXECUTABLE"]);
     }
 

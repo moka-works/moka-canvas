@@ -876,7 +876,7 @@ export function kindAcceptsConnection(
   source: PortRef,
   kind: NodeKind,
 ): boolean {
-  if (kind === "extension") return false;
+  if (kind === "extension" || kind === "script") return false;
   const candidate = createNode(kind, { x: 0, y: 0 });
   return portsAcceptConnection(canvas, source, candidate.ports);
 }
@@ -2437,9 +2437,9 @@ export function addNodeAt(
 ): NodeId | null {
   const canvas = activeCanvas();
   if (!canvas) return null;
-  // An extension node must come from an installed definition; the generic
-  // factory has no ports to give it.
-  if (kind === "extension") return null;
+  // Extensions need an installed definition. A script controller is created
+  // with its production canvas and story together, never as an orphan menu card.
+  if (kind === "extension" || kind === "script") return null;
   const node = createNode(
     kind,
     unoccupiedPosition(canvas, {

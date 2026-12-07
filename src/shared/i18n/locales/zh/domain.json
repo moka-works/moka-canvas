@@ -32,6 +32,7 @@
     "group": "分组",
     "image": "图像",
     "operation": "操作",
+    "script": "剧本",
     "text": "文本",
     "video": "视频",
     "extension": "扩展节点",
@@ -52,6 +53,7 @@
     "plates": "参考板",
     "prompt": "提示词",
     "result": "结果",
+    "source": "原稿文本",
     "text": "文本",
     "video": "视频",
     "videos": "视频"

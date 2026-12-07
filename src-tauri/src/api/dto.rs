@@ -300,6 +300,7 @@ pub struct OpenProjectResponse {
     /// False while the read behind the check is still going, and `self_check`
     /// may yet grow.
     pub self_check_verified: bool,
+    pub format_report: crate::project::codec::FormatDropReport,
 }
 
 /// The open project's file check on its own, for a client that entered a room

@@ -8,13 +8,10 @@ import type {
 
 export const MOKA_MAGIC = [0x4d, 0x4f, 0x4b, 0x41] as const;
 export const MOKA_FILE_VERSION = "v1" as const;
-// Version 5 added director desks and the scenes they stage. Version 3 is
-// still read and both 3 and 4 are upgraded to 5 on the way in: neither holds
-// a director node, so nothing has to be rewritten but the number. The bump is
-// a guard rather than a formality — an older build ignores the top-level
-// `directorScenes` it does not know, and would drop every staged scene if it
-// read the document and wrote it back.
-export const CANVAS_SCHEMA_VERSION = 5;
+// Version 6 adds native story controllers, production links, and run stamps.
+// Versions 3–5 are still read without a field-by-field migrator; unrecognized
+// or invalid parts are discarded and counted in the decode report instead.
+export const CANVAS_SCHEMA_VERSION = 6;
 /** The previous canvas schema this build still reads. */
 export const CANVAS_SCHEMA_VERSION_MIN = 3;
 export const PACKAGE_FORMAT_VERSION = 2;
@@ -581,6 +578,13 @@ export const NODE_PORTS: Record<NodeKind, PortDefinition[]> = {
       cardinality: "many",
     }),
     port("out", "output", ["video"], "domain:port.video"),
+  ],
+  // A story controller may read a source text, but it is not a workflow stage
+  // and deliberately has no output or executable result port.
+  script: [
+    port("source", "input", ["text"], "domain:port.source", {
+      cardinality: "many",
+    }),
   ],
   operation: [
     port("text", "input", ["text"], "domain:port.text", {

@@ -930,6 +930,9 @@ mod tests {
                 asset_id: Some("asset-made".to_string()),
                 ..NodeData::default()
             },
+            story: None,
+            run: None,
+            run_dismissed: None,
             created_at: now.clone(),
             updated_at: now.clone(),
         }];

@@ -790,6 +790,8 @@ async fn check_outputs(
                 },
                 error: None,
                 is_primary: primary.as_deref() == Some(declared.id.as_str()) && index == 0,
+                run_id: None,
+                digest: None,
             });
             values.push(value);
         }

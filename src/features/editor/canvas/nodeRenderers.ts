@@ -178,6 +178,7 @@ const KIND_GLYPH: Record<NodeKind, string> = {
   image: "🖻",
   audio: "♪",
   video: "▶",
+  script: "S",
   operation: "⚙",
   group: "▦",
   export: "⇪",
@@ -200,6 +201,8 @@ function summarize(node: WorkflowNode): string {
     case "video":
       if (data.assetId) return i18n.t("editor:canvas.assetLinked");
       return generationSummary(node) || i18n.t("editor:canvas.noAssetYet");
+    case "script":
+      return i18n.t("domain:nodeTitle.script");
     case "operation":
       return String(data.operationType ?? "operation");
     case "group": {

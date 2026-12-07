@@ -1,3 +1,5 @@
+import type { NodeKind } from "../../../shared/domain";
+
 /** Everything a canvas paints itself with. */
 export interface CanvasPalette {
   background: string;
@@ -29,7 +31,7 @@ export interface CanvasPalette {
   snapGuide: string;
   minimapFill: string;
   minimapViewport: string;
-  kindAccent: Record<string, string>;
+  kindAccent: Record<NodeKind, string>;
   fontFamily: string;
 }
 
@@ -84,10 +86,12 @@ export const CANVAS_THEMES: Record<CanvasThemeName, CanvasPalette> = {
       image: "#a5b4f0",
       audio: "#e8c97a",
       video: "#e8a79c",
+      script: "#d6b476",
       operation: "#b7a3e8",
       group: "#9a9aa4",
       export: "#8fd0a8",
       extension: "#c9a7f0",
+      director: "#82b8c9",
     },
     fontFamily:
       'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -132,10 +136,12 @@ export const CANVAS_THEMES: Record<CanvasThemeName, CanvasPalette> = {
       image: "#4a5bb5",
       audio: "#8a6a12",
       video: "#a04a3c",
+      script: "#806028",
       operation: "#6a4fa8",
       group: "#71717a",
       export: "#2e7d55",
       extension: "#7a4fa8",
+      director: "#326c80",
     },
     fontFamily:
       'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',

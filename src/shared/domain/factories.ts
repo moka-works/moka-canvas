@@ -51,6 +51,7 @@ import type {
   StoryKeyframe,
   StorySlot,
   StoryShotSize,
+  StoryId,
   TextClipStyle,
   TimelineClip,
   TimelineDocument,
@@ -301,6 +302,7 @@ const NODE_TITLES: Record<NodeKind, string> = {
   image: "domain:nodeTitle.image",
   audio: "domain:nodeTitle.audio",
   video: "domain:nodeTitle.video",
+  script: "domain:nodeTitle.script",
   operation: "domain:nodeTitle.operation",
   group: "domain:nodeTitle.group",
   export: "domain:nodeTitle.export",
@@ -308,10 +310,18 @@ const NODE_TITLES: Record<NodeKind, string> = {
   director: "domain:nodeTitle.director",
 };
 
-export function defaultDataForKind(kind: NodeKind): WorkflowNode["data"] {
+export function defaultDataForKind(
+  kind: NodeKind,
+  storyId?: StoryId,
+): WorkflowNode["data"] {
   switch (kind) {
     case "text":
       return { content: "" };
+    case "script":
+      if (!storyId?.trim()) {
+        throw new Error(i18n.t("errors:command.scriptStoryRequired"));
+      }
+      return { storyId };
     case "image":
     case "video":
       return {};
@@ -361,6 +371,7 @@ export function defaultDataForKind(kind: NodeKind): WorkflowNode["data"] {
  */
 export function generationCapabilityFor(kind: NodeKind): Capability | null {
   if (
+    kind === "script" ||
     kind === "operation" ||
     kind === "group" ||
     kind === "export" ||
@@ -505,6 +516,8 @@ export function executorKeyForNode(node: WorkflowNode): string | null {
     generation?: GenerationSpec;
   };
   switch (node.kind) {
+    case "script":
+      return null;
     case "operation":
       return data.executorKey ?? "";
     case "text":
@@ -675,10 +688,12 @@ export function createNode(
     width?: number;
     height?: number;
     generate?: boolean;
+    /** Required for the native story controller; no other kind reads it. */
+    storyId?: StoryId;
   },
 ): WorkflowNode {
   const now = nowIso();
-  const data = defaultDataForKind(kind);
+  const data = defaultDataForKind(kind, options?.storyId);
   if (options?.generate) {
     const spec = defaultGenerationSpec(kind);
     if (spec) (data as { generation?: GenerationSpec }).generation = spec;
@@ -699,6 +714,15 @@ export function createNode(
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/** The native controller for a story already attached to its production canvas. */
+export function createScriptNode(
+  storyId: StoryId,
+  at: { x: number; y: number },
+  options?: { title?: string; width?: number; height?: number },
+): WorkflowNode {
+  return createNode("script", at, { ...options, storyId });
 }
 
 /**

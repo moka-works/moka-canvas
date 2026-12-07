@@ -987,6 +987,54 @@ pub enum StorySlotTarget {
     ActMusic { chapter_id: String, act_id: String },
 }
 
+/// The one spelling of a story slot's identity, shared with TypeScript's
+/// `targetKey`. Links derive their identity from the structured target rather
+/// than persisting a second row id that could disagree with it.
+pub fn target_key(target: &StorySlotTarget) -> String {
+    match target {
+        StorySlotTarget::Element {
+            element_id,
+            view,
+            variant_id,
+        } => {
+            let view = match view {
+                StoryElementView::Main => "main",
+                StoryElementView::Turnaround => "turnaround",
+            };
+            let variant = variant_id
+                .as_deref()
+                .map(|id| format!(":{id}"))
+                .unwrap_or_default();
+            format!("element:{view}:{element_id}{variant}")
+        }
+        StorySlotTarget::Keyframe {
+            chapter_id,
+            act_id,
+            keyframe_id,
+        } => format!("keyframe:{chapter_id}:{act_id}:{keyframe_id}"),
+        StorySlotTarget::ActVideo { chapter_id, act_id } => {
+            format!("actVideo:{chapter_id}:{act_id}")
+        }
+        StorySlotTarget::KeyframeVideo {
+            chapter_id,
+            act_id,
+            keyframe_id,
+        } => format!("keyframeVideo:{chapter_id}:{act_id}:{keyframe_id}"),
+        StorySlotTarget::ActVoice { chapter_id, act_id } => {
+            format!("actVoice:{chapter_id}:{act_id}")
+        }
+        StorySlotTarget::LineVoice {
+            chapter_id,
+            act_id,
+            keyframe_id,
+            line_id,
+        } => format!("lineVoice:{chapter_id}:{act_id}:{keyframe_id}:{line_id}"),
+        StorySlotTarget::ActMusic { chapter_id, act_id } => {
+            format!("actMusic:{chapter_id}:{act_id}")
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StoryElementView {
@@ -3468,5 +3516,76 @@ mod outline_revision_tests {
         assert_eq!(twice.revision, 3);
         assert_eq!(twice.board_revision, Some(1));
         assert_eq!(twice.board_outline.unwrap().synopsis, "旧");
+    }
+}
+
+#[cfg(test)]
+mod target_key_tests {
+    use super::*;
+
+    #[test]
+    fn spells_every_target_exactly_like_typescript() {
+        assert_eq!(
+            target_key(&StorySlotTarget::Element {
+                element_id: "e1".into(),
+                view: StoryElementView::Main,
+                variant_id: None,
+            }),
+            "element:main:e1"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::Element {
+                element_id: "e1".into(),
+                view: StoryElementView::Turnaround,
+                variant_id: Some("v1".into()),
+            }),
+            "element:turnaround:e1:v1"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::Keyframe {
+                chapter_id: "c".into(),
+                act_id: "a".into(),
+                keyframe_id: "k".into(),
+            }),
+            "keyframe:c:a:k"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::ActVideo {
+                chapter_id: "c".into(),
+                act_id: "a".into(),
+            }),
+            "actVideo:c:a"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::KeyframeVideo {
+                chapter_id: "c".into(),
+                act_id: "a".into(),
+                keyframe_id: "k".into(),
+            }),
+            "keyframeVideo:c:a:k"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::ActVoice {
+                chapter_id: "c".into(),
+                act_id: "a".into(),
+            }),
+            "actVoice:c:a"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::LineVoice {
+                chapter_id: "c".into(),
+                act_id: "a".into(),
+                keyframe_id: "k".into(),
+                line_id: "l".into(),
+            }),
+            "lineVoice:c:a:k:l"
+        );
+        assert_eq!(
+            target_key(&StorySlotTarget::ActMusic {
+                chapter_id: "c".into(),
+                act_id: "a".into(),
+            }),
+            "actMusic:c:a"
+        );
     }
 }

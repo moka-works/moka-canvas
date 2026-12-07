@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { recentApi, type RecentProject } from "../../../api";
+import type { FormatDropReport } from "../../../api/projects";
 import type { SelfCheckReport } from "../../../shared/domain";
 import { useModelStore } from "../../settings/modelStore";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../components/HomeMenu";
 import { useAppStore, type AppPhase } from "../stores/appStore";
 import { useProjectStore } from "../stores/projectStore";
+import { FormatDropsDialog } from "./FormatDropsDialog";
 import { MissingAssetsDialog } from "./MissingAssetsDialog";
 import { ProjectDialog, type DialogMode } from "./ProjectDialog";
 import { RoomPickerDialog, type StartRoom } from "./RoomPickerDialog";
@@ -67,6 +69,10 @@ export function LauncherPage() {
     report: SelfCheckReport;
     onto: AppPhase;
   } | null>(null);
+  const [pendingFormat, setPendingFormat] = useState<{
+    report: FormatDropReport;
+    onto: AppPhase;
+  } | null>(null);
 
   const refreshRecents = useCallback(() => {
     recentApi
@@ -77,20 +83,30 @@ export function LauncherPage() {
 
   useEffect(refreshRecents, [refreshRecents]);
 
+  const enterAfterReports = useCallback((onto: AppPhase) => {
+    const report = useProjectStore.getState().formatReport;
+    if (report.droppedNodes + report.droppedEdges + report.droppedFields > 0) {
+      setPendingFormat({ report, onto });
+    } else {
+      useAppStore.getState().setPhase(onto);
+    }
+  }, []);
+
   const enterProject = useCallback(
     (selfCheck: SelfCheckReport, onto: AppPhase = "editing") => {
       if (selfCheck.ok) {
-        useAppStore.getState().setPhase(onto);
+        enterAfterReports(onto);
       } else {
         // Hold in "opening" until the user chooses how to proceed.
         setPendingCheck({ report: selfCheck, onto });
       }
     },
-    [],
+    [enterAfterReports],
   );
 
   const cancelOpen = useCallback(() => {
     setPendingCheck(null);
+    setPendingFormat(null);
     useProjectStore.getState().close();
     useAppStore.getState().setPhase("launcher");
   }, []);
@@ -140,7 +156,8 @@ export function LauncherPage() {
     [refreshRecents],
   );
 
-  const busy = phase === "opening" && pendingCheck === null;
+  const busy =
+    phase === "opening" && pendingCheck === null && pendingFormat === null;
   // The launcher's own controls stand behind a question that is still open.
   const locked = busy || newProject !== null;
 
@@ -307,12 +324,24 @@ export function LauncherPage() {
           onOpenAnyway={() => {
             const onto = pendingCheck.onto;
             setPendingCheck(null);
-            useAppStore.getState().setPhase(onto);
+            enterAfterReports(onto);
           }}
           onReportChange={(report) =>
             setPendingCheck((held) => (held ? { ...held, report } : held))
           }
           report={pendingCheck.report}
+        />
+      )}
+
+      {pendingFormat && (
+        <FormatDropsDialog
+          onCancel={cancelOpen}
+          onClose={() => {
+            const onto = pendingFormat.onto;
+            setPendingFormat(null);
+            useAppStore.getState().setPhase(onto);
+          }}
+          report={pendingFormat.report}
         />
       )}
     </div>

@@ -3,6 +3,7 @@ pub mod package;
 pub mod store;
 
 use crate::domain::{AssetProvenance, MokaFile, ResourceEntry, SelfCheckReport};
+use crate::project::codec::FormatDropReport;
 use crate::story::StoryJobRecord;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -45,6 +46,7 @@ pub struct OpenProject {
     /// whose contents could not be spoken for by their sizes are still being
     /// read, and the report may grow.
     pub self_check_verified: bool,
+    pub format_report: FormatDropReport,
 }
 
 pub struct CreateProject {

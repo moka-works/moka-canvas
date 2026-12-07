@@ -48,6 +48,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the open-time format report", () => {
+  it("keeps the report available for review until the project is closed", () => {
+    const document = buildGoldenMokaFile();
+    const report = {
+      droppedNodes: 1,
+      droppedEdges: 0,
+      droppedFields: 1,
+      issues: [
+        {
+          kind: "node" as const,
+          canvasId: document.canvas[0].id,
+          nodeId: "old-node",
+          reason: "unknown node kind",
+        },
+      ],
+    };
+    useProjectStore.getState().hydrate({
+      root: "/tmp/moka-test",
+      moka: document,
+      selfCheck: { ok: true, issues: [] },
+      selfCheckVerified: true,
+      formatReport: report,
+    });
+
+    expect(useProjectStore.getState().formatReport).toEqual(report);
+    useProjectStore.getState().close();
+    expect(useProjectStore.getState().formatReport.issues).toEqual([]);
+  });
+});
+
 describe("command pipeline", () => {
   it("applies commands optimistically and records an undoable entry", () => {
     const moka = hydrate();

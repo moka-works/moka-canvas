@@ -85,6 +85,18 @@
     "checkedLaterOne": "1 file changed on disk after the project was opened; the node using it shows the new material.",
     "checkedLaterMany": "{{count}} files changed on disk after the project was opened; the nodes using them show the new material."
   },
+  "formatDrops": {
+    "title": "Some canvas data could not be read",
+    "summary": "The open document dropped {{droppedNodes}} nodes, {{droppedEdges}} edges and {{droppedFields}} fields it could not recognize or validate. Everything else remains available.",
+    "originalPreserved": "The original file has not been rewritten. It will be saved in the current format only after you make and save a change.",
+    "review": "Review {{count}} unread canvas parts",
+    "field": "Field {{field}}",
+    "node": "Node",
+    "edge": "Edge",
+    "canvas": "Canvas",
+    "back": "Back to launcher",
+    "continue": "Continue"
+  },
   "roomPicker": {
     "status": "Project created",
     "title": "Where would you like to start?",

@@ -105,6 +105,15 @@ describe("marqueeSelect", () => {
   });
 });
 
+describe("native script creation", () => {
+  it("does not let the ordinary add-node path create one without a story", () => {
+    hydrate();
+    const before = useProjectStore.getState().moka!.canvas[0].nodes;
+    expect(addNodeAt({ x: 900, y: 400 }, "script", null)).toBeNull();
+    expect(useProjectStore.getState().moka!.canvas[0].nodes).toEqual(before);
+  });
+});
+
 describe("checkConnection", () => {
   it("maps domain validation to preview states", () => {
     const ids = goldenNodeIds();

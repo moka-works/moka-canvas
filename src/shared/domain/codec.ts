@@ -6,6 +6,7 @@ import {
   DEFAULT_STORY_TRANSITION_MS,
   MOKA_FILE_VERSION,
   MOKA_MAGIC,
+  NODE_PORTS,
   PROJECT_ASSET_CATEGORIES,
   REFERENCE_IMAGES_DEFAULT,
   REFERENCE_IMAGES_MAX,
@@ -56,6 +57,7 @@ import type {
   ProjectMetadata,
   ResourceEntry,
   ResultSlot,
+  RunStamp,
   StoryAct,
   StoryAspect,
   StoryKeyframeReference,
@@ -70,7 +72,9 @@ import type {
   StoryElementVariant,
   StoryPictureReference,
   StoryKeyframe,
+  StoryNodeLink,
   StorySlot,
+  StorySlotTarget,
   StoryTake,
   StoryPromptOverride,
   StoryVoiceProfile,
@@ -83,13 +87,56 @@ import type {
   WorkflowEdge,
   WorkflowNode,
 } from "./types";
-import { validateResourcePath } from "./validate";
+import { validateEdgeCandidate, validateResourcePath } from "./validate";
 import { MokaCodecError } from "./codecError";
 import { decodeDirectorScene, decodeDirectorState } from "./directorCodec";
 import { encodeDirectorScene, encodeDirectorState } from "./directorCodec";
 import type { DirectorState } from "./director";
 
 export { MokaCodecError };
+
+/** One part of a canvas that could not be read without guessing at its meaning. */
+export interface CanvasDecodeIssue {
+  kind: "node" | "edge" | "field";
+  canvasId: string;
+  nodeId?: string;
+  edgeId?: string;
+  /** The discarded field, or the nested field that made its owner invalid. */
+  field?: string;
+  /** The codec's original reason, retained for the eventual open-time report. */
+  reason: string;
+}
+
+/** Pure data for the open-time UI; decoding itself has no presentation side effects. */
+export interface CanvasDecodeReport {
+  droppedNodes: number;
+  droppedEdges: number;
+  droppedFields: number;
+  issues: CanvasDecodeIssue[];
+}
+
+export interface MokaDecodeResult {
+  moka: MokaFile;
+  report: CanvasDecodeReport;
+}
+
+function emptyDecodeReport(): CanvasDecodeReport {
+  return { droppedNodes: 0, droppedEdges: 0, droppedFields: 0, issues: [] };
+}
+
+function reportDrop(
+  report: CanvasDecodeReport,
+  issue: CanvasDecodeIssue,
+): void {
+  if (issue.kind === "node") report.droppedNodes += 1;
+  else if (issue.kind === "edge") report.droppedEdges += 1;
+  else report.droppedFields += 1;
+  report.issues.push(issue);
+}
+
+function errorReason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 function asDouble(value: number): Double {
   return new Double(value);
@@ -143,10 +190,15 @@ function encodeResultSlot(slot: ResultSlot): Record<string, unknown> {
   if (slot.text !== undefined) doc.text = slot.text;
   if (slot.error !== undefined) doc.error = slot.error;
   doc.isPrimary = slot.isPrimary;
+  if (slot.runId !== undefined) doc.runId = slot.runId;
+  if (slot.digest !== undefined) doc.digest = slot.digest;
   return doc;
 }
 
-function encodeNodeData(kind: string, data: NodeData): Record<string, unknown> {
+function encodeNodeData(
+  kind: NodeKind,
+  data: NodeData,
+): Record<string, unknown> {
   const record = data as Record<string, unknown>;
   const doc: Record<string, unknown> = {};
   const put = (key: string) => {
@@ -158,6 +210,9 @@ function encodeNodeData(kind: string, data: NodeData): Record<string, unknown> {
       put("style");
       put("assetId");
       put("generation");
+      break;
+    case "script":
+      put("storyId");
       break;
     case "image":
     case "audio":
@@ -194,6 +249,8 @@ function encodeNodeData(kind: string, data: NodeData): Record<string, unknown> {
       put("parameters");
       break;
   }
+  // A story controller has no generated result or extension-style metadata.
+  if (kind === "script") return doc;
   if (record.resultSlots !== undefined) {
     doc.resultSlots = (record.resultSlots as ResultSlot[]).map(
       encodeResultSlot,
@@ -203,6 +260,64 @@ function encodeNodeData(kind: string, data: NodeData): Record<string, unknown> {
     doc.resultNodeIds = record.resultNodeIds;
   if (record.metadata !== undefined) doc.metadata = record.metadata;
   return doc;
+}
+
+function encodeStoryTarget(target: StorySlotTarget): Record<string, unknown> {
+  switch (target.kind) {
+    case "element":
+      return {
+        kind: target.kind,
+        elementId: target.elementId,
+        view: target.view,
+        ...(target.variantId !== undefined
+          ? { variantId: target.variantId }
+          : {}),
+      };
+    case "keyframe":
+    case "keyframeVideo":
+      return {
+        kind: target.kind,
+        chapterId: target.chapterId,
+        actId: target.actId,
+        keyframeId: target.keyframeId,
+      };
+    case "actVideo":
+    case "actVoice":
+    case "actMusic":
+      return {
+        kind: target.kind,
+        chapterId: target.chapterId,
+        actId: target.actId,
+      };
+    case "lineVoice":
+      return {
+        kind: target.kind,
+        chapterId: target.chapterId,
+        actId: target.actId,
+        keyframeId: target.keyframeId,
+        lineId: target.lineId,
+      };
+  }
+}
+
+function encodeStoryLink(link: StoryNodeLink): Record<string, unknown> {
+  return {
+    storyId: link.storyId,
+    target: encodeStoryTarget(link.target),
+    mode: link.mode,
+    ...(link.takeSet !== undefined
+      ? {
+          takeSet: {
+            id: link.takeSet.id,
+            expectedParts: link.takeSet.expectedParts,
+            part: link.takeSet.part,
+          },
+        }
+      : {}),
+    ...(link.projectedDigest !== undefined
+      ? { projectedDigest: link.projectedDigest }
+      : {}),
+  };
 }
 
 function encodeNode(node: WorkflowNode): Record<string, unknown> {
@@ -221,6 +336,13 @@ function encodeNode(node: WorkflowNode): Record<string, unknown> {
       label: port.label,
     })),
     data: encodeNodeData(node.kind, node.data),
+    ...(node.story !== undefined ? { story: encodeStoryLink(node.story) } : {}),
+    ...(node.run !== undefined
+      ? { run: { digest: node.run.digest, at: node.run.at } }
+      : {}),
+    ...(node.runDismissed !== undefined
+      ? { runDismissed: node.runDismissed }
+      : {}),
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
   };
@@ -305,6 +427,7 @@ function encodeCanvas(canvas: CanvasDocument): Record<string, unknown> {
   if (canvas.sessions !== undefined)
     doc.sessions = canvas.sessions.map(encodeSession);
   if (canvas.folderId !== undefined) doc.folderId = canvas.folderId;
+  if (canvas.storyId !== undefined) doc.storyId = canvas.storyId;
   return doc;
 }
 
@@ -1182,11 +1305,277 @@ function decodeResource(value: unknown): ResourceEntry {
   return entry;
 }
 
-function decodeNode(value: unknown): WorkflowNode {
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+/** Structural validation only: whether the story still has this place is a projection concern. */
+function decodeStoryTarget(value: unknown): StorySlotTarget | undefined {
+  const doc = recordValue(value);
+  if (!doc) return undefined;
+  const elementId = nonEmptyString(doc.elementId);
+  const chapterId = nonEmptyString(doc.chapterId);
+  const actId = nonEmptyString(doc.actId);
+  const keyframeId = nonEmptyString(doc.keyframeId);
+  const lineId = nonEmptyString(doc.lineId);
+  switch (doc.kind) {
+    case "element":
+      if (
+        elementId === undefined ||
+        (doc.view !== "main" && doc.view !== "turnaround")
+      ) {
+        return undefined;
+      }
+      return {
+        kind: "element",
+        elementId,
+        view: doc.view,
+        ...(nonEmptyString(doc.variantId) !== undefined
+          ? { variantId: nonEmptyString(doc.variantId) }
+          : {}),
+      };
+    case "keyframe":
+    case "keyframeVideo":
+      if (
+        chapterId === undefined ||
+        actId === undefined ||
+        keyframeId === undefined
+      ) {
+        return undefined;
+      }
+      return { kind: doc.kind, chapterId, actId, keyframeId };
+    case "actVideo":
+    case "actVoice":
+    case "actMusic":
+      if (chapterId === undefined || actId === undefined) return undefined;
+      return { kind: doc.kind, chapterId, actId };
+    case "lineVoice":
+      if (
+        chapterId === undefined ||
+        actId === undefined ||
+        keyframeId === undefined ||
+        lineId === undefined
+      ) {
+        return undefined;
+      }
+      return { kind: "lineVoice", chapterId, actId, keyframeId, lineId };
+    default:
+      return undefined;
+  }
+}
+
+function storyTargetMatchesNode(
+  target: StorySlotTarget,
+  kind: NodeKind,
+): boolean {
+  const wanted =
+    target.kind === "element" || target.kind === "keyframe"
+      ? "image"
+      : target.kind === "actVideo" || target.kind === "keyframeVideo"
+        ? "video"
+        : "audio";
+  return kind === wanted;
+}
+
+interface NodeDecodeContext {
+  canvasId: string;
+  canvasStoryId?: string;
+  nodeId: string;
+  report: CanvasDecodeReport;
+}
+
+function dropNodeField(
+  context: NodeDecodeContext,
+  field: string,
+  reason: string,
+): void {
+  reportDrop(context.report, {
+    kind: "field",
+    canvasId: context.canvasId,
+    nodeId: context.nodeId,
+    field,
+    reason,
+  });
+}
+
+function decodeStoryLink(
+  value: unknown,
+  kind: NodeKind,
+  context: NodeDecodeContext,
+): StoryNodeLink | undefined {
+  if (value === undefined || value === null) return undefined;
+  const invalid = (reason: string): undefined => {
+    dropNodeField(context, "story", reason);
+    return undefined;
+  };
+  const doc = recordValue(value);
+  if (!doc) return invalid("story link must be an object");
+  const storyId = nonEmptyString(doc.storyId);
+  if (storyId === undefined) return invalid("story link requires a story id");
+  if (doc.mode !== "production" && doc.mode !== "draft") {
+    return invalid("story link mode must be production or draft");
+  }
+  if (kind !== "image" && kind !== "audio" && kind !== "video") {
+    return invalid("only media nodes may carry a story link");
+  }
+  const target = decodeStoryTarget(doc.target);
+  if (target === undefined) return invalid("story link target is invalid");
+  if (!storyTargetMatchesNode(target, kind)) {
+    return invalid(`story target ${target.kind} does not match ${kind}`);
+  }
+  if (
+    doc.mode === "production" &&
+    (context.canvasStoryId === undefined || context.canvasStoryId !== storyId)
+  ) {
+    return invalid("production link does not match the canvas story id");
+  }
+
+  const link: StoryNodeLink = { storyId, target, mode: doc.mode };
+  if (doc.takeSet !== undefined && doc.takeSet !== null) {
+    const takeSet = recordValue(doc.takeSet);
+    const id = nonEmptyString(takeSet?.id);
+    const expectedParts = unwrapNumber(takeSet?.expectedParts);
+    const part = unwrapNumber(takeSet?.part);
+    if (
+      target.kind !== "actVideo" ||
+      id === undefined ||
+      expectedParts === undefined ||
+      !Number.isInteger(expectedParts) ||
+      expectedParts < 2 ||
+      part === undefined ||
+      !Number.isInteger(part) ||
+      part < 0 ||
+      part >= expectedParts
+    ) {
+      return invalid(
+        "takeSet is valid only as a complete, zero-based actVideo part",
+      );
+    }
+    link.takeSet = { id, expectedParts, part };
+  }
+  if (doc.projectedDigest !== undefined && doc.projectedDigest !== null) {
+    const projectedDigest = nonEmptyString(doc.projectedDigest);
+    if (projectedDigest === undefined) {
+      dropNodeField(
+        context,
+        "story.projectedDigest",
+        "projectedDigest must be a non-empty string",
+      );
+    } else {
+      link.projectedDigest = projectedDigest;
+    }
+  }
+  return link;
+}
+
+function decodeRunStamp(
+  value: unknown,
+  context: NodeDecodeContext,
+): RunStamp | undefined {
+  if (value === undefined || value === null) return undefined;
+  const doc = recordValue(value);
+  const digest = nonEmptyString(doc?.digest);
+  const at = nonEmptyString(doc?.at);
+  if (digest === undefined || at === undefined) {
+    dropNodeField(context, "run", "run stamp requires digest and at strings");
+    return undefined;
+  }
+  return { digest, at };
+}
+
+/** The new per-candidate stamps are sanitized without rewriting legacy slot data. */
+function decodeResultSlotStamps(
+  data: Record<string, unknown>,
+  context: NodeDecodeContext,
+): void {
+  if (!Array.isArray(data.resultSlots)) return;
+  data.resultSlots = data.resultSlots.map((value, index) => {
+    const slot = recordValue(value);
+    if (!slot) return value;
+    const next = { ...slot };
+    for (const field of ["runId", "digest"] as const) {
+      if (next[field] === undefined || next[field] === null) continue;
+      const held = nonEmptyString(next[field]);
+      if (held === undefined) {
+        delete next[field];
+        dropNodeField(
+          context,
+          `data.resultSlots[${index}].${field}`,
+          `${field} must be a non-empty string`,
+        );
+      } else {
+        next[field] = held;
+      }
+    }
+    return next;
+  });
+}
+
+function decodeNode(
+  value: unknown,
+  canvasId: string,
+  canvasStoryId: string | undefined,
+  report: CanvasDecodeReport,
+): WorkflowNode {
   const doc = asRecord(value, "nodes[]");
+  const id = asString(doc.id, "nodes[].id");
+  const kindWord = asString(doc.kind, "nodes[].kind");
+  if (!Object.prototype.hasOwnProperty.call(NODE_PORTS, kindWord)) {
+    throw new MokaCodecError(
+      "MOKA_BSON_INVALID",
+      `Node kind "${kindWord}" is not one this build reads`,
+    );
+  }
+  const kind = kindWord as NodeKind;
+  const context: NodeDecodeContext = {
+    canvasId,
+    canvasStoryId,
+    nodeId: id,
+    report,
+  };
+  const data = { ...asRecord(doc.data, "nodes[].data") };
+  if (kind === "script") {
+    const storyId = nonEmptyString(data.storyId);
+    if (storyId === undefined || storyId !== canvasStoryId) {
+      throw new MokaCodecError(
+        "MOKA_BSON_INVALID",
+        "Script node data.storyId must match its production canvas",
+      );
+    }
+    for (const field of Object.keys(data)) {
+      if (field !== "storyId") {
+        dropNodeField(
+          context,
+          `data.${field}`,
+          "script nodes persist only their story id",
+        );
+      }
+    }
+  } else {
+    decodeResultSlotStamps(data, context);
+  }
+  const story = decodeStoryLink(doc.story, kind, context);
+  const run = decodeRunStamp(doc.run, context);
+  let runDismissed: string | undefined;
+  if (doc.runDismissed !== undefined && doc.runDismissed !== null) {
+    runDismissed = nonEmptyString(doc.runDismissed);
+    if (runDismissed === undefined) {
+      dropNodeField(
+        context,
+        "runDismissed",
+        "runDismissed must be a non-empty string",
+      );
+    }
+  }
   return {
-    id: asString(doc.id, "nodes[].id"),
-    kind: asString(doc.kind, "nodes[].kind") as WorkflowNode["kind"],
+    id,
+    kind,
     title: asString(doc.title, "nodes[].title"),
     bounds: decodeBounds(doc.bounds),
     zIndex: Math.trunc(
@@ -1205,7 +1594,13 @@ function decodeNode(value: unknown): WorkflowNode {
         label: asString(record.label, "ports[].label"),
       };
     }),
-    data: asRecord(doc.data, "nodes[].data") as never,
+    data:
+      kind === "script"
+        ? { storyId: nonEmptyString(data.storyId)! }
+        : (data as never),
+    ...(story !== undefined ? { story } : {}),
+    ...(run !== undefined ? { run } : {}),
+    ...(runDismissed !== undefined ? { runDismissed } : {}),
     createdAt: asString(doc.createdAt, "nodes[].createdAt"),
     updatedAt: asString(doc.updatedAt, "nodes[].updatedAt"),
   };
@@ -1296,31 +1691,58 @@ function decodeSessions(value: unknown): AssistantSession[] | undefined {
   return asArray(value, "sessions").map(decodeSession);
 }
 
-function normalizeCanvas(canvas: CanvasDocument): CanvasDocument {
-  // The current schema and the one before it are read. A v3 canvas holds no
-  // extension node, so upgrading is one number; anything older would need
-  // rules this build no longer carries, and anything newer says the app was
-  // rolled back over a document this build cannot know.
+function normalizeCanvas(
+  canvas: CanvasDocument,
+  report: CanvasDecodeReport,
+): CanvasDocument {
+  // Older supported schemas are read without a field-by-field migrator. Only
+  // the version marker moves; malformed parts are dropped by the node/edge
+  // readers and reported rather than blocking the rest of the project.
   if (
     canvas.schemaVersion < CANVAS_SCHEMA_VERSION_MIN ||
     canvas.schemaVersion > CANVAS_SCHEMA_VERSION
   ) {
     throw new MokaCodecError(
       "MOKA_VERSION_UNSUPPORTED",
-      `canvas.moka schema version ${canvas.schemaVersion} is not supported (expected ${CANVAS_SCHEMA_VERSION_MIN} or ${CANVAS_SCHEMA_VERSION})`,
+      `canvas.moka schema version ${canvas.schemaVersion} is not supported (expected ${CANVAS_SCHEMA_VERSION_MIN} through ${CANVAS_SCHEMA_VERSION})`,
     );
   }
   canvas.schemaVersion = CANVAS_SCHEMA_VERSION;
-  for (const node of canvas.nodes) {
-    node.ports = reconcilePorts(node.kind, node.ports);
-    if (node.kind === "extension") {
-      decodeExtensionData(node.data as Record<string, unknown>);
+  canvas.nodes = canvas.nodes.flatMap((node) => {
+    try {
+      node.ports = reconcilePorts(node.kind, node.ports);
+      if (node.kind === "script") {
+        const allowed = new Set(NODE_PORTS.script.map((port) => port.id));
+        const kept = node.ports.filter((port) => allowed.has(port.id));
+        if (kept.length !== node.ports.length) {
+          reportDrop(report, {
+            kind: "field",
+            canvasId: canvas.id,
+            nodeId: node.id,
+            field: "ports",
+            reason: "script nodes keep only their declared optional text input",
+          });
+        }
+        node.ports = kept;
+      }
+      if (node.kind === "extension") {
+        decodeExtensionData(node.data as Record<string, unknown>);
+      }
+      if (node.kind === "director") {
+        const data = node.data as Record<string, unknown>;
+        data.director = decodeDirectorState(data.director);
+      }
+      return [node];
+    } catch (error) {
+      reportDrop(report, {
+        kind: "node",
+        canvasId: canvas.id,
+        nodeId: node.id,
+        reason: errorReason(error),
+      });
+      return [];
     }
-    if (node.kind === "director") {
-      const data = node.data as Record<string, unknown>;
-      data.director = decodeDirectorState(data.director);
-    }
-  }
+  });
   return canvas;
 }
 
@@ -1427,37 +1849,116 @@ function decodeExtensionData(data: Record<string, unknown>): void {
   }
 }
 
-function decodeCanvas(value: unknown): CanvasDocument {
+function decodeCanvas(
+  value: unknown,
+  report: CanvasDecodeReport,
+): CanvasDocument {
   const doc = asRecord(value, "canvas[]");
   const settings = asRecord(doc.settings, "canvas[].settings");
-  return normalizeCanvas({
-    id: asString(doc.id, "canvas[].id"),
-    name: asString(doc.name, "canvas[].name"),
-    schemaVersion: Math.trunc(
-      requireField(unwrapNumber(doc.schemaVersion), "canvas[].schemaVersion"),
-    ),
-    viewport: decodeViewport(doc.viewport),
-    nodes: asArray(doc.nodes, "canvas[].nodes").map(decodeNode),
-    edges: asArray(doc.edges, "canvas[].edges").map(decodeEdge),
-    groups: asArray(doc.groups, "canvas[].groups").map((group) => {
-      const record = asRecord(group, "groups[]");
-      return {
-        groupId: asString(record.groupId, "groups[].groupId"),
-        childNodeIds: asArray(
-          record.childNodeIds,
-          "groups[].childNodeIds",
-        ) as string[],
-      };
-    }),
-    settings: {
-      background: asString(settings.background, "settings.background") as
-        "dots" | "lines" | "blank",
-      showMinimap: Boolean(settings.showMinimap),
-      snapToGrid: Boolean(settings.snapToGrid),
+  const id = asString(doc.id, "canvas[].id");
+  const storyId = nonEmptyString(doc.storyId);
+  if (
+    doc.storyId !== undefined &&
+    doc.storyId !== null &&
+    storyId === undefined
+  ) {
+    reportDrop(report, {
+      kind: "field",
+      canvasId: id,
+      field: "storyId",
+      reason: "canvas storyId must be a non-empty string",
+    });
+  }
+  const nodes: WorkflowNode[] = [];
+  const nodeIds = new Set<string>();
+  for (const held of asArray(doc.nodes, "canvas[].nodes")) {
+    const nodeId = optionalString(recordValue(held)?.id);
+    try {
+      const node = decodeNode(held, id, storyId, report);
+      if (nodeIds.has(node.id)) {
+        throw new MokaCodecError(
+          "MOKA_BSON_INVALID",
+          `Duplicate node id "${node.id}"`,
+        );
+      }
+      nodeIds.add(node.id);
+      nodes.push(node);
+    } catch (error) {
+      reportDrop(report, {
+        kind: "node",
+        canvasId: id,
+        ...(nodeId !== undefined ? { nodeId } : {}),
+        reason: errorReason(error),
+      });
+    }
+  }
+
+  const canvas = normalizeCanvas(
+    {
+      id,
+      name: asString(doc.name, "canvas[].name"),
+      schemaVersion: Math.trunc(
+        requireField(unwrapNumber(doc.schemaVersion), "canvas[].schemaVersion"),
+      ),
+      viewport: decodeViewport(doc.viewport),
+      nodes,
+      edges: [],
+      groups: asArray(doc.groups, "canvas[].groups").map((group) => {
+        const record = asRecord(group, "groups[]");
+        return {
+          groupId: asString(record.groupId, "groups[].groupId"),
+          childNodeIds: asArray(
+            record.childNodeIds,
+            "groups[].childNodeIds",
+          ) as string[],
+        };
+      }),
+      settings: {
+        background: asString(settings.background, "settings.background") as
+          "dots" | "lines" | "blank",
+        showMinimap: Boolean(settings.showMinimap),
+        snapToGrid: Boolean(settings.snapToGrid),
+      },
+      sessions: decodeSessions(doc.sessions),
+      folderId: optionalString(doc.folderId),
+      ...(storyId !== undefined ? { storyId } : {}),
     },
-    sessions: decodeSessions(doc.sessions),
-    folderId: optionalString(doc.folderId),
-  });
+    report,
+  );
+
+  const edgeIds = new Set<string>();
+  for (const held of asArray(doc.edges, "canvas[].edges")) {
+    const edgeId = optionalString(recordValue(held)?.id);
+    try {
+      const edge = decodeEdge(held);
+      if (edgeIds.has(edge.id)) {
+        throw new MokaCodecError(
+          "MOKA_BSON_INVALID",
+          `Duplicate edge id "${edge.id}"`,
+        );
+      }
+      const valid = validateEdgeCandidate(canvas, edge.source, edge.target);
+      if (!valid.ok) {
+        reportDrop(report, {
+          kind: "edge",
+          canvasId: id,
+          edgeId: edge.id,
+          reason: `${valid.code}: ${valid.message}`,
+        });
+        continue;
+      }
+      edgeIds.add(edge.id);
+      canvas.edges.push(edge);
+    } catch (error) {
+      reportDrop(report, {
+        kind: "edge",
+        canvasId: id,
+        ...(edgeId !== undefined ? { edgeId } : {}),
+        reason: errorReason(error),
+      });
+    }
+  }
+  return canvas;
 }
 
 /**
@@ -2563,7 +3064,8 @@ function decodeStories(value: unknown): StoryDocument[] | undefined {
   return asArray(value, "stories").map(decodeStory);
 }
 
-export function decodeMokaFile(bytes: Uint8Array): MokaFile {
+export function decodeMokaFileWithReport(bytes: Uint8Array): MokaDecodeResult {
+  const report = emptyDecodeReport();
   if (bytes.length < 5) {
     throw new MokaCodecError(
       "MOKA_BSON_INVALID",
@@ -2619,7 +3121,9 @@ export function decodeMokaFile(bytes: Uint8Array): MokaFile {
     ]),
   ) as MokaFile["resources"];
 
-  const canvas = asArray(doc.canvas, "canvas").map(decodeCanvas);
+  const canvas = asArray(doc.canvas, "canvas").map((held) =>
+    decodeCanvas(held, report),
+  );
   const folders = decodeFolders(doc.folders);
   const timelines = decodeTimelines(doc.timelines);
   const stories = decodeStories(doc.stories);
@@ -2631,13 +3135,21 @@ export function decodeMokaFile(bytes: Uint8Array): MokaFile {
         );
 
   return {
-    version: MOKA_FILE_VERSION,
-    metadata,
-    resources,
-    ...(folders !== undefined ? { folders } : {}),
-    ...(timelines !== undefined ? { timelines } : {}),
-    ...(stories !== undefined ? { stories } : {}),
-    ...(directorScenes !== undefined ? { directorScenes } : {}),
-    canvas,
+    moka: {
+      version: MOKA_FILE_VERSION,
+      metadata,
+      resources,
+      ...(folders !== undefined ? { folders } : {}),
+      ...(timelines !== undefined ? { timelines } : {}),
+      ...(stories !== undefined ? { stories } : {}),
+      ...(directorScenes !== undefined ? { directorScenes } : {}),
+      canvas,
+    },
+    report,
   };
+}
+
+/** The established document-only entry; callers that surface open reports use the other one. */
+export function decodeMokaFile(bytes: Uint8Array): MokaFile {
+  return decodeMokaFileWithReport(bytes).moka;
 }

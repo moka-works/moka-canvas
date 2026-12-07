@@ -1,0 +1,983 @@
+{
+  "version": "v1",
+  "metadata": {
+    "id": "00000000-0000-7000-8000-000000000001",
+    "name": "Golden Fixture",
+    "description": "Shared cross-language fixture",
+    "revision": 3,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:01.000Z"
+  },
+  "resources": {
+    "images": [
+      {
+        "id": "00000000-0000-7000-8000-00000000001e",
+        "name": "lake.png",
+        "path": "assets/images/lake-00000000.png",
+        "mime": "image/png",
+        "bytes": 2048,
+        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "image/png",
+          "bytes": 2048,
+          "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "width": 64,
+          "height": 64
+        }
+      },
+      {
+        "id": "asset-hero-main",
+        "name": "hero-main",
+        "path": "assets/images/hero-main-00000000.png",
+        "mime": "image/png",
+        "bytes": 120000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "image/png",
+          "bytes": 120000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      {
+        "id": "asset-hero-sheet",
+        "name": "hero-sheet",
+        "path": "assets/images/hero-sheet-00000000.png",
+        "mime": "image/png",
+        "bytes": 120000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "image/png",
+          "bytes": 120000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      {
+        "id": "asset-partner-main",
+        "name": "partner-main",
+        "path": "assets/images/partner-main-00000000.png",
+        "mime": "image/png",
+        "bytes": 120000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "image/png",
+          "bytes": 120000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      {
+        "id": "asset-scene-main",
+        "name": "scene-main",
+        "path": "assets/images/scene-main-00000000.png",
+        "mime": "image/png",
+        "bytes": 120000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "image/png",
+          "bytes": 120000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      {
+        "id": "asset-frame-art",
+        "name": "frame-art",
+        "path": "assets/images/frame-art-00000000.png",
+        "mime": "image/png",
+        "bytes": 120000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "image/png",
+          "bytes": 120000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "width": 1920,
+          "height": 1080
+        }
+      }
+    ],
+    "music": [],
+    "voice": [],
+    "texts": [
+      {
+        "id": "asset-story-source",
+        "name": "novel.txt",
+        "path": "assets/texts/novel-00000000.txt",
+        "mime": "text/plain",
+        "bytes": 40000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "videos": [
+      {
+        "id": "asset-video-a",
+        "name": "opening.mp4",
+        "path": "assets/videos/opening-00000000.mp4",
+        "mime": "video/mp4",
+        "bytes": 480000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "video/mp4",
+          "bytes": 480000,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "width": 1920,
+          "height": 1080,
+          "durationMs": 4000,
+          "codecSummary": "avc1"
+        }
+      },
+      {
+        "id": "asset-video-b",
+        "name": "closing.mp4",
+        "path": "assets/videos/closing-00000000.mp4",
+        "mime": "video/mp4",
+        "bytes": 360000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "video/mp4",
+          "bytes": 360000,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "width": 1920,
+          "height": 1080,
+          "durationMs": 3000,
+          "codecSummary": "avc1"
+        }
+      },
+      {
+        "id": "asset-act-video",
+        "name": "act-video",
+        "path": "assets/videos/act-video-00000000.mp4",
+        "mime": "video/mp4",
+        "bytes": 240000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "video/mp4",
+          "bytes": 240000,
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "width": 1920,
+          "height": 1080,
+          "durationMs": 5000,
+          "codecSummary": "avc1"
+        }
+      },
+      {
+        "id": "asset-act-video-tail",
+        "name": "act-video-tail",
+        "path": "assets/videos/act-video-tail-00000000.mp4",
+        "mime": "video/mp4",
+        "bytes": 240000,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "probe": {
+          "mime": "video/mp4",
+          "bytes": 240000,
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "width": 1920,
+          "height": 1080,
+          "durationMs": 2000,
+          "codecSummary": "avc1"
+        }
+      }
+    ],
+    "models": []
+  },
+  "canvas": [
+    {
+      "id": "00000000-0000-7000-8000-000000000002",
+      "name": "Canvas 1",
+      "schemaVersion": 6,
+      "viewport": {
+        "x": 120.5,
+        "y": -40.25,
+        "zoom": 1.5
+      },
+      "nodes": [
+        {
+          "id": "00000000-0000-7000-8000-00000000000a",
+          "kind": "text",
+          "title": "Brief",
+          "bounds": {
+            "x": -320,
+            "y": -120,
+            "width": 280,
+            "height": 200
+          },
+          "zIndex": 0,
+          "ports": [
+            {
+              "id": "prompt",
+              "direction": "input",
+              "dataTypes": [
+                "text"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Prompt"
+            },
+            {
+              "id": "images",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Images"
+            },
+            {
+              "id": "audio",
+              "direction": "input",
+              "dataTypes": [
+                "audio"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Audio"
+            },
+            {
+              "id": "video",
+              "direction": "input",
+              "dataTypes": [
+                "video"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Video"
+            },
+            {
+              "id": "out",
+              "direction": "output",
+              "dataTypes": [
+                "text"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Text"
+            }
+          ],
+          "data": {
+            "content": "A lantern floats over a quiet lake at dusk."
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-7000-8000-00000000000b",
+          "kind": "image",
+          "title": "Reference image",
+          "bounds": {
+            "x": -320,
+            "y": 160,
+            "width": 280,
+            "height": 220
+          },
+          "zIndex": 1,
+          "ports": [
+            {
+              "id": "prompt",
+              "direction": "input",
+              "dataTypes": [
+                "text"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Prompt"
+            },
+            {
+              "id": "images",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Images"
+            },
+            {
+              "id": "mask",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Mask"
+            },
+            {
+              "id": "out",
+              "direction": "output",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Image"
+            }
+          ],
+          "data": {
+            "assetId": "asset-hero-main",
+            "resultSlots": [
+              {
+                "id": "result",
+                "status": "succeeded",
+                "assetId": "asset-hero-main",
+                "isPrimary": true,
+                "runId": "run-canvas-story",
+                "digest": "digest-hero-main"
+              }
+            ]
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "story": {
+            "storyId": "story-1",
+            "target": {
+              "kind": "element",
+              "elementId": "element-hero",
+              "view": "main"
+            },
+            "mode": "production",
+            "projectedDigest": "projection-hero-main"
+          },
+          "run": {
+            "digest": "digest-hero-main",
+            "at": "2026-01-01T00:00:01.000Z"
+          },
+          "runDismissed": "digest-before-hero-main"
+        },
+        {
+          "id": "00000000-0000-7000-8000-00000000000c",
+          "kind": "operation",
+          "title": "Generate frame",
+          "bounds": {
+            "x": 40,
+            "y": -120,
+            "width": 300,
+            "height": 220
+          },
+          "zIndex": 2,
+          "ports": [
+            {
+              "id": "text",
+              "direction": "input",
+              "dataTypes": [
+                "text"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Text"
+            },
+            {
+              "id": "images",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Images"
+            },
+            {
+              "id": "audio",
+              "direction": "input",
+              "dataTypes": [
+                "audio"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Audio"
+            },
+            {
+              "id": "video",
+              "direction": "input",
+              "dataTypes": [
+                "video"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Video"
+            },
+            {
+              "id": "out",
+              "direction": "output",
+              "dataTypes": [
+                "text",
+                "image",
+                "audio",
+                "video"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Result"
+            }
+          ],
+          "data": {
+            "operationType": "deterministic.text",
+            "parameters": {
+              "style": "storyboard"
+            },
+            "executorKey": "deterministic",
+            "resultSlots": [],
+            "resultNodeIds": []
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-7000-8000-00000000000d",
+          "kind": "export",
+          "title": "Export",
+          "bounds": {
+            "x": 420,
+            "y": -120,
+            "width": 280,
+            "height": 180
+          },
+          "zIndex": 3,
+          "ports": [
+            {
+              "id": "video",
+              "direction": "input",
+              "dataTypes": [
+                "video"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Video"
+            },
+            {
+              "id": "audio",
+              "direction": "input",
+              "dataTypes": [
+                "audio"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Audio"
+            },
+            {
+              "id": "out",
+              "direction": "output",
+              "dataTypes": [
+                "artifact"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Artifact"
+            }
+          ],
+          "data": {
+            "format": "mp4",
+            "parameters": {
+              "resolution": "1080p"
+            }
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-7000-8000-0000000000c8",
+          "kind": "script",
+          "title": "Script",
+          "bounds": {
+            "x": -720,
+            "y": -120,
+            "width": 280,
+            "height": 200
+          },
+          "zIndex": 4,
+          "ports": [
+            {
+              "id": "source",
+              "direction": "input",
+              "dataTypes": [
+                "text"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Source text"
+            }
+          ],
+          "data": {
+            "storyId": "story-1"
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-7000-8000-0000000000c9",
+          "kind": "video",
+          "title": "Act video · part 1",
+          "bounds": {
+            "x": 760,
+            "y": 180,
+            "width": 280,
+            "height": 220
+          },
+          "zIndex": 5,
+          "ports": [
+            {
+              "id": "prompt",
+              "direction": "input",
+              "dataTypes": [
+                "text"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Prompt"
+            },
+            {
+              "id": "images",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Images"
+            },
+            {
+              "id": "firstFrame",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "First frame"
+            },
+            {
+              "id": "lastFrame",
+              "direction": "input",
+              "dataTypes": [
+                "image"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Last frame"
+            },
+            {
+              "id": "videos",
+              "direction": "input",
+              "dataTypes": [
+                "video"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Videos"
+            },
+            {
+              "id": "audios",
+              "direction": "input",
+              "dataTypes": [
+                "audio"
+              ],
+              "required": false,
+              "cardinality": "many",
+              "label": "Audios"
+            },
+            {
+              "id": "out",
+              "direction": "output",
+              "dataTypes": [
+                "video"
+              ],
+              "required": false,
+              "cardinality": "one",
+              "label": "Video"
+            }
+          ],
+          "data": {
+            "assetId": "asset-act-video"
+          },
+          "story": {
+            "storyId": "story-1",
+            "target": {
+              "kind": "actVideo",
+              "chapterId": "chapter-first",
+              "actId": "act-1"
+            },
+            "mode": "production",
+            "takeSet": {
+              "id": "take-set-act-video",
+              "expectedParts": 2,
+              "part": 0
+            }
+          },
+          "run": {
+            "digest": "digest-act-video",
+            "at": "2026-01-01T00:00:01.000Z"
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:01.000Z"
+        }
+      ],
+      "edges": [
+        {
+          "id": "00000000-0000-7000-8000-000000000014",
+          "source": {
+            "nodeId": "00000000-0000-7000-8000-00000000000a",
+            "portId": "out"
+          },
+          "target": {
+            "nodeId": "00000000-0000-7000-8000-00000000000c",
+            "portId": "text"
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000015",
+          "source": {
+            "nodeId": "00000000-0000-7000-8000-00000000000c",
+            "portId": "out"
+          },
+          "target": {
+            "nodeId": "00000000-0000-7000-8000-00000000000d",
+            "portId": "video"
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "groups": [],
+      "settings": {
+        "background": "dots",
+        "showMinimap": true,
+        "snapToGrid": true
+      },
+      "storyId": "story-1"
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000003",
+      "name": "Canvas 2",
+      "schemaVersion": 6,
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      },
+      "nodes": [],
+      "edges": [],
+      "groups": [],
+      "settings": {
+        "background": "lines",
+        "showMinimap": false,
+        "snapToGrid": false
+      }
+    }
+  ],
+  "timelines": [
+    {
+      "id": "timeline-1",
+      "name": "Timeline 1",
+      "schemaVersion": 1,
+      "settings": {
+        "fps": 30,
+        "width": 1920,
+        "height": 1080,
+        "background": "#000000"
+      },
+      "tracks": [
+        {
+          "id": "track-video",
+          "kind": "video",
+          "name": "Video 1",
+          "muted": false,
+          "hidden": false,
+          "locked": false,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "track-audio",
+          "kind": "audio",
+          "name": "Audio 1",
+          "muted": false,
+          "hidden": false,
+          "locked": false,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "track-text",
+          "kind": "text",
+          "name": "Text 1",
+          "muted": false,
+          "hidden": false,
+          "locked": false,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "clips": [
+        {
+          "id": "clip-video",
+          "trackId": "track-video",
+          "kind": "video",
+          "label": "opening.mp4",
+          "assetId": "asset-video-a",
+          "startMs": 0,
+          "durationMs": 4000,
+          "inPointMs": 0,
+          "outPointMs": 4000,
+          "speed": 1,
+          "volume": 1,
+          "fadeInMs": 0,
+          "fadeOutMs": 0,
+          "muted": false,
+          "opacity": 1,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "transitions": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-1",
+      "name": "雨夜列车",
+      "schemaVersion": 1,
+      "brief": {
+        "idea": "末班列车上，两个陌生人交换了各自要说的话。",
+        "sourceAssetId": "asset-story-source",
+        "sourceName": "novel.txt",
+        "sourceSplit": true,
+        "totalDurationMs": 120000,
+        "chapterMs": 60000,
+        "aspect": "16:9",
+        "genre": "对白剧情",
+        "style": "现代都市风"
+      },
+      "chapters": [
+        {
+          "id": "chapter-first",
+          "title": "第一章 站台",
+          "synopsis": "他在站台上等一班已经停运的列车。",
+          "targetDurationMs": 60000,
+          "acts": [
+            {
+              "id": "act-1",
+              "title": "第 1 幕 空站台",
+              "summary": "站台上的灯一盏一盏亮起来。",
+              "characterIds": [
+                "element-hero",
+                "element-partner"
+              ],
+              "sceneId": "element-scene",
+              "propIds": [
+                "element-prop"
+              ],
+              "sound": {
+                "music": "低音提琴，缓慢",
+                "sfx": "雨声",
+                "ambience": "空站台"
+              },
+              "keyframes": [
+                {
+                  "id": "frame-1",
+                  "title": "#1",
+                  "shotSize": "wide",
+                  "cameraMove": "pushIn",
+                  "angle": "eyeLevel",
+                  "content": "雨中的站台，`林`立在灯下。",
+                  "motion": "灯光一盏一盏亮起来，林抬头看向站牌。",
+                  "references": [
+                    {
+                      "elementId": "element-hero",
+                      "name": "林"
+                    }
+                  ],
+                  "dialogue": [
+                    {
+                      "id": "line-1",
+                      "characterId": "element-hero",
+                      "speaker": "林",
+                      "text": "车已经停运了。",
+                      "tone": "平静"
+                    }
+                  ],
+                  "durationMs": 2000,
+                  "art": {
+                    "takes": [
+                      {
+                        "assetIds": [
+                          "asset-frame-art"
+                        ],
+                        "jobId": "job-1",
+                        "itemId": "keyframe:chapter-first:act-1:frame-1",
+                        "note": "按关键帧生成",
+                        "createdAt": "2026-01-01T00:00:00.000Z"
+                      }
+                    ]
+                  },
+                  "video": {
+                    "takes": []
+                  }
+                },
+                {
+                  "id": "frame-2",
+                  "title": "#2",
+                  "shotSize": "close",
+                  "cameraMove": "static",
+                  "angle": "overTheShoulder",
+                  "content": "`周`转过身来。",
+                  "motion": "周从阴影里转过身，雨水顺着肩膀落下。",
+                  "references": [
+                    {
+                      "elementId": "element-partner",
+                      "name": "周"
+                    }
+                  ],
+                  "dialogue": [],
+                  "durationMs": 3000,
+                  "art": {
+                    "takes": []
+                  },
+                  "video": {
+                    "takes": []
+                  }
+                }
+              ],
+              "video": {
+                "takes": [
+                  {
+                    "assetIds": [
+                      "asset-act-video",
+                      "asset-act-video-tail"
+                    ],
+                    "jobId": "job-2",
+                    "itemId": "actVideo:chapter-first:act-1",
+                    "note": "按幕生成，5.0s",
+                    "createdAt": "2026-01-01T00:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "chapter-second",
+          "title": "第二章 车厢",
+          "synopsis": "车厢比站台更暗。",
+          "targetDurationMs": 60000,
+          "acts": []
+        }
+      ],
+      "elements": [
+        {
+          "id": "element-hero",
+          "kind": "character",
+          "name": "林",
+          "description": "四十岁上下，深色大衣，说话很慢。",
+          "chapterIds": [
+            "chapter-first"
+          ],
+          "main": {
+            "takes": [
+              {
+                "assetIds": [
+                  "asset-hero-main"
+                ],
+                "createdAt": "2026-01-01T00:00:00.000Z"
+              }
+            ]
+          },
+          "turnaround": {
+            "takes": [
+              {
+                "assetIds": [
+                  "asset-hero-sheet"
+                ],
+                "createdAt": "2026-01-01T00:00:00.000Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "element-partner",
+          "kind": "character",
+          "name": "周",
+          "description": "年轻，背着旧书包。",
+          "chapterIds": [
+            "chapter-first"
+          ],
+          "main": {
+            "takes": [
+              {
+                "assetIds": [
+                  "asset-partner-main"
+                ],
+                "createdAt": "2026-01-01T00:00:00.000Z"
+              }
+            ]
+          },
+          "turnaround": {
+            "takes": []
+          }
+        },
+        {
+          "id": "element-scene",
+          "kind": "scene",
+          "name": "末班车车厢",
+          "description": "空车厢，灯管忽明忽暗。",
+          "chapterIds": [
+            "chapter-first"
+          ],
+          "main": {
+            "takes": [
+              {
+                "assetIds": [
+                  "asset-scene-main"
+                ],
+                "createdAt": "2026-01-01T00:00:00.000Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "element-prop",
+          "kind": "prop",
+          "name": "旧车票",
+          "description": "边角磨圆的硬纸车票。",
+          "chapterIds": [],
+          "main": {
+            "takes": []
+          }
+        }
+      ],
+      "shotGranularity": "act",
+      "maxReferenceImages": 3,
+      "confirmedSteps": [
+        "idea",
+        "outline",
+        "elements"
+      ],
+      "edit": {
+        "timelineId": "timeline-1",
+        "clipByAct": [
+          {
+            "actId": "act-1",
+            "clipId": "clip-video"
+          }
+        ]
+      },
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:01.000Z"
+    }
+  ]
+}

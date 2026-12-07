@@ -74,6 +74,7 @@
     "sessionNotFound": "Session not found",
     "sessionTitleEmpty": "Session title is empty",
     "sessionTitleTooLong": "Session title is too long",
+    "scriptStoryRequired": "A script node requires a story id",
     "snapNotBoolean": "Snap preference is not a boolean",
     "someClipsNotFound": "Some clips were not found",
     "someEdgesNotFound": "Some edges were not found",

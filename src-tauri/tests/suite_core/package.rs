@@ -711,6 +711,9 @@ async fn stage_generated_project(root: &Path) -> StagedProject {
                             asset_id: Some(made.entry.id.clone()),
                             ..NodeData::default()
                         },
+                        story: None,
+                        run: None,
+                        run_dismissed: None,
                         created_at: now.clone(),
                         updated_at: now.clone(),
                     },

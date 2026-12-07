@@ -282,6 +282,8 @@ impl Answer {
             text: self.text().map(str::to_string),
             error: None,
             is_primary: primary,
+            run_id: None,
+            digest: None,
         }
     }
 }
@@ -388,6 +390,8 @@ fn failed(message: &str) -> ResultSlot {
         text: None,
         error: Some(message.to_string()),
         is_primary: true,
+        run_id: None,
+        digest: None,
     }
 }
 
@@ -1682,6 +1686,8 @@ fn preserved(node: &WorkflowNode, kept: &[ResultSlot]) -> Option<ResultSlot> {
         text,
         error: None,
         is_primary: false,
+        run_id: None,
+        digest: None,
     })
 }
 

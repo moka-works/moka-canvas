@@ -85,6 +85,18 @@
     "checkedLaterOne": "1 个文件在项目打开后被改动，使用它的节点已显示新内容。",
     "checkedLaterMany": "{{count}} 个文件在项目打开后被改动，使用它们的节点已显示新内容。"
   },
+  "formatDrops": {
+    "title": "部分画布数据无法读取",
+    "summary": "打开时已丢弃无法识别或校验失败的 {{droppedNodes}} 个节点、{{droppedEdges}} 条连线和 {{droppedFields}} 个字段，其余内容仍可继续使用。",
+    "originalPreserved": "原文件尚未被重写；只有在你继续修改并保存后，才会写为当前格式。",
+    "review": "查看 {{count}} 项未读入的画布内容",
+    "field": "字段 {{field}}",
+    "node": "节点",
+    "edge": "连线",
+    "canvas": "画布",
+    "back": "返回启动页",
+    "continue": "继续"
+  },
   "roomPicker": {
     "status": "项目已创建",
     "title": "从哪里开始？",

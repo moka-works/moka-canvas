@@ -80,7 +80,7 @@ pub fn executor_key_for(node: &WorkflowNode) -> Option<&str> {
         // taken away: the refusal says the definition is missing, which is
         // more useful than the node not being offered a run at all.
         NodeKind::Extension => Some(EXTENSION_EXECUTOR_KEY),
-        _ => None,
+        NodeKind::Script | NodeKind::Group | NodeKind::Export | NodeKind::Director => None,
     }
 }
 

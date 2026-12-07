@@ -43,6 +43,7 @@ import {
   type DragKind,
   type DropEdge,
 } from "../interactions/canvasTree";
+import { FormatDropsDialog } from "../launcher/FormatDropsDialog";
 import { useAppStore } from "../stores/appStore";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
@@ -647,6 +648,8 @@ export function ProjectTree() {
   const { t } = useTranslation();
   const moka = useProjectStore((state) => state.moka);
   const activeCanvasId = useProjectStore((state) => state.activeCanvasId);
+  const formatReport = useProjectStore((state) => state.formatReport);
+  const [showFormatReport, setShowFormatReport] = useState(false);
   // Watched rather than read when asked, so the tree stops offering a board at
   // the moment a deployment's ceiling says it has enough.
   const ceiling = useAppStore(
@@ -1002,12 +1005,33 @@ export function ProjectTree() {
           <p className="inspector-empty">{t("editor:tree.empty")}</p>
         )}
       </div>
+      {formatReport.issues.length > 0 && (
+        <button
+          className="side-tree-report"
+          data-testid="format-report-button"
+          onClick={() => setShowFormatReport(true)}
+          type="button"
+        >
+          {t("app:formatDrops.review", {
+            count:
+              formatReport.droppedNodes +
+              formatReport.droppedEdges +
+              formatReport.droppedFields,
+          })}
+        </button>
+      )}
       {menu && (
         <TreeMenu
           items={menuItems(menu.target)}
           onDone={() => setMenu(null)}
           x={menu.x}
           y={menu.y}
+        />
+      )}
+      {showFormatReport && (
+        <FormatDropsDialog
+          onClose={() => setShowFormatReport(false)}
+          report={formatReport}
         />
       )}
     </section>

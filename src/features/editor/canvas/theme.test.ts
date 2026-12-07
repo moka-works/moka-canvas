@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { NodeKind } from "../../../shared/domain";
 import {
   CANVAS_THEMES,
   CANVAS_THEME_LABELS,
@@ -12,10 +13,13 @@ const NODE_KINDS = [
   "image",
   "audio",
   "video",
+  "script",
   "operation",
   "group",
   "export",
-];
+  "extension",
+  "director",
+] satisfies readonly NodeKind[];
 
 const RUN_STATUSES = ["queued", "running", "succeeded", "failed", "cancelled"];
 

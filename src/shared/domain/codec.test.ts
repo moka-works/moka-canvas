@@ -10,6 +10,7 @@ import {
   REFERENCE_IMAGES_MAX,
 } from "./constants";
 import {
+  buildCanvasStoryMokaFile,
   buildConversationMokaFile,
   buildCutMokaFile,
   buildGenerationMokaFile,
@@ -18,10 +19,16 @@ import {
   buildStoryMokaFile,
   buildTimelineMokaFile,
   buildTreeMokaFile,
+  goldenNodeIds,
   storyIds,
 } from "./fixtures";
-import { decodeMokaFile, encodeMokaFile, MokaCodecError } from "./codec";
-import { derivePorts } from "./factories";
+import {
+  decodeMokaFile,
+  decodeMokaFileWithReport,
+  encodeMokaFile,
+  MokaCodecError,
+} from "./codec";
+import { createNode, derivePorts } from "./factories";
 import type { MediaNodeData, MokaFile } from "./types";
 
 const FIXTURE_DIR = join(
@@ -38,6 +45,23 @@ const TREE_JSON = join(FIXTURE_DIR, "tree.moka.json");
 const TREE_BINARY = join(FIXTURE_DIR, "tree.canvas.moka");
 const CUT_JSON = join(FIXTURE_DIR, "cut.moka.json");
 const CUT_BINARY = join(FIXTURE_DIR, "cut.canvas.moka");
+const CANVAS_STORY_JSON = join(FIXTURE_DIR, "canvas-story.moka.json");
+const CANVAS_STORY_BINARY = join(FIXTURE_DIR, "canvas-story.canvas.moka");
+
+function rewriteRaw(
+  moka: MokaFile,
+  change: (raw: Record<string, unknown>) => void,
+): Uint8Array {
+  const raw = deserialize(
+    Buffer.from(encodeMokaFile(moka)).subarray(4),
+  ) as Record<string, unknown>;
+  change(raw);
+  const body = serialize(raw);
+  const bytes = new Uint8Array(4 + body.length);
+  bytes.set(MOKA_MAGIC, 0);
+  bytes.set(body, 4);
+  return bytes;
+}
 
 function normalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalize);
@@ -237,6 +261,246 @@ describe("moka codec", () => {
     const first = encodeMokaFile(golden);
     const second = encodeMokaFile(decodeMokaFile(first));
     expect(Buffer.from(second).equals(Buffer.from(first))).toBe(true);
+  });
+
+  it("round-trips every canvas v6 field without a decode report", () => {
+    const produced = buildCanvasStoryMokaFile();
+    const { moka, report } = decodeMokaFileWithReport(encodeMokaFile(produced));
+    expect(normalize(moka)).toEqual(normalize(produced));
+    expect(report).toEqual({
+      droppedNodes: 0,
+      droppedEdges: 0,
+      droppedFields: 0,
+      issues: [],
+    });
+    expect(moka.canvas[0].nodes.find((node) => node.kind === "script")).toEqual(
+      produced.canvas[0].nodes.find((node) => node.kind === "script"),
+    );
+  });
+
+  it("round-trips every existing StorySlotTarget shape on its matching media kind", () => {
+    const cases = [
+      {
+        kind: "image",
+        target: { kind: "element", elementId: "hero", view: "main" },
+      },
+      {
+        kind: "image",
+        target: {
+          kind: "keyframe",
+          chapterId: "chapter",
+          actId: "act",
+          keyframeId: "frame",
+        },
+      },
+      {
+        kind: "video",
+        target: { kind: "actVideo", chapterId: "chapter", actId: "act" },
+      },
+      {
+        kind: "video",
+        target: {
+          kind: "keyframeVideo",
+          chapterId: "chapter",
+          actId: "act",
+          keyframeId: "frame",
+        },
+      },
+      {
+        kind: "audio",
+        target: { kind: "actVoice", chapterId: "chapter", actId: "act" },
+      },
+      {
+        kind: "audio",
+        target: { kind: "actMusic", chapterId: "chapter", actId: "act" },
+      },
+      {
+        kind: "audio",
+        target: {
+          kind: "lineVoice",
+          chapterId: "chapter",
+          actId: "act",
+          keyframeId: "frame",
+          lineId: "line",
+        },
+      },
+    ] as const;
+    for (const held of cases) {
+      const moka = buildGoldenMokaFile();
+      const canvas = moka.canvas[0];
+      canvas.storyId = "story-1";
+      const node = createNode(held.kind, { x: 0, y: 0 });
+      node.story = {
+        storyId: "story-1",
+        target: held.target,
+        mode: "production",
+      };
+      canvas.nodes = [node];
+      canvas.edges = [];
+      expect(
+        decodeMokaFile(encodeMokaFile(moka)).canvas[0].nodes[0].story,
+      ).toEqual(node.story);
+    }
+  });
+
+  it("drops a script whose data does not name its canvas story", () => {
+    const produced = buildCanvasStoryMokaFile();
+    const scriptId = produced.canvas[0].nodes.find(
+      (node) => node.kind === "script",
+    )!.id;
+    const bytes = rewriteRaw(produced, (raw) => {
+      const nodes = (raw.canvas as Record<string, unknown>[])[0]
+        .nodes as Record<string, unknown>[];
+      delete (
+        nodes.find((node) => node.id === scriptId)!.data as Record<
+          string,
+          unknown
+        >
+      ).storyId;
+    });
+    const { moka, report } = decodeMokaFileWithReport(bytes);
+    expect(moka.canvas[0].nodes.some((node) => node.id === scriptId)).toBe(
+      false,
+    );
+    expect(report).toMatchObject({ droppedNodes: 1, droppedEdges: 0 });
+    expect(report.issues[0]).toMatchObject({
+      kind: "node",
+      nodeId: scriptId,
+    });
+  });
+
+  it("matches the shared canvas v6 story fixtures", () => {
+    const produced = buildCanvasStoryMokaFile();
+    const encoded = encodeMokaFile(produced);
+    const json = `${JSON.stringify(produced, null, 2)}\n`;
+    if (
+      process.env.UPDATE_FIXTURES === "1" ||
+      !existsSync(CANVAS_STORY_BINARY)
+    ) {
+      mkdirSync(FIXTURE_DIR, { recursive: true });
+      writeFileSync(CANVAS_STORY_BINARY, encoded);
+      writeFileSync(CANVAS_STORY_JSON, json);
+    }
+    expect(
+      Buffer.from(readFileSync(CANVAS_STORY_BINARY)).equals(
+        Buffer.from(encoded),
+      ),
+    ).toBe(true);
+    expect(readFileSync(CANVAS_STORY_JSON, "utf8")).toBe(json);
+  });
+
+  it("drops invalid v6 fields while keeping their media cards, and reports why", () => {
+    const produced = buildCanvasStoryMokaFile();
+    const bytes = rewriteRaw(produced, (raw) => {
+      const nodes = (raw.canvas as Record<string, unknown>[])[0]
+        .nodes as Record<string, unknown>[];
+      const image = nodes.find((node) => node.kind === "image")!;
+      (image.story as Record<string, unknown>).mode = "automatic";
+      image.run = { at: "2026-01-01T00:00:01.000Z" };
+      image.runDismissed = 42;
+      const slots = (image.data as Record<string, unknown>)
+        .resultSlots as Record<string, unknown>[];
+      slots[0].digest = 42;
+      const video = nodes.find((node) => node.kind === "video")!;
+      (video.story as Record<string, unknown>).takeSet = {
+        id: "broken",
+        expectedParts: 1,
+        part: 0,
+      };
+    });
+
+    const { moka, report } = decodeMokaFileWithReport(bytes);
+    const nodes = moka.canvas[0].nodes;
+    const image = nodes.find((node) => node.kind === "image")!;
+    const video = nodes.find((node) => node.kind === "video")!;
+    expect(image.story).toBeUndefined();
+    expect(image.run).toBeUndefined();
+    expect(image.runDismissed).toBeUndefined();
+    expect((image.data as MediaNodeData).resultSlots).toEqual([
+      expect.objectContaining({ runId: "run-canvas-story" }),
+    ]);
+    expect(
+      (image.data as MediaNodeData).resultSlots![0].digest,
+    ).toBeUndefined();
+    expect(video.story).toBeUndefined();
+    expect(report.droppedNodes).toBe(0);
+    expect(report.droppedEdges).toBe(0);
+    expect(report.droppedFields).toBe(5);
+    expect(report.issues.map((issue) => issue.field)).toEqual([
+      "data.resultSlots[0].digest",
+      "story",
+      "run",
+      "runDismissed",
+      "story",
+    ]);
+    expect(report.issues.every((issue) => issue.reason.length > 0)).toBe(true);
+  });
+
+  it("drops an unknown node and its newly dangling edge without losing the rest", () => {
+    const produced = buildGoldenMokaFile();
+    const bytes = rewriteRaw(produced, (raw) => {
+      const canvas = (raw.canvas as Record<string, unknown>[])[0];
+      const nodes = canvas.nodes as Record<string, unknown>[];
+      nodes.push({ ...nodes[0], id: "node-from-the-future", kind: "hologram" });
+      (canvas.edges as Record<string, unknown>[]).push({
+        id: "edge-from-the-future",
+        source: { nodeId: goldenNodeIds().text, portId: "out" },
+        target: { nodeId: "node-from-the-future", portId: "prompt" },
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+    const { moka, report } = decodeMokaFileWithReport(bytes);
+    expect(moka.canvas[0].nodes.map((node) => node.id)).toEqual(
+      produced.canvas[0].nodes.map((node) => node.id),
+    );
+    expect(moka.canvas[0].edges.map((edge) => edge.id)).toEqual(
+      produced.canvas[0].edges.map((edge) => edge.id),
+    );
+    expect(report.droppedNodes).toBe(1);
+    expect(report.droppedEdges).toBe(1);
+    expect(report.issues).toEqual([
+      expect.objectContaining({ kind: "node", nodeId: "node-from-the-future" }),
+      expect.objectContaining({ kind: "edge", edgeId: "edge-from-the-future" }),
+    ]);
+  });
+
+  it("discards undeclared script outputs and edges that would use them", () => {
+    const produced = buildCanvasStoryMokaFile();
+    const scriptId = produced.canvas[0].nodes.find(
+      (node) => node.kind === "script",
+    )!.id;
+    const bytes = rewriteRaw(produced, (raw) => {
+      const canvas = (raw.canvas as Record<string, unknown>[])[0];
+      const nodes = canvas.nodes as Record<string, unknown>[];
+      const script = nodes.find((node) => node.id === scriptId)!;
+      (script.data as Record<string, unknown>).generation = {
+        capability: "text",
+      };
+      (script.ports as Record<string, unknown>[]).push({
+        id: "out",
+        direction: "output",
+        dataTypes: ["text"],
+        required: false,
+        cardinality: "one",
+        label: "Text",
+      });
+      (canvas.edges as Record<string, unknown>[]).push({
+        id: "illegal-script-output",
+        source: { nodeId: scriptId, portId: "out" },
+        target: { nodeId: goldenNodeIds().operation, portId: "text" },
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+    const { moka, report } = decodeMokaFileWithReport(bytes);
+    const script = moka.canvas[0].nodes.find((node) => node.id === scriptId)!;
+    expect(script.ports).toEqual(derivePorts("script"));
+    expect(script.ports.every((port) => port.direction === "input")).toBe(true);
+    expect(
+      moka.canvas[0].edges.some((edge) => edge.id === "illegal-script-output"),
+    ).toBe(false);
+    expect(script.data).toEqual({ storyId: produced.canvas[0].storyId });
+    expect(report.droppedFields).toBe(2);
+    expect(report.droppedEdges).toBe(1);
   });
 
   it("matches the shared golden fixtures", () => {

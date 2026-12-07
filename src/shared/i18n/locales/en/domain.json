@@ -32,6 +32,7 @@
     "group": "Group",
     "image": "Image",
     "operation": "Operation",
+    "script": "Script",
     "text": "Text",
     "video": "Video",
     "extension": "Extension",
@@ -52,6 +53,7 @@
     "plates": "Plates",
     "prompt": "Prompt",
     "result": "Result",
+    "source": "Source text",
     "text": "Text",
     "video": "Video",
     "videos": "Videos"

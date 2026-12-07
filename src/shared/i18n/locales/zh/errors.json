@@ -74,6 +74,7 @@
     "sessionNotFound": "会话不存在",
     "sessionTitleEmpty": "会话标题为空",
     "sessionTitleTooLong": "会话标题过长",
+    "scriptStoryRequired": "剧本节点必须关联故事",
     "snapNotBoolean": "对齐偏好不是布尔值",
     "someClipsNotFound": "部分片段不存在",
     "someEdgesNotFound": "部分连线不存在",

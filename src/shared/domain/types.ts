@@ -12,6 +12,7 @@ import type { DirectorNodeData, DirectorScene } from "./director";
 
 export type ProjectId = string;
 export type CanvasId = string;
+export type StoryId = string;
 export type FolderId = string;
 export type NodeId = string;
 export type EdgeId = string;
@@ -112,7 +113,7 @@ export interface AssetProvenance {
    * story names the place in the document the answer was filed under.
    */
   storyJobId?: string;
-  storyId?: string;
+  storyId?: StoryId;
   inputAssetIds?: AssetId[];
   parameterSnapshot?: Record<string, unknown>;
   /**
@@ -203,6 +204,8 @@ export interface CanvasDocument {
    * reason as the conversations beside it.
    */
   folderId?: FolderId;
+  /** The story this production canvas writes through to; absent on draft boards. */
+  storyId?: StoryId;
 }
 
 export interface GroupMembership {
@@ -547,6 +550,7 @@ export type NodeKind =
   | "image"
   | "audio"
   | "video"
+  | "script"
   | "operation"
   | "group"
   | "export"
@@ -572,6 +576,9 @@ export interface ResultSlot {
   text?: string;
   error?: string;
   isPrimary: boolean;
+  /** The run and normalized input digest that produced this candidate. */
+  runId?: RunId;
+  digest?: string;
 }
 
 export type GenerationMode = "generate" | "edit" | "extend" | "question";
@@ -605,6 +612,11 @@ export interface TextNodeData {
   assetId?: AssetId;
   resultSlots?: ResultSlot[];
   generation?: GenerationSpec;
+}
+
+/** A native story controller; its stage and progress stay derived from the story. */
+export interface ScriptNodeData {
+  storyId: StoryId;
 }
 
 export interface MediaNodeData {
@@ -771,12 +783,32 @@ export interface ExtensionCatalog {
 
 export type NodeData =
   | TextNodeData
+  | ScriptNodeData
   | MediaNodeData
   | OperationNodeData
   | GroupNodeData
   | ExportNodeData
   | ExtensionNodeData
   | DirectorNodeData;
+
+export type StoryLinkMode = "production" | "draft";
+
+/** One card's persistent connection to a place in a story. */
+export interface StoryNodeLink {
+  storyId: StoryId;
+  target: StorySlotTarget;
+  mode: StoryLinkMode;
+  /** The ordered pieces of one multi-file act take; only actVideo may carry it. */
+  takeSet?: { id: string; expectedParts: number; part: number };
+  /** The story semantics used by the last structural projection. */
+  projectedDigest?: string;
+}
+
+/** The normalized inputs behind the node's current primary result. */
+export interface RunStamp {
+  digest: string;
+  at: IsoTimestamp;
+}
 
 export interface WorkflowNode {
   id: NodeId;
@@ -786,6 +818,12 @@ export interface WorkflowNode {
   zIndex: number;
   ports: PortDefinition[];
   data: NodeData;
+  /** Reserved for projection/binding commands, never a general node data patch. */
+  story?: StoryNodeLink;
+  /** Reserved for the runner/result committer. */
+  run?: RunStamp;
+  /** The input digest whose stale warning the reader dismissed. */
+  runDismissed?: string;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
 }
@@ -1417,7 +1455,7 @@ export interface StoryEdit {
 }
 
 export interface StoryDocument {
-  id: string;
+  id: StoryId;
   name: string;
   schemaVersion: number;
   brief: StoryBrief;
@@ -1554,14 +1592,14 @@ export type AssetHolder =
   /** A drawing a story place keeps but is not using. */
   | {
       kind: "drawing";
-      storyId: string;
+      storyId: StoryId;
       storyName: string;
       target: StorySlotTarget;
     }
   /** The drawing a story place is using, which cannot be taken from it. */
   | {
       kind: "drawingInUse";
-      storyId: string;
+      storyId: StoryId;
       storyName: string;
       target: StorySlotTarget;
     }
@@ -1576,14 +1614,14 @@ export type AssetHolder =
   /** A story's manuscript. */
   | {
       kind: "storyFile";
-      storyId: string;
+      storyId: StoryId;
       storyName: string;
       what: "manuscript";
     }
   /** A voice profile's reference recording, which a delete may take away. */
   | {
       kind: "voiceReference";
-      storyId: string;
+      storyId: StoryId;
       storyName: string;
       /** The element whose voice names it; absent means the story's narrator. */
       elementId?: string;
@@ -1701,6 +1739,7 @@ export interface StoryEditPatch {
 export interface NodePatch {
   title?: string;
   zIndex?: number;
+  /** Whole-data replacement; story/run/runDismissed are deliberately not patchable. */
   data?: NodeData;
   /** Only an extension refresh sends one: the node's port snapshot. */
   ports?: PortDefinition[];
@@ -2098,19 +2137,19 @@ export type DocumentCommand =
    * not this command's to throw away. What goes is the record of the story
    * having made it.
    */
-  | { type: "removeStory"; storyId: string }
-  | { type: "renameStory"; storyId: string; name: string }
+  | { type: "removeStory"; storyId: StoryId }
+  | { type: "renameStory"; storyId: StoryId; name: string }
   /**
    * A change to what the whole telling rests on. Only the fields the patch
    * carries move, and nothing already made is remade: a longer running time
    * changes what the next generation is asked for, not the boards that
    * already exist.
    */
-  | { type: "updateStoryBrief"; storyId: string; patch: StoryBriefPatch }
+  | { type: "updateStoryBrief"; storyId: StoryId; patch: StoryBriefPatch }
   /** Only the granularity moves; clips already made are kept as they are. */
   | {
       type: "updateStoryGranularity";
-      storyId: string;
+      storyId: StoryId;
       shotGranularity: StoryShotGranularity;
     }
   /**
@@ -2122,7 +2161,7 @@ export type DocumentCommand =
    */
   | {
       type: "updateActGranularity";
-      storyId: string;
+      storyId: StoryId;
       chapterId: string;
       actId: string;
       shotGranularity: StoryShotGranularity | null;
@@ -2130,7 +2169,7 @@ export type DocumentCommand =
   /** Only the picture limit moves; frames already drawn are kept as they are. */
   | {
       type: "updateStoryReferenceLimit";
-      storyId: string;
+      storyId: StoryId;
       maxReferenceImages: number;
     }
   /**
@@ -2144,7 +2183,7 @@ export type DocumentCommand =
    */
   | {
       type: "confirmStoryStep";
-      storyId: string;
+      storyId: StoryId;
       step: StoryStep;
       confirmed: boolean;
     }
@@ -2157,14 +2196,14 @@ export type DocumentCommand =
    * is expected to have said as much before asking, since what is dropped
    * here is not read back.
    */
-  | { type: "setStoryChapters"; storyId: string; chapters: StoryChapter[] }
+  | { type: "setStoryChapters"; storyId: StoryId; chapters: StoryChapter[] }
   /**
    * The telling's overview, standing before episode one.
    *
    * Empty words take it away. It is not an episode and nothing is cut from
    * it; it is read to the model as context when the cast is found.
    */
-  | { type: "setStoryOverview"; storyId: string; overview: string }
+  | { type: "setStoryOverview"; storyId: StoryId; overview: string }
   /**
    * The cast, whole.
    *
@@ -2172,10 +2211,10 @@ export type DocumentCommand =
    * answers about them; one that is not in the new list is taken out of the
    * story, though the pictures it was drawn in stay in the shelf.
    */
-  | { type: "setStoryElements"; storyId: string; elements: StoryElement[] }
+  | { type: "setStoryElements"; storyId: StoryId; elements: StoryElement[] }
   | {
       type: "updateStoryElement";
-      storyId: string;
+      storyId: StoryId;
       elementId: string;
       patch: StoryElementPatch;
     }
@@ -2187,7 +2226,7 @@ export type DocumentCommand =
    */
   | {
       type: "updateStoryNarrator";
-      storyId: string;
+      storyId: StoryId;
       narrator: StoryVoiceProfile | null;
     }
   /**
@@ -2198,14 +2237,14 @@ export type DocumentCommand =
    */
   | {
       type: "setStoryActs";
-      storyId: string;
+      storyId: StoryId;
       chapterId: string;
       acts: StoryAct[];
     }
   /** Only the fields the patch carries move; a sound is replaced as one thing. */
   | {
       type: "updateStoryAct";
-      storyId: string;
+      storyId: StoryId;
       chapterId: string;
       actId: string;
       patch: StoryActPatch;
@@ -2218,7 +2257,7 @@ export type DocumentCommand =
    */
   | {
       type: "setStoryVideoPromptOverrides";
-      storyId: string;
+      storyId: StoryId;
       prompts: Record<string, StoryPromptOverride | null>;
     }
   /**
@@ -2229,12 +2268,12 @@ export type DocumentCommand =
    */
   | {
       type: "setStoryImagePromptOverrides";
-      storyId: string;
+      storyId: StoryId;
       prompts: Record<string, StoryPromptOverride | null>;
     }
   | {
       type: "updateStoryKeyframe";
-      storyId: string;
+      storyId: StoryId;
       chapterId: string;
       actId: string;
       keyframeId: string;
@@ -2250,7 +2289,7 @@ export type DocumentCommand =
    */
   | {
       type: "setStorySlot";
-      storyId: string;
+      storyId: StoryId;
       target: StorySlotTarget;
       slot: StorySlot;
       /**
@@ -2261,7 +2300,7 @@ export type DocumentCommand =
       read?: { text: string; voice: string };
     }
   /** What the story was assembled into, whole. */
-  | { type: "setStoryEdit"; storyId: string; patch: StoryEditPatch }
+  | { type: "setStoryEdit"; storyId: StoryId; patch: StoryEditPatch }
   // -------------------------------------------------------------------------
   // The director desk. A scene arrives whole, is replaced whole, and leaves
   // whole: staging is one document, and a command that moved one object

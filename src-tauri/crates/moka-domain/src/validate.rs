@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::folders::{folder_depth, folders_of, holds_itself};
 use super::{
@@ -721,6 +721,190 @@ fn session_issues(canvas: &CanvasDocument) -> Vec<ValidationIssue> {
     issues
 }
 
+/// Structural rules joining a production canvas, its script controller, and
+/// its linked media cards. This deliberately sits apart from target existence:
+/// a deleted story object is a projection concern, not a malformed document.
+///
+/// Commands call this on the canvases they touched as well as the full
+/// validator, so an invalid link cannot enter merely because command execution
+/// does not run the whole document validator.
+pub fn story_link_issues(canvas: &CanvasDocument) -> Vec<ValidationIssue> {
+    fn issue(
+        canvas: &CanvasDocument,
+        node: Option<&WorkflowNode>,
+        code: &str,
+        message: impl Into<String>,
+    ) -> ValidationIssue {
+        ValidationIssue {
+            code: code.into(),
+            message: message.into(),
+            canvas_id: Some(canvas.id.clone()),
+            node_id: node.map(|node| node.id.clone()),
+            port_id: None,
+            edge_id: None,
+            timeline_id: None,
+            track_id: None,
+            clip_id: None,
+            transition_id: None,
+        }
+    }
+
+    let mut issues = Vec::new();
+    if canvas
+        .story_id
+        .as_deref()
+        .is_some_and(|story_id| story_id.trim().is_empty())
+    {
+        issues.push(issue(
+            canvas,
+            None,
+            "STORY_LINK_INVALID",
+            "A production canvas story id cannot be empty",
+        ));
+    }
+
+    // story id + structured target + part (zero for an ordinary single-file
+    // target) identifies the one card allowed to archive automatically.
+    let mut production: HashMap<(String, String, u32), &WorkflowNode> = HashMap::new();
+    // A take set may be incomplete while its pieces are being made, but the
+    // pieces present must be a prefix: 0, 1, ... with no gaps. Adoption checks
+    // the expected count separately before treating the set as a complete take.
+    type TakeSetKey = (String, String, String);
+    type TakeSetParts<'a> = (u32, BTreeMap<u32, &'a WorkflowNode>);
+    let mut take_sets: BTreeMap<TakeSetKey, TakeSetParts<'_>> = BTreeMap::new();
+
+    for node in &canvas.nodes {
+        if node.kind == NodeKind::Script {
+            let valid = match (canvas.story_id.as_deref(), node.data.story_id.as_deref()) {
+                (Some(canvas_story), Some(node_story)) => {
+                    !canvas_story.is_empty() && !node_story.is_empty() && canvas_story == node_story
+                }
+                _ => false,
+            };
+            if !valid {
+                issues.push(issue(
+                    canvas,
+                    Some(node),
+                    "SCRIPT_STORY_INVALID",
+                    format!(
+                        "Script node \"{}\" must name the same non-empty story as its canvas",
+                        node.title
+                    ),
+                ));
+            }
+        }
+
+        let Some(link) = node.story.as_ref() else {
+            continue;
+        };
+        if link.story_id.trim().is_empty()
+            || canvas.story_id.as_deref() != Some(link.story_id.as_str())
+        {
+            issues.push(issue(
+                canvas,
+                Some(node),
+                "STORY_LINK_INVALID",
+                format!(
+                    "Story link on node \"{}\" must name the same non-empty story as its canvas",
+                    node.title
+                ),
+            ));
+        }
+
+        let target_key = story::target_key(&link.target);
+        let part = link.take_set.as_ref().map_or(0, |take_set| take_set.part);
+        if link.mode == super::StoryLinkMode::Production {
+            let key = (link.story_id.clone(), target_key.clone(), part);
+            if production.insert(key, node).is_some() {
+                issues.push(issue(
+                    canvas,
+                    Some(node),
+                    "STORY_PRODUCTION_CONFLICT",
+                    format!(
+                        "Production target {target_key} part {part} is claimed by more than one node"
+                    ),
+                ));
+            }
+        }
+
+        let Some(take_set) = link.take_set.as_ref() else {
+            continue;
+        };
+        let mut usable = true;
+        if !matches!(&link.target, story::StorySlotTarget::ActVideo { .. }) {
+            issues.push(issue(
+                canvas,
+                Some(node),
+                "STORY_TAKE_SET_INVALID",
+                "A take set is valid only for an actVideo target",
+            ));
+            usable = false;
+        }
+        if take_set.id.trim().is_empty() {
+            issues.push(issue(
+                canvas,
+                Some(node),
+                "STORY_TAKE_SET_INVALID",
+                "A take set id cannot be empty",
+            ));
+            usable = false;
+        }
+        if take_set.expected_parts == 0 || take_set.part >= take_set.expected_parts {
+            issues.push(issue(
+                canvas,
+                Some(node),
+                "STORY_TAKE_SET_INVALID",
+                format!(
+                    "Take set part {} is outside 0..{}",
+                    take_set.part, take_set.expected_parts
+                ),
+            ));
+            usable = false;
+        }
+        if !usable {
+            continue;
+        }
+
+        let key = (link.story_id.clone(), target_key, take_set.id.clone());
+        let (expected, parts) = take_sets
+            .entry(key)
+            .or_insert_with(|| (take_set.expected_parts, BTreeMap::new()));
+        if *expected != take_set.expected_parts {
+            issues.push(issue(
+                canvas,
+                Some(node),
+                "STORY_TAKE_SET_INVALID",
+                format!(
+                    "Take set \"{}\" disagrees about its expected part count",
+                    take_set.id
+                ),
+            ));
+        }
+        // Duplicate draft parts do not make a second production claimant and
+        // do not create a discontinuity; the first card is enough to show that
+        // this position exists.
+        parts.entry(take_set.part).or_insert(node);
+    }
+
+    for ((story_id, target_key, take_set_id), (expected, parts)) in take_sets {
+        for (wanted, (part, node)) in (0_u32..).zip(parts) {
+            if wanted != part {
+                issues.push(issue(
+                    canvas,
+                    Some(node),
+                    "STORY_TAKE_SET_INVALID",
+                    format!(
+                        "Take set \"{take_set_id}\" for {story_id}/{target_key} must start at part 0 and be continuous (expected at most {expected} parts)"
+                    ),
+                ));
+                break;
+            }
+        }
+    }
+
+    issues
+}
+
 pub fn validate_canvas(canvas: &CanvasDocument) -> Vec<ValidationIssue> {
     validate_canvas_with_limits(canvas, &CanvasLimits::default())
 }
@@ -767,6 +951,7 @@ pub fn validate_canvas_with_limits(
         });
     }
     issues.extend(session_issues(canvas));
+    issues.extend(story_link_issues(canvas));
 
     let mut node_ids = HashSet::new();
     for node in &canvas.nodes {

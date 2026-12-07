@@ -1,3 +1,5 @@
+use moka_canvas::domain::commands::{apply_commands, make_node};
+use moka_canvas::domain::story::StorySlotTarget;
 use moka_canvas::domain::validate::{
     generation_param_keys, mention_node_ids, mention_spans, model_identifier_shaped,
     resource_path_valid, topological_order, validate_canvas, validate_moka_file, MAX_ASSET_TAGS,
@@ -6,8 +8,9 @@ use moka_canvas::domain::validate::{
 };
 use moka_canvas::domain::{
     AssistantMessage, AssistantReference, AssistantRole, AssistantSession, CanvasDocument,
-    Capability, EdgeEndpoint, GenerationInputMode, GenerationMode, GenerationSpec, MokaFile,
-    NodeKind, ResultSlot, ResultSlotStatus, WorkflowEdge, WorkflowNode,
+    Capability, DocumentCommand, EdgeEndpoint, GenerationInputMode, GenerationMode, GenerationSpec,
+    MokaFile, NodeKind, NodePatch, ResultSlot, ResultSlotStatus, RunStamp, StoryLinkMode,
+    StoryNodeLink, StoryTakeSet, WorkflowEdge, WorkflowNode,
 };
 use moka_canvas::project::codec::{decode_moka_file, encode_moka_file, CodecError};
 use std::path::PathBuf;
@@ -255,6 +258,45 @@ fn has_code(canvas: &CanvasDocument, code: &str) -> bool {
         .any(|issue| issue.code == code)
 }
 
+fn production_canvas() -> CanvasDocument {
+    let mut canvas = CanvasDocument::empty("production".into(), "Production".into());
+    canvas.story_id = Some("story-1".into());
+    canvas
+}
+
+fn act_video_target() -> StorySlotTarget {
+    StorySlotTarget::ActVideo {
+        chapter_id: "chapter-1".into(),
+        act_id: "act-1".into(),
+    }
+}
+
+fn linked_node(
+    id: &str,
+    target: StorySlotTarget,
+    mode: StoryLinkMode,
+    take_set: Option<StoryTakeSet>,
+) -> WorkflowNode {
+    let mut node = make_node(NodeKind::Image, id.into(), 0.0, 0.0);
+    node.id = id.into();
+    node.story = Some(StoryNodeLink {
+        story_id: "story-1".into(),
+        target,
+        mode,
+        take_set,
+        projected_digest: None,
+    });
+    node
+}
+
+fn take_set(part: u32, expected_parts: u32) -> Option<StoryTakeSet> {
+    Some(StoryTakeSet {
+        id: "take-1".into(),
+        expected_parts,
+        part,
+    })
+}
+
 fn messages(canvas: &CanvasDocument, code: &str) -> Vec<String> {
     validate_canvas(canvas)
         .iter()
@@ -417,10 +459,194 @@ fn enforces_the_result_slot_limit() {
                 text: None,
                 error: None,
                 is_primary: index == 0,
+                run_id: None,
+                digest: None,
             })
             .collect(),
     );
     assert!(flagged(&canvas, OPERATION_NODE, "RESULT_SLOT_LIMIT"));
+}
+
+#[test]
+fn story_links_require_one_consistent_story_and_a_continuous_take_prefix() {
+    let mut canvas = production_canvas();
+    let mut script = make_node(NodeKind::Script, "Script".into(), 0.0, 0.0);
+    script.data.story_id = Some("story-1".into());
+    canvas.nodes.push(script);
+    canvas.nodes.push(linked_node(
+        "part-0",
+        act_video_target(),
+        StoryLinkMode::Production,
+        take_set(0, 3),
+    ));
+    canvas.nodes.push(linked_node(
+        "part-1",
+        act_video_target(),
+        StoryLinkMode::Production,
+        take_set(1, 3),
+    ));
+    // An incomplete take is valid while its remaining pieces are being made.
+    assert!(validate_canvas(&canvas).is_empty());
+
+    canvas.nodes[0].data.story_id = None;
+    assert!(has_code(&canvas, "SCRIPT_STORY_INVALID"));
+    canvas.nodes[0].data.story_id = Some("story-1".into());
+
+    canvas.nodes[1].story.as_mut().unwrap().story_id = "story-2".into();
+    assert!(has_code(&canvas, "STORY_LINK_INVALID"));
+    canvas.nodes[1].story.as_mut().unwrap().story_id = "story-1".into();
+
+    canvas.nodes[2].story.as_mut().unwrap().take_set = take_set(2, 3);
+    assert!(has_code(&canvas, "STORY_TAKE_SET_INVALID"));
+    canvas.nodes[2].story.as_mut().unwrap().take_set = take_set(1, 3);
+
+    canvas.nodes[1].story.as_mut().unwrap().take_set = take_set(3, 3);
+    assert!(has_code(&canvas, "STORY_TAKE_SET_INVALID"));
+    canvas.nodes[1].story.as_mut().unwrap().take_set = take_set(0, 3);
+
+    canvas.nodes[1].story.as_mut().unwrap().target = StorySlotTarget::Keyframe {
+        chapter_id: "chapter-1".into(),
+        act_id: "act-1".into(),
+        keyframe_id: "frame-1".into(),
+    };
+    assert!(has_code(&canvas, "STORY_TAKE_SET_INVALID"));
+}
+
+#[test]
+fn production_claims_are_unique_by_target_and_part_but_drafts_may_share() {
+    let mut canvas = production_canvas();
+    canvas.nodes.push(linked_node(
+        "first",
+        act_video_target(),
+        StoryLinkMode::Production,
+        take_set(0, 2),
+    ));
+    canvas.nodes.push(linked_node(
+        "second",
+        act_video_target(),
+        StoryLinkMode::Production,
+        take_set(0, 2),
+    ));
+    assert!(has_code(&canvas, "STORY_PRODUCTION_CONFLICT"));
+
+    canvas.nodes[1].story.as_mut().unwrap().mode = StoryLinkMode::Draft;
+    assert!(!has_code(&canvas, "STORY_PRODUCTION_CONFLICT"));
+
+    canvas.nodes[1].story.as_mut().unwrap().take_set = Some(StoryTakeSet {
+        id: "take-1".into(),
+        expected_parts: 3,
+        part: 0,
+    });
+    assert!(has_code(&canvas, "STORY_TAKE_SET_INVALID"));
+}
+
+#[test]
+fn commands_enforce_story_structure_on_the_final_batch() {
+    let mut moka = golden_from_json();
+    moka.canvas[0].story_id = Some("story-1".into());
+    let canvas_id = moka.canvas[0].id.clone();
+
+    let missing_story = make_node(NodeKind::Script, "Script".into(), 0.0, 0.0);
+    let rejected = apply_commands(
+        &moka,
+        &[DocumentCommand::AddNode {
+            canvas_id: canvas_id.clone(),
+            node: missing_story,
+        }],
+    );
+    assert!(rejected.is_err());
+
+    let commands = vec![
+        DocumentCommand::AddNode {
+            canvas_id: canvas_id.clone(),
+            node: linked_node(
+                "part-0",
+                act_video_target(),
+                StoryLinkMode::Production,
+                take_set(0, 3),
+            ),
+        },
+        DocumentCommand::AddNode {
+            canvas_id: canvas_id.clone(),
+            node: linked_node(
+                "part-1",
+                act_video_target(),
+                StoryLinkMode::Production,
+                take_set(1, 3),
+            ),
+        },
+    ];
+    let (projected, _) = apply_commands(&moka, &commands).unwrap();
+    assert_eq!(
+        projected.canvas[0].nodes.len(),
+        moka.canvas[0].nodes.len() + 2
+    );
+
+    let mut gapped = commands;
+    if let DocumentCommand::AddNode { node, .. } = &mut gapped[1] {
+        node.id = "part-2".into();
+        node.story.as_mut().unwrap().take_set = take_set(2, 3);
+    }
+    assert!(apply_commands(&moka, &gapped).is_err());
+}
+
+#[test]
+fn a_general_node_patch_preserves_reserved_story_and_run_fields() {
+    let mut moka = golden_from_json();
+    moka.canvas[0].story_id = Some("story-1".into());
+    let canvas_id = moka.canvas[0].id.clone();
+    let node = node_mut(&mut moka.canvas[0], IMAGE_NODE);
+    node.story = Some(StoryNodeLink {
+        story_id: "story-1".into(),
+        target: act_video_target(),
+        mode: StoryLinkMode::Production,
+        take_set: None,
+        projected_digest: Some("projection".into()),
+    });
+    node.run = Some(RunStamp {
+        digest: "input".into(),
+        at: "2026-01-01T00:00:00.000Z".into(),
+    });
+    node.run_dismissed = Some("dismissed".into());
+    let story = node.story.clone();
+    let run = node.run.clone();
+
+    // Reserved keys are not part of NodePatch. Even if an untrusted caller
+    // includes them, deserializing the patch cannot clear or replace them.
+    let patch: NodePatch = serde_json::from_value(serde_json::json!({
+        "title": "Renamed",
+        "data": {"assetId": "asset-new"},
+        "story": null,
+        "run": null,
+        "runDismissed": null
+    }))
+    .unwrap();
+    let encoded = serde_json::to_value(&patch).unwrap();
+    assert!(encoded.get("story").is_none());
+    assert!(encoded.get("run").is_none());
+    assert!(encoded.get("runDismissed").is_none());
+
+    let (updated, inverse) = apply_commands(
+        &moka,
+        &[DocumentCommand::UpdateNode {
+            canvas_id,
+            node_id: IMAGE_NODE.into(),
+            patch,
+        }],
+    )
+    .unwrap();
+    let node = updated.canvas[0].node(IMAGE_NODE).unwrap();
+    assert_eq!(node.title, "Renamed");
+    assert_eq!(node.data.asset_id.as_deref(), Some("asset-new"));
+    assert_eq!(node.story, story);
+    assert_eq!(node.run, run);
+    assert_eq!(node.run_dismissed.as_deref(), Some("dismissed"));
+
+    let (restored, _) = apply_commands(&updated, &inverse).unwrap();
+    let node = restored.canvas[0].node(IMAGE_NODE).unwrap();
+    assert_eq!(node.story, story);
+    assert_eq!(node.run, run);
+    assert_eq!(node.run_dismissed.as_deref(), Some("dismissed"));
 }
 
 const SAID_AT: &str = "2026-01-01T00:00:00.000Z";

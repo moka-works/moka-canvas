@@ -5,7 +5,7 @@ use super::folders::{
     folder_canvases, folder_depth, folder_sibling_index, folders_of, subtree_depth,
 };
 use super::validate::{
-    bounds_valid, resource_path_valid, validate_edge_candidate, CanvasLimits,
+    bounds_valid, resource_path_valid, story_link_issues, validate_edge_candidate, CanvasLimits,
     MAX_ASSISTANT_MESSAGES_PER_SESSION, MAX_ASSISTANT_MESSAGE_LENGTH,
     MAX_ASSISTANT_SESSIONS_PER_CANVAS, MAX_ASSISTANT_TITLE_LENGTH, MAX_CANVAS_NAME_LENGTH,
     MAX_FOLDERS_PER_PROJECT, MAX_FOLDER_DEPTH, MAX_FOLDER_NAME_LENGTH, MAX_TITLE_LENGTH, ZOOM_MAX,
@@ -310,6 +310,19 @@ pub fn apply_commands_with_limits(
     commands: &[DocumentCommand],
     limits: &CanvasLimits,
 ) -> Result<(MokaFile, Vec<DocumentCommand>), CommandError> {
+    // Check the final batch, not each intermediate node: projecting a multi-file
+    // take adds its ordered cards one command at a time, and only the completed
+    // batch can show whether their parts form a continuous prefix.
+    let story_canvases: HashSet<&str> = commands
+        .iter()
+        .filter_map(|command| match command {
+            DocumentCommand::AddNode { canvas_id, .. }
+            | DocumentCommand::UpdateNode { canvas_id, .. }
+            | DocumentCommand::RemoveNodes { canvas_id, .. } => Some(canvas_id.as_str()),
+            DocumentCommand::AddCanvas { canvas, .. } => Some(canvas.id.as_str()),
+            _ => None,
+        })
+        .collect();
     let mut current = moka.clone();
     let mut inverses: Vec<DocumentCommand> = Vec::new();
     for command in commands {
@@ -318,6 +331,14 @@ pub fn apply_commands_with_limits(
         // Later inverses must run first when unwinding.
         for item in inverse.into_iter().rev() {
             inverses.insert(0, item);
+        }
+    }
+    for canvas in &current.canvas {
+        if !story_canvases.contains(canvas.id.as_str()) {
+            continue;
+        }
+        if let Some(problem) = story_link_issues(canvas).into_iter().next() {
+            return Err(CommandError::new("VALIDATION_FAILED", problem.message));
         }
     }
     Ok((current, inverses))
@@ -1585,6 +1606,9 @@ pub fn default_node_data(kind: NodeKind) -> NodeData {
     let mut data = NodeData::default();
     match kind {
         NodeKind::Text => data.content = Some(String::new()),
+        // A script's story id is supplied by the dedicated creation command;
+        // the generic constructor must not invent one.
+        NodeKind::Script => {}
         NodeKind::Audio => data.audio_category = Some("music".into()),
         NodeKind::Operation => {
             data.operation_type = Some("deterministic.text".into());
@@ -1709,6 +1733,9 @@ pub fn make_node(kind: NodeKind, title: String, x: f64, y: f64) -> WorkflowNode 
         z_index: 0,
         ports: super::derive_ports(kind),
         data: default_node_data(kind),
+        story: None,
+        run: None,
+        run_dismissed: None,
         created_at: now.clone(),
         updated_at: now,
     }

@@ -1211,6 +1211,98 @@ export function buildStoryMokaFile(): MokaFile {
   return moka;
 }
 
+/** Stable ids for the v6 production-canvas fixture shared by both codecs. */
+export function canvasStoryIds() {
+  return {
+    script: fixtureId(200),
+    actVideoNode: fixtureId(201),
+    actVideoTail: "asset-act-video-tail",
+    takeSet: "take-set-act-video",
+    run: "run-canvas-story",
+  };
+}
+
+/**
+ * A production canvas carrying every canvas-v6 addition: its story association,
+ * native script controller, linked media, a multi-file take part, and run stamps.
+ */
+export function buildCanvasStoryMokaFile(): MokaFile {
+  const moka = buildStoryMokaFile();
+  const story = storyIds();
+  const ids = canvasStoryIds();
+  const canvas = moka.canvas[0];
+  canvas.storyId = story.story;
+
+  const image = canvas.nodes.find((node) => node.kind === "image")!;
+  image.data = {
+    assetId: story.heroMain,
+    resultSlots: [
+      {
+        id: "result",
+        status: "succeeded",
+        assetId: story.heroMain,
+        isPrimary: true,
+        runId: ids.run,
+        digest: "digest-hero-main",
+      },
+    ],
+  };
+  image.story = {
+    storyId: story.story,
+    target: {
+      kind: "element",
+      elementId: story.hero,
+      view: "main",
+    },
+    mode: "production",
+    projectedDigest: "projection-hero-main",
+  };
+  image.run = { digest: "digest-hero-main", at: T1 };
+  image.runDismissed = "digest-before-hero-main";
+
+  canvas.nodes.push(
+    {
+      id: ids.script,
+      kind: "script",
+      title: "Script",
+      bounds: { x: -720, y: -120, width: 280, height: 200 },
+      zIndex: 4,
+      ports: derivePorts("script"),
+      data: { storyId: story.story },
+      createdAt: T0,
+      updatedAt: T0,
+    },
+    {
+      id: ids.actVideoNode,
+      kind: "video",
+      title: "Act video · part 1",
+      bounds: { x: 760, y: 180, width: 280, height: 220 },
+      zIndex: 5,
+      ports: derivePorts("video"),
+      data: { assetId: story.actVideo },
+      story: {
+        storyId: story.story,
+        target: {
+          kind: "actVideo",
+          chapterId: story.chapterFirst,
+          actId: story.act,
+        },
+        mode: "production",
+        takeSet: { id: ids.takeSet, expectedParts: 2, part: 0 },
+      },
+      run: { digest: "digest-act-video", at: T1 },
+      createdAt: T0,
+      updatedAt: T1,
+    },
+  );
+  moka.resources.videos.push(
+    storyVideo(ids.actVideoTail, "act-video-tail", 2_000),
+  );
+  const current = moka.stories![0].chapters[0].acts[0].video.takes[0];
+  current.assetIds = [story.actVideo, ids.actVideoTail];
+  return moka;
+}
+
 /** A project holding one story that has been given a name and nothing else. */
 export function buildEmptyStory(name = "新的故事"): MokaFile {
   const moka = buildGoldenMokaFile();

@@ -16,6 +16,7 @@ import {
 } from "../../../shared/domain";
 import {
   projectsApi,
+  type FormatDropReport,
   type OpenProjectResult,
   type SaveResult,
 } from "../../../api/projects";
@@ -27,6 +28,13 @@ import { useOpenCanvases } from "./openCanvases";
 
 export type SaveStatus = "saved" | "saving" | "conflicted" | "error";
 
+const NO_FORMAT_DROPS: FormatDropReport = {
+  droppedNodes: 0,
+  droppedEdges: 0,
+  droppedFields: 0,
+  issues: [],
+};
+
 interface ProjectState {
   root: string | null;
   moka: MokaFile | null;
@@ -35,6 +43,7 @@ interface ProjectState {
   /** Whether the server has finished reading the files it could not speak for
       by their sizes; false means `selfCheck` may still grow. */
   selfCheckVerified: boolean;
+  formatReport: FormatDropReport;
   saveStatus: SaveStatus;
   saveError: string | null;
   /** Optimistically applied commands not yet acknowledged by the server. */
@@ -438,6 +447,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
     activeCanvasId: null,
     selfCheck: null,
     selfCheckVerified: true,
+    formatReport: NO_FORMAT_DROPS,
     saveStatus: "saved",
     saveError: null,
     pending: [],
@@ -480,6 +490,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         activeCanvasId: staying ?? openedOnto ?? moka.canvas[0]?.id ?? null,
         selfCheck: opened.selfCheck,
         selfCheckVerified: opened.selfCheckVerified,
+        formatReport: opened.formatReport ?? NO_FORMAT_DROPS,
         saveStatus: "saved",
         saveError: null,
         pending: [],
@@ -575,6 +586,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         activeCanvasId: null,
         selfCheck: null,
         selfCheckVerified: true,
+        formatReport: NO_FORMAT_DROPS,
         saveStatus: "saved",
         saveError: null,
         pending: [],

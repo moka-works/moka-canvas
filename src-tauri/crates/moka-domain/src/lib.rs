@@ -14,6 +14,7 @@ use story::{
 
 pub type ProjectId = String;
 pub type CanvasId = String;
+pub type StoryId = String;
 pub type NodeId = String;
 pub type EdgeId = String;
 pub type AssetId = String;
@@ -348,6 +349,8 @@ pub enum NodeKind {
     Image,
     Audio,
     Video,
+    /// A native story controller. It is not a workflow execution stage.
+    Script,
     Operation,
     Group,
     Export,
@@ -369,6 +372,7 @@ impl NodeKind {
             NodeKind::Image => "image",
             NodeKind::Audio => "audio",
             NodeKind::Video => "video",
+            NodeKind::Script => "script",
             NodeKind::Operation => "operation",
             NodeKind::Group => "group",
             NodeKind::Export => "export",
@@ -463,7 +467,8 @@ pub fn generation_capability_for(kind: NodeKind) -> Option<Capability> {
         NodeKind::Image => Some(Capability::Image),
         NodeKind::Audio => Some(Capability::Speech),
         NodeKind::Video => Some(Capability::Video),
-        NodeKind::Operation
+        NodeKind::Script
+        | NodeKind::Operation
         | NodeKind::Group
         | NodeKind::Export
         | NodeKind::Extension
@@ -611,6 +616,14 @@ pub fn derive_ports(kind: NodeKind) -> Vec<PortDefinition> {
             input("audios", vec![DataType::Audio], "Audios", Cardinality::Many),
             output("out", vec![DataType::Video], "Video"),
         ],
+        // A story controller may read source text, but has no output and is
+        // deliberately not a workflow stage.
+        NodeKind::Script => vec![input(
+            "source",
+            vec![DataType::Text],
+            "Source",
+            Cardinality::Many,
+        )],
         NodeKind::Operation => vec![
             input("text", vec![DataType::Text], "Text", Cardinality::Many),
             input("images", vec![DataType::Image], "Images", Cardinality::Many),
@@ -682,6 +695,11 @@ pub struct ResultSlot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub is_primary: bool,
+    /// The run and normalized input digest that produced this candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<RunId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
 }
 
 /// What one extension node holds beyond the common node fields.
@@ -734,6 +752,10 @@ pub struct ExtensionOutputValue {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeData {
+    /// The story a native script controller opens onto. Meaningful only for
+    /// `NodeKind::Script`; its stage and progress remain derived from the story.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story_id: Option<StoryId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -776,6 +798,45 @@ pub struct NodeData {
     pub metadata: Option<serde_json::Value>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StoryLinkMode {
+    Production,
+    Draft,
+}
+
+/// The ordered pieces of one multi-file act take.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryTakeSet {
+    pub id: String,
+    pub expected_parts: u32,
+    pub part: u32,
+}
+
+/// One card's persistent connection to a place in a story.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryNodeLink {
+    pub story_id: StoryId,
+    pub target: StorySlotTarget,
+    pub mode: StoryLinkMode,
+    /// Only an act-video target may be split into an ordered take set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take_set: Option<StoryTakeSet>,
+    /// The story semantics used by the last structural projection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_digest: Option<String>,
+}
+
+/// The normalized inputs behind the node's current primary result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunStamp {
+    pub digest: String,
+    pub at: IsoTimestamp,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkflowNode {
@@ -786,6 +847,15 @@ pub struct WorkflowNode {
     pub z_index: i32,
     pub ports: Vec<PortDefinition>,
     pub data: NodeData,
+    /// Reserved for projection/binding commands, never a general data patch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story: Option<StoryNodeLink>,
+    /// Reserved for the runner/result committer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<RunStamp>,
+    /// The input digest whose stale warning the reader dismissed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_dismissed: Option<String>,
     pub created_at: IsoTimestamp,
     pub updated_at: IsoTimestamp,
 }
@@ -945,6 +1015,9 @@ pub struct CanvasDocument {
     /// bytes it arrived with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_id: Option<String>,
+    /// The story this production canvas writes through to; absent on draft boards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story_id: Option<StoryId>,
 }
 
 impl CanvasDocument {
@@ -968,6 +1041,7 @@ impl CanvasDocument {
             settings: DocumentSettings::default(),
             sessions: None,
             folder_id: None,
+            story_id: None,
         }
     }
 }
@@ -1354,12 +1428,11 @@ pub struct MokaFile {
 }
 
 pub const MOKA_FILE_VERSION: &str = "v1";
-/// Version 5 added director scenes. The codec reads 3, 4, and 5 and writes 5:
-/// neither earlier version holds a director node, so its upgrade is lossless,
-/// while an older build opening a v5 document is told the version is too new
-/// rather than dropping scenes it never knew about.
-pub const CANVAS_SCHEMA_VERSION: i32 = 5;
-/// The previous canvas schema this build still reads.
+/// Version 6 adds native story controllers, production links, and run stamps.
+/// Versions 3–5 are still read without a field-by-field migrator; unrecognized
+/// or invalid parts are discarded and counted in the decode report instead.
+pub const CANVAS_SCHEMA_VERSION: i32 = 6;
+/// The oldest canvas schema this build still reads.
 pub const CANVAS_SCHEMA_VERSION_MIN: i32 = 3;
 pub const PACKAGE_MANIFEST_VERSION: u32 = 2;
 
@@ -1450,6 +1523,9 @@ impl MokaFile {
     }
 }
 
+/// A general card edit. `story`, `run`, and `runDismissed` are deliberately
+/// absent: links and run stamps have dedicated writers, and replacing `data`
+/// must never clear or forge those common fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NodePatch {
@@ -1726,6 +1802,9 @@ pub struct MarkerPatch {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+// Commands carry whole nodes for undo and persistence; boxing only the largest
+// variant would churn every command consumer without changing that contract.
+#[allow(clippy::large_enum_variant)]
 pub enum DocumentCommand {
     /// The project's own words: what it is called and what it is about. The two
     /// are set together, which is how the settings form submits them, so the
@@ -2463,5 +2542,18 @@ mod tests {
             .map(|port| port.id.as_str())
             .collect();
         assert_eq!(inputs, ["prompt", "audio"]);
+    }
+
+    #[test]
+    fn a_script_reads_optional_text_but_has_no_output_or_generation_capability() {
+        let ports = derive_ports(NodeKind::Script);
+        assert_eq!(ports.len(), 1);
+        assert_eq!(ports[0].id, "source");
+        assert_eq!(ports[0].direction, PortDirection::Input);
+        assert_eq!(ports[0].data_types, [DataType::Text]);
+        assert!(!ports[0].required);
+        assert_eq!(generation_capability_for(NodeKind::Script), None);
+        assert_eq!(CANVAS_SCHEMA_VERSION, 6);
+        assert_eq!(CANVAS_SCHEMA_VERSION_MIN, 3);
     }
 }
