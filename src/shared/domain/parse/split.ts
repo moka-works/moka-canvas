@@ -8,7 +8,11 @@
  * lists are for.
  */
 
+import { i18n } from "../../i18n";
 import { parseStoryJson, type ParseResult } from "./json";
+
+const tr = (key: string, params?: Record<string, unknown>) =>
+  i18n.t(`story:diag.split.${key}`, params);
 
 /** One chapter the answer says begins at a quoted place. */
 export interface SplitPointer {
@@ -70,7 +74,7 @@ export function parseSplitAnswer(text: string): ParseResult<SplitAnswer> {
   if (raw === undefined) {
     return {
       ok: false,
-      error: "the answer was not a list of chapter boundaries",
+      error: tr("notList"),
       raw: text,
     };
   }
@@ -79,7 +83,7 @@ export function parseSplitAnswer(text: string): ParseResult<SplitAnswer> {
   const pointers: SplitPointer[] = [];
   raw.forEach((entry, index) => {
     if (!isObject(entry)) {
-      warnings.push(`boundary ${index + 1} was not an object`);
+      warnings.push(tr("notObject", { at: index + 1 }));
       return;
     }
     const start = words(entry.start);
@@ -88,9 +92,7 @@ export function parseSplitAnswer(text: string): ParseResult<SplitAnswer> {
     // The first chapter of a part may begin where the part begins, and there
     // is nothing to quote: it is the part's own opening.
     if (start === undefined && before === undefined && pointers.length > 0) {
-      warnings.push(
-        `boundary ${index + 1} quoted neither its beginning nor the text before it`,
-      );
+      warnings.push(tr("noQuote", { at: index + 1 }));
       return;
     }
     const held = number(entry.number);
@@ -107,7 +109,7 @@ export function parseSplitAnswer(text: string): ParseResult<SplitAnswer> {
   if (pointers.length === 0) {
     return {
       ok: false,
-      error: "the answer named no chapter boundary",
+      error: tr("noBoundary"),
       raw: text,
     };
   }

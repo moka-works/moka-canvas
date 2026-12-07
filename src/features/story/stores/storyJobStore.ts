@@ -1254,7 +1254,7 @@ export async function waitForJob(id: string): Promise<StoryJobRecord> {
     await useStoryJobStore.getState().adopt(id);
     const held = useStoryJobStore.getState().jobs.find((job) => job.id === id);
     if (held === undefined) {
-      throw new Error(`the batch ${id} is no longer on file`);
+      throw new Error(i18n.t("story:diag.jobs.batchGone", { id }));
     }
     if (!isRunning(held.status)) return held;
     await new Promise((settle) => setTimeout(settle, POLL_MS));

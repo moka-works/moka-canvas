@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import type { StoryJobRecord } from "../../../api/story";
+import { i18n } from "../../../shared/i18n";
 import {
   currentTake,
   videoPromptOverride,
@@ -62,7 +63,7 @@ export function OutlineRevisionDialog({
   const reading = useMemo(
     () =>
       item === undefined
-        ? { warnings: [], error: "the batch holds no piece for this chapter" }
+        ? { warnings: [], error: i18n.t("story:diag.revision.noPiece") }
         : readRevisionAnswer(chapter, item.text ?? ""),
     [chapter, item],
   );

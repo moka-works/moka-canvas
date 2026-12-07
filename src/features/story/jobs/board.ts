@@ -29,7 +29,11 @@ import type {
   StoryDocument,
   StoryElement,
 } from "../../../shared/domain/types";
+import { i18n } from "../../../shared/i18n";
 import { videoCeiling } from "./plan";
+
+const diag = (key: string, params?: Record<string, unknown>) =>
+  i18n.t(`story:diag.board.${key}`, params);
 
 /** What a board's answer said, as the reading of it came out. */
 export interface BoardAnswer {
@@ -94,33 +98,34 @@ export function checkBoard(
   const warnings: string[] = [...answer.warnings];
 
   if (answer.error !== undefined) {
-    errors.push(`the answer could not be read: ${answer.error}`);
+    errors.push(diag("couldNotRead", { reason: answer.error }));
     return { errors, warnings };
   }
 
   const drafts = answer.drafts ?? [];
   if (drafts.length === 0) {
-    errors.push("the answer held no acts that could be read");
+    errors.push(diag("noActs"));
     return { errors, warnings };
   }
   if (drafts.length > MAX_ACTS_PER_CHAPTER) {
     errors.push(
-      `the answer held ${drafts.length} acts, and a chapter keeps at most ${MAX_ACTS_PER_CHAPTER}`,
+      diag("tooManyActs", {
+        acts: drafts.length,
+        max: MAX_ACTS_PER_CHAPTER,
+      }),
     );
   }
 
   const rawRead = rawActs(answer.raw);
   if (rawRead !== undefined && rawRead.length > drafts.length) {
     errors.push(
-      `the answer wrote ${rawRead.length} acts, and only ${drafts.length} could be read`,
+      diag("wroteActs", { written: rawRead.length, read: drafts.length }),
     );
   }
   const shotsWritten = rawShotCount(answer.raw);
   const shotsRead = drafts.reduce((sum, act) => sum + act.keyframes.length, 0);
   if (shotsWritten > shotsRead) {
-    errors.push(
-      `the answer wrote ${shotsWritten} shots, and only ${shotsRead} could be read`,
-    );
+    errors.push(diag("wroteShots", { written: shotsWritten, read: shotsRead }));
   }
 
   // A chapter planned before its board is boarded as the acts it planned: the
@@ -129,24 +134,35 @@ export function checkBoard(
   if (planned.length > 0) {
     if (drafts.length !== planned.length) {
       errors.push(
-        `the chapter was planned as ${planned.length} acts, and the answer boarded ${drafts.length}`,
+        diag("plannedActs", {
+          planned: planned.length,
+          boarded: drafts.length,
+        }),
       );
     }
     drafts.forEach((draft, at) => {
       const held = planned[at];
       if (held === undefined) {
-        errors.push(`act ${at + 1} was not one of the chapter's planned acts`);
+        errors.push(diag("notPlanned", { at: at + 1 }));
         return;
       }
       if (draft.actId !== held.id) {
         errors.push(
-          `act ${at + 1} must board the planned act ${held.id}, not ${draft.actId ?? "an unnamed act"}`,
+          diag("plannedMismatch", {
+            at: at + 1,
+            id: held.id,
+            said: draft.actId ?? diag("unnamedAct"),
+          }),
         );
         return;
       }
       if (draft.title !== "" && draft.title !== held.title) {
         warnings.push(
-          `act ${at + 1} renamed the planned act “${held.title}” to “${draft.title}”`,
+          diag("renamed", {
+            at: at + 1,
+            from: held.title,
+            to: draft.title,
+          }),
         );
       }
     });
@@ -164,18 +180,22 @@ export function checkBoard(
   drafts.forEach((act, actAt) => {
     const actNumber = actAt + 1;
     if (act.title.trim() === "") {
-      warnings.push(`act ${actNumber} was left without a title`);
+      warnings.push(diag("noTitle", { at: actNumber }));
     }
     if (act.summary.trim() === "") {
-      warnings.push(`act ${actNumber} was left without a summary`);
+      warnings.push(diag("noSummary", { at: actNumber }));
     }
     if (act.keyframes.length === 0) {
-      errors.push(`act ${actNumber} was boarded with no shots`);
+      errors.push(diag("noShots", { at: actNumber }));
       return;
     }
     if (act.keyframes.length > MAX_KEYFRAMES_PER_ACT) {
       errors.push(
-        `act ${actNumber} has ${act.keyframes.length} shots, and an act keeps at most ${MAX_KEYFRAMES_PER_ACT}`,
+        diag("tooManyShots", {
+          at: actNumber,
+          shots: act.keyframes.length,
+          max: MAX_KEYFRAMES_PER_ACT,
+        }),
       );
     }
     const planned = act.keyframes.reduce(
@@ -184,26 +204,42 @@ export function checkBoard(
     );
     if (planned > ceilingMs) {
       warnings.push(
-        `act ${actNumber} plans ${Math.round(planned / 100) / 10} s, and one clip films at most ${Math.round(ceilingMs / 100) / 10} s`,
+        diag("plansLong", {
+          at: actNumber,
+          seconds: Math.round(planned / 100) / 10,
+          limit: Math.round(ceilingMs / 100) / 10,
+        }),
       );
     }
     const sceneName = elementName(story.elements, act.scene);
 
     act.keyframes.forEach((keyframe, shotAt) => {
-      const where = `shot ${shotAt + 1} of act ${actNumber}`;
+      const where = i18n.t("story:diag.label.shotOfAct", {
+        shot: shotAt + 1,
+        act: actNumber,
+      });
       if (!Number.isInteger(keyframe.durationMs)) {
-        errors.push(`${where} is held for a length that is not a whole number`);
+        errors.push(diag("notWhole", { where }));
       } else if (
         keyframe.durationMs < MIN_KEYFRAME_MS ||
         keyframe.durationMs > Math.min(MAX_KEYFRAME_MS, ceilingMs)
       ) {
         errors.push(
-          `${where} is held for ${keyframe.durationMs} ms, outside the ${MIN_KEYFRAME_MS}–${Math.min(MAX_KEYFRAME_MS, ceilingMs)} ms a shot may be held`,
+          diag("outside", {
+            where,
+            ms: keyframe.durationMs,
+            min: MIN_KEYFRAME_MS,
+            max: Math.min(MAX_KEYFRAME_MS, ceilingMs),
+          }),
         );
       }
       if (keyframe.dialogue.length > MAX_DIALOGUE_LINES_PER_KEYFRAME) {
         errors.push(
-          `${where} has ${keyframe.dialogue.length} lines, and a shot may be spoken with at most ${MAX_DIALOGUE_LINES_PER_KEYFRAME}`,
+          diag("tooManyLines", {
+            where,
+            lines: keyframe.dialogue.length,
+            max: MAX_DIALOGUE_LINES_PER_KEYFRAME,
+          }),
         );
       }
       const mentions = new Set(
@@ -211,34 +247,35 @@ export function checkBoard(
       );
       for (const mention of storyMentions(keyframe.content)) {
         if (!names.has(mention.name)) {
-          warnings.push(
-            `${where} names \`${mention.name}\`, which is not one of the story's elements`,
-          );
+          warnings.push(diag("unknownMention", { where, name: mention.name }));
         }
       }
       if (keyframe.motion.includes("`")) {
-        warnings.push(
-          `${where} writes its motion with backticks, which are for the still frame alone`,
-        );
+        warnings.push(diag("backticks", { where }));
       }
       if (
         sceneName !== undefined &&
         !mayLeavePlace(keyframe) &&
         !mentions.has(sceneName)
       ) {
-        warnings.push(
-          `${where} does not name its place \`${sceneName}\` in the still frame`,
-        );
+        warnings.push(diag("placeNotNamed", { where, name: sceneName }));
       }
       keyframe.dialogue.forEach((line, lineAt) => {
-        const said = `${where}, line ${lineAt + 1}`;
+        const said = i18n.t("story:diag.label.lineOfShot", {
+          where,
+          line: lineAt + 1,
+        });
         if (line.text.length > MAX_DIALOGUE_LINE_LENGTH) {
           errors.push(
-            `${said} runs ${line.text.length} characters, and a line keeps at most ${MAX_DIALOGUE_LINE_LENGTH}`,
+            diag("lineTooLong", {
+              said,
+              chars: line.text.length,
+              max: MAX_DIALOGUE_LINE_LENGTH,
+            }),
           );
         }
         if (line.speaker.trim() === "") {
-          warnings.push(`${said} does not say who speaks it`);
+          warnings.push(diag("noSpeaker", { said }));
           return;
         }
         const character =
@@ -248,15 +285,11 @@ export function checkBoard(
         if (character === undefined) {
           // A telling may speak through its narrator: a line whose speaker is
           // not in the cast is read aloud rather than refused.
-          warnings.push(
-            `${said} is spoken by ${line.speaker}, who is not one of the story's characters and will be read by the narrator`,
-          );
+          warnings.push(diag("narrator", { said, name: line.speaker }));
           return;
         }
         if (!mentions.has(character.name)) {
-          warnings.push(
-            `${said} is spoken by ${character.name}, who is not named in backticks in the still frame`,
-          );
+          warnings.push(diag("notNamed", { said, name: character.name }));
         }
       });
     });

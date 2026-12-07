@@ -15,9 +15,9 @@
  * nobody can draw is not a reference, and a shot drawn with a stranger in it
  * is worse than a shot drawn from the words alone.
  *
- * Warnings are English sentences rather than translated ones, as the server's
- * own problem messages are: they name what the model wrote — a chapter number,
- * a word that was not read — and they are read beside the answer they came from.
+ * Every note names what the model wrote — a chapter number, a word that was
+ * not read — and is read in the interface's own language beside the answer it
+ * came from.
  */
 
 import {
@@ -37,7 +37,11 @@ import { elementKey, mergeElementDrafts } from "../story";
 import type { ActDraft, KeyframeDraft, StoryGuess } from "../story";
 import type { StoryActSound, StoryElement, StoryElementKind } from "../types";
 import { matchCameraAngle, matchCameraMove, matchShotSize } from "./aliases";
+import { i18n } from "../../i18n";
 import type { ParseResult } from "./json";
+
+const diag = (key: string, params?: Record<string, unknown>) =>
+  i18n.t(`story:diag.${key}`, params);
 
 /** How much of an answer one field may keep, past which it is cut. */
 const SYNOPSIS_MAX = 2000;
@@ -70,7 +74,7 @@ function cut(
   warnings: string[],
 ): string {
   if (value.length <= max) return value;
-  warnings.push(`${what} was longer than ${max} characters and was cut`);
+  warnings.push(diag("parse.cutLong", { what, max }));
   return value.slice(0, max);
 }
 
@@ -151,7 +155,12 @@ function fitActShots(
   if (total <= ceilingMs) return shots;
   if (shots.length * MIN_KEYFRAME_MS > ceilingMs) {
     warnings.push(
-      `act ${at} runs ${secondsText(total)} s, and its ${shots.length} shots cannot be held within the ${secondsText(ceilingMs)} s one clip films without dropping one`,
+      diag("parse.fitTooLong", {
+        at,
+        seconds: secondsText(total),
+        shots: shots.length,
+        limit: secondsText(ceilingMs),
+      }),
     );
     return shots;
   }
@@ -185,7 +194,11 @@ function fitActShots(
     sum -= 100;
   }
   warnings.push(
-    `act ${at} ran ${secondsText(total)} s, longer than the ${secondsText(ceilingMs)} s one clip films, and its shots were shortened to fit`,
+    diag("parse.fitShortened", {
+      at,
+      seconds: secondsText(total),
+      limit: secondsText(ceilingMs),
+    }),
   );
   return fitted;
 }
@@ -197,37 +210,44 @@ function fitActShots(
 /** The chapters an outline answer holds. */
 export function parseOutline(value: unknown): ParseResult<StoryChapterDraft[]> {
   const raw = listFrom(value, "chapters");
-  if (raw === undefined) return fail("the answer was not a list of chapters");
+  if (raw === undefined) return fail(diag("parse.outlineNotList"));
 
   const warnings: string[] = [];
   const chapters: StoryChapterDraft[] = [];
   raw.forEach((entry, index) => {
     const at = index + 1;
     if (!isObject(entry)) {
-      warnings.push(`chapter ${at} was not an object`);
+      warnings.push(diag("parse.chapterNotObject", { at }));
       return;
     }
     const title = words(entry.title);
     const synopsis = words(entry.synopsis);
     if (title === undefined || synopsis === undefined) {
       warnings.push(
-        `chapter ${at} had no ${title === undefined ? "title" : "synopsis"} and was left out`,
+        diag("parse.chapterMissing", {
+          at,
+          field: diag(`field.${title === undefined ? "title" : "synopsis"}`),
+        }),
       );
       return;
     }
     chapters.push({
-      title: cut(title, TITLE_MAX, `chapter ${at}'s title`, warnings),
+      title: cut(
+        title,
+        TITLE_MAX,
+        diag("label.chapterTitle", { n: at }),
+        warnings,
+      ),
       synopsis: cut(
         synopsis,
         SYNOPSIS_MAX,
-        `chapter ${at}'s synopsis`,
+        diag("label.chapterSynopsis", { n: at }),
         warnings,
       ),
     });
   });
 
-  if (chapters.length === 0)
-    return fail("no chapter of the outline had both a title and a synopsis");
+  if (chapters.length === 0) return fail(diag("parse.outlineNone"));
   return { ok: true, value: chapters, warnings };
 }
 
@@ -235,20 +255,26 @@ export function parseOutline(value: unknown): ParseResult<StoryChapterDraft[]> {
 export function parseChapter(
   value: unknown,
 ): ParseResult<{ title: string; synopsis: string }> {
-  if (!isObject(value))
-    return fail("the answer was not a chapter with a title and a synopsis");
+  if (!isObject(value)) return fail(diag("parse.chapterShape"));
   const warnings: string[] = [];
   const title = words(value.title);
   const synopsis = words(value.synopsis);
   if (title === undefined || synopsis === undefined)
     return fail(
-      `the chapter had no ${title === undefined ? "title" : "synopsis"}`,
+      diag("parse.chapterMissingOne", {
+        field: diag(`field.${title === undefined ? "title" : "synopsis"}`),
+      }),
     );
   return {
     ok: true,
     value: {
-      title: cut(title, TITLE_MAX, "the chapter's title", warnings),
-      synopsis: cut(synopsis, SYNOPSIS_MAX, "the chapter's synopsis", warnings),
+      title: cut(title, TITLE_MAX, diag("label.chapterOwnTitle"), warnings),
+      synopsis: cut(
+        synopsis,
+        SYNOPSIS_MAX,
+        diag("label.chapterOwnSynopsis"),
+        warnings,
+      ),
     },
     warnings,
   };
@@ -310,14 +336,17 @@ export function parseElements(
 
   const take = (entry: unknown, kind: StoryElementKind, where: string) => {
     if (!isObject(entry)) {
-      warnings.push(`${where} was not an object`);
+      warnings.push(diag("parse.elementNotObject", { where }));
       return;
     }
     const name = words(entry.name);
     const description = words(entry.description);
     if (name === undefined || description === undefined) {
       warnings.push(
-        `${where} had no ${name === undefined ? "name" : "description"} and was left out`,
+        diag("parse.elementMissing", {
+          where,
+          field: diag(`field.${name === undefined ? "name" : "description"}`),
+        }),
       );
       return;
     }
@@ -330,29 +359,39 @@ export function parseElements(
     let forms: StoryElementFormDraft[] | undefined;
     if (entry.forms !== undefined) {
       if (!Array.isArray(entry.forms)) {
-        warnings.push(`${where}'s forms was not a list and was left out`);
+        warnings.push(diag("parse.formsNotList", { where }));
       } else {
         const parsedForms: StoryElementFormDraft[] = [];
         entry.forms.forEach((form, index) => {
-          const formWhere = `${where}'s form ${index + 1}`;
+          const formWhere = diag("label.formOf", { where, n: index + 1 });
           if (!isObject(form)) {
-            warnings.push(`${formWhere} was not an object and was left out`);
+            warnings.push(diag("parse.formNotObject", { where: formWhere }));
             return;
           }
           const formName = words(form.name);
           const formDescription = words(form.description);
           if (formName === undefined || formDescription === undefined) {
             warnings.push(
-              `${formWhere} had no ${formName === undefined ? "name" : "description"} and was left out`,
+              diag("parse.formMissing", {
+                where: formWhere,
+                field: diag(
+                  `field.${formName === undefined ? "name" : "description"}`,
+                ),
+              }),
             );
             return;
           }
           parsedForms.push({
-            name: cut(formName, TITLE_MAX, `${formWhere}'s name`, warnings),
+            name: cut(
+              formName,
+              TITLE_MAX,
+              diag("label.nameOf", { where: formWhere }),
+              warnings,
+            ),
             description: cut(
               formDescription,
               DESCRIPTION_MAX,
-              `${formWhere}'s description`,
+              diag("label.descriptionOf", { where: formWhere }),
               warnings,
             ),
           });
@@ -362,11 +401,11 @@ export function parseElements(
     }
     elements.push({
       kind,
-      name: cut(name, TITLE_MAX, `${where}'s name`, warnings),
+      name: cut(name, TITLE_MAX, diag("label.nameOf", { where }), warnings),
       description: cut(
         description,
         DESCRIPTION_MAX,
-        `${where}'s description`,
+        diag("label.descriptionOf", { where }),
         warnings,
       ),
       ...(forms === undefined ? {} : { forms }),
@@ -376,7 +415,7 @@ export function parseElements(
 
   if (Array.isArray(value)) {
     value.forEach((entry, index) =>
-      take(entry, "character", `element ${index + 1}`),
+      take(entry, "character", diag("label.element", { n: index + 1 })),
     );
   } else if (isObject(value)) {
     const groups = new Map<
@@ -387,11 +426,17 @@ export function parseElements(
       const group = namedGroup(value, kind);
       if (group !== undefined) groups.set(kind, group);
     }
-    if (groups.size === 0)
-      return fail("the answer named no characters, scenes or props");
+    if (groups.size === 0) return fail(diag("parse.elementsNoneNamed"));
     for (const [kind, group] of groups) {
       group.entries.forEach((entry, index) =>
-        take(entry, kind, `the ${GROUPS[kind]}' number ${index + 1}`),
+        take(
+          entry,
+          kind,
+          diag("label.groupNumber", {
+            group: diag(`group.${kind}`),
+            n: index + 1,
+          }),
+        ),
       );
     }
     const known = new Set([
@@ -403,15 +448,17 @@ export function parseElements(
     );
     if (unread.length > 0) {
       warnings.push(
-        `the answer listed ${unread.join(", ")} besides the three groups, and nothing was read from ${unread.length === 1 ? "it" : "them"}`,
+        diag("parse.elementsUnread", {
+          names: unread.join(", "),
+          pronoun: unread.length === 1 ? "it" : "them",
+        }),
       );
     }
   } else {
-    return fail("the answer was not a list of elements");
+    return fail(diag("parse.elementsNotList"));
   }
 
-  if (elements.length === 0)
-    return fail("no element of the answer had both a name and a description");
+  if (elements.length === 0) return fail(diag("parse.elementsNoneComplete"));
   return { ok: true, value: readAsOne(elements, warnings), warnings };
 }
 
@@ -442,7 +489,10 @@ function readAsOne(
     }
     read[seen] = mergeElementDrafts(held, draft);
     warnings.push(
-      `the ${GROUPS[draft.kind]}' "${draft.name}" was named twice, and the two were read as one`,
+      diag("parse.namedTwice", {
+        group: diag(`group.${draft.kind}`),
+        name: draft.name,
+      }),
     );
   }
   return read;
@@ -468,13 +518,16 @@ export function parseStoryboard(
   ctx: BoardContext,
 ): ParseResult<ActDraft[]> {
   const raw = listFrom(value, "acts");
-  if (raw === undefined) return fail("the answer was not a board of acts");
-  if (raw.length === 0) return fail("the chapter was boarded with no acts");
+  if (raw === undefined) return fail(diag("parse.boardNotActs"));
+  if (raw.length === 0) return fail(diag("parse.boardNoActs"));
 
   const warnings: string[] = [];
   if (raw.length > MAX_ACTS_PER_CHAPTER) {
     warnings.push(
-      `the board had ${raw.length} acts and only the first ${MAX_ACTS_PER_CHAPTER} were kept`,
+      diag("parse.boardKept", {
+        acts: raw.length,
+        max: MAX_ACTS_PER_CHAPTER,
+      }),
     );
   }
 
@@ -508,7 +561,7 @@ export function parseStoryboard(
     if (act !== undefined) acts.push(act);
   });
 
-  if (acts.length === 0) return fail("no act of the board could be read");
+  if (acts.length === 0) return fail(diag("parse.boardNoneRead"));
   return { ok: true, value: acts, warnings };
 }
 
@@ -521,26 +574,29 @@ function readAct(
   ceilingMs: number,
 ): ActDraft | undefined {
   if (!isObject(value)) {
-    warnings.push(`act ${at} was not an object`);
+    warnings.push(diag("parse.actNotObject", { at }));
     return undefined;
   }
   const keyframes = Array.isArray(value.keyframes) ? value.keyframes : [];
   if (keyframes.length === 0) {
-    warnings.push(`act ${at} was boarded with no shots and was left out`);
+    warnings.push(diag("parse.actNoShots", { at }));
     return undefined;
   }
   if (keyframes.length > MAX_KEYFRAMES_PER_ACT) {
     warnings.push(
-      `act ${at} had ${keyframes.length} shots and only the first ${MAX_KEYFRAMES_PER_ACT} were kept`,
+      diag("parse.actKept", {
+        at,
+        shots: keyframes.length,
+        max: MAX_KEYFRAMES_PER_ACT,
+      }),
     );
   }
 
   const title = words(value.title);
   const summary = words(value.summary);
   const actId = words(value.actId)?.trim();
-  if (title === undefined) warnings.push(`act ${at} was left without a title`);
-  if (summary === undefined)
-    warnings.push(`act ${at} was left without a summary`);
+  if (title === undefined) warnings.push(diag("parse.actNoTitle", { at }));
+  if (summary === undefined) warnings.push(diag("parse.actNoSummary", { at }));
 
   const kept = keyframes.slice(0, MAX_KEYFRAMES_PER_ACT);
   const guesses: StoryGuess[] = [];
@@ -564,7 +620,6 @@ function readAct(
     "scene",
     at,
     warnings,
-    "place",
   )[0];
 
   return {
@@ -572,28 +627,25 @@ function readAct(
     title:
       title === undefined
         ? ""
-        : cut(title, TITLE_MAX, `act ${at}'s title`, warnings),
+        : cut(title, TITLE_MAX, diag("label.actTitle", { n: at }), warnings),
     summary:
       summary === undefined
         ? ""
-        : cut(summary, SUMMARY_MAX, `act ${at}'s summary`, warnings),
+        : cut(
+            summary,
+            SUMMARY_MAX,
+            diag("label.actSummary", { n: at }),
+            warnings,
+          ),
     characters: matchedNames(
       value.characters,
       ctx.elements,
       "character",
       at,
       warnings,
-      "character",
     ),
     ...(scene !== undefined ? { scene } : {}),
-    props: matchedNames(
-      value.props,
-      ctx.elements,
-      "prop",
-      at,
-      warnings,
-      "thing",
-    ),
+    props: matchedNames(value.props, ctx.elements, "prop", at, warnings),
     sound: readSound(value.sound),
     // The shots are read before the act is written out, since reading them is
     // what fills in the marks: an act written first would carry the empty list.
@@ -625,7 +677,6 @@ function matchedNames(
   kind: StoryElementKind,
   at: number,
   warnings: string[],
-  what: string,
 ): string[] {
   if (!Array.isArray(value)) return [];
   const pool = elements.filter((element) => element.kind === kind);
@@ -636,7 +687,11 @@ function matchedNames(
     const element = matchElement(pool, name);
     if (element === undefined) {
       warnings.push(
-        `act ${at} names ${name}, who is not one of the story's ${what}s`,
+        diag("parse.castUnknown", {
+          at,
+          name,
+          what: diag(`cast.${kind}`),
+        }),
       );
       continue;
     }
@@ -686,14 +741,12 @@ function readShot(
   guesses: StoryGuess[],
 ): KeyframeDraft | undefined {
   if (!isObject(value)) {
-    warnings.push(`shot ${at} of act ${actAt} was not an object`);
+    warnings.push(diag("parse.shotNotObject", { shot: at, act: actAt }));
     return undefined;
   }
   const content = words(value.content);
   if (content === undefined) {
-    warnings.push(
-      `shot ${at} of act ${actAt} had nothing to show and was left out`,
-    );
+    warnings.push(diag("parse.shotEmpty", { shot: at, act: actAt }));
     return undefined;
   }
   // What moves is the clip's own material and may be nothing at all: a shot
@@ -706,15 +759,27 @@ function readShot(
   const angle = matchCameraAngle(String(value.angle ?? ""));
   if (shotSize === undefined && value.shotSize !== undefined)
     warnings.push(
-      `shot ${at} of act ${actAt} was framed as "${String(value.shotSize)}", which was read as a medium shot`,
+      diag("parse.shotFraming", {
+        shot: at,
+        act: actAt,
+        said: String(value.shotSize),
+      }),
     );
   if (cameraMove === undefined && value.cameraMove !== undefined)
     warnings.push(
-      `shot ${at} of act ${actAt} moved as "${String(value.cameraMove)}", which was read as a still camera`,
+      diag("parse.shotMove", {
+        shot: at,
+        act: actAt,
+        said: String(value.cameraMove),
+      }),
     );
   if (angle === undefined && value.angle !== undefined)
     warnings.push(
-      `shot ${at} of act ${actAt} was seen from "${String(value.angle)}", which was read as eye level`,
+      diag("parse.shotAngle", {
+        shot: at,
+        act: actAt,
+        said: String(value.angle),
+      }),
     );
   // Which of the three the parser chose for: the cell is shown with a mark, so
   // a reader can tell a framing nobody offered from one the telling asked for.
@@ -738,7 +803,12 @@ function readShot(
   if (given !== undefined && given > 0 && given > fitted) {
     const clipSeconds = secondsText(Math.min(MAX_KEYFRAME_MS, ceilingMs));
     warnings.push(
-      `shot ${at} of act ${actAt} was held for ${secondsText(given)} s, longer than the ${clipSeconds} s one clip films, and was cut to ${clipSeconds} s`,
+      diag("parse.shotLong", {
+        shot: at,
+        act: actAt,
+        seconds: secondsText(given),
+        limit: clipSeconds,
+      }),
     );
   }
 
@@ -746,14 +816,19 @@ function readShot(
     shotSize: shotSize ?? "medium",
     cameraMove: cameraMove ?? "static",
     angle: angle ?? "eyeLevel",
-    content: cut(content, CONTENT_MAX, `shot ${at} of act ${actAt}`, warnings),
+    content: cut(
+      content,
+      CONTENT_MAX,
+      diag("label.shotOfAct", { shot: at, act: actAt }),
+      warnings,
+    ),
     motion:
       motion === undefined
         ? ""
         : cut(
             motion,
             MAX_KEYFRAME_MOTION,
-            `shot ${at} of act ${actAt}'s motion`,
+            diag("label.shotMotion", { shot: at, act: actAt }),
             warnings,
           ),
     dialogue: readDialogue(value.dialogue, ctx.elements, actAt, at, warnings),
@@ -775,9 +850,7 @@ function readDialogue(
     if (!isObject(entry)) continue;
     const said = words(entry.text);
     if (said === undefined) {
-      warnings.push(
-        `a line of shot ${at} of act ${actAt} had no words and was left out`,
-      );
+      warnings.push(diag("parse.lineNoWords", { shot: at, act: actAt }));
       continue;
     }
     const speaker = words(entry.speaker);

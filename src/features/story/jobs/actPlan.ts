@@ -12,6 +12,10 @@ import type { StoryChapter, StoryDocument } from "../../../shared/domain/types";
 import { ACT_PLAN_MAX } from "../../../shared/domain/constants";
 import { createAct } from "../../../shared/domain/factories";
 import { parseStoryJson } from "../../../shared/domain/parse/json";
+import { i18n } from "../../../shared/i18n";
+
+const diag = (key: string, params?: Record<string, unknown>) =>
+  i18n.t(`story:diag.actPlan.${key}`, params);
 import type { StoryJobItem } from "../../../api/story";
 
 /** One act as a plan wrote it. */
@@ -41,27 +45,27 @@ export function readActPlanAnswer(item: StoryJobItem): ActPlanRead {
   const read = parseStoryJson(item.text ?? "");
   if (!read.ok) return { ok: false, error: read.error };
   if (!isObject(read.value) || !Array.isArray(read.value.acts)) {
-    return { ok: false, error: "the answer held no list of acts" };
+    return { ok: false, error: diag("noList") };
   }
   if (read.value.acts.length === 0) {
-    return { ok: false, error: "the answer planned no acts" };
+    return { ok: false, error: diag("noActs") };
   }
   const drafts: ActPlanDraft[] = [];
   for (const [at, entry] of read.value.acts.entries()) {
-    const where = `act ${at + 1}`;
+    const where = i18n.t("story:diag.label.act", { n: at + 1 });
     if (!isObject(entry)) {
-      return { ok: false, error: `${where} was not an object` };
+      return { ok: false, error: diag("notObject", { where }) };
     }
     for (const key of Object.keys(entry)) {
       if (!PLAN_KEYS.has(key)) {
-        return { ok: false, error: `${where} carried ${key}` };
+        return { ok: false, error: diag("extraKey", { where, key }) };
       }
     }
     const title = words(entry.title)?.trim() ?? "";
     const plan = words(entry.plan)?.trim() ?? "";
     const actId = words(entry.actId);
-    if (title === "") return { ok: false, error: `${where} had no title` };
-    if (plan === "") return { ok: false, error: `${where} had no plan` };
+    if (title === "") return { ok: false, error: diag("noTitle", { where }) };
+    if (plan === "") return { ok: false, error: diag("noPlan", { where }) };
     drafts.push({
       ...(actId === undefined ? {} : { actId }),
       title,
@@ -94,14 +98,14 @@ export function applyActPlan(
       return {
         commands: [],
         changed: 0,
-        error: "a single act's plan held more than one act",
+        error: diag("singleTooMany"),
       };
     }
     const held = chapter.acts.find(
       (act) => act.id === targetId && act.transition === undefined,
     );
     if (held === undefined) {
-      return { commands: [], changed: 0, error: "the act is no longer here" };
+      return { commands: [], changed: 0, error: diag("actGone") };
     }
     const draft = read.drafts[0]!;
     const acts = chapter.acts.map((act) =>
@@ -150,7 +154,10 @@ export function applyActPlan(
     return {
       commands: [],
       changed: 0,
-      error: `the chapter has ${regular.length} acts and the plan wrote ${read.drafts.length}`,
+      error: diag("countMismatch", {
+        acts: regular.length,
+        drafted: read.drafts.length,
+      }),
     };
   }
   const byId = new Map(regular.map((act) => [act.id, act]));
@@ -166,7 +173,7 @@ export function applyActPlan(
       return {
         commands: [],
         changed: 0,
-        error: "the plan did not name the chapter's acts as they stand",
+        error: diag("namesDiffer"),
       };
     }
     updates.set(held.id, draft);

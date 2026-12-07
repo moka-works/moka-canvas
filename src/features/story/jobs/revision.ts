@@ -14,6 +14,10 @@
  */
 
 import type { DocumentCommand } from "../../../shared/domain/types";
+import { i18n } from "../../../shared/i18n";
+
+const diag = (key: string, params?: Record<string, unknown>) =>
+  i18n.t(`story:diag.revision.${key}`, params);
 import type { StoryJobRecord } from "../../../api/story";
 import {
   STORY_CAMERA_ANGLES,
@@ -221,14 +225,14 @@ function cut(
 ): string {
   const chars = Array.from(text);
   if (chars.length <= limit) return text;
-  warnings.push(`${label} was cut to ${limit} characters`);
+  warnings.push(diag("cut", { label, limit }));
   return `${chars.slice(0, Math.max(0, limit - 1)).join("")}…`;
 }
 
 function stringList(value: unknown, label: string): string[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
-    throw new RevisionReadError(`${label} was not a list`);
+    throw new RevisionReadError(diag("notList", { label }));
   }
   return value.flatMap((entry) => {
     const text = words(entry);
@@ -252,7 +256,7 @@ export function readRevisionAnswer(
   if (!parsed.ok) return { warnings: [], error: parsed.error };
   const value = parsed.value;
   if (!isObject(value)) {
-    return { warnings: [], error: "the answer was not a revision" };
+    return { warnings: [], error: diag("notRevision") };
   }
   const warnings: string[] = [];
   try {
@@ -270,48 +274,55 @@ export function readRevisionAnswer(
 
     const needsRebuild = value.needsRebuild ?? false;
     if (typeof needsRebuild !== "boolean") {
-      throw new RevisionReadError("needsRebuild was not true or false");
+      throw new RevisionReadError(diag("needsRebuild"));
     }
     const unmapped = stringList(value.unmapped, "unmapped");
 
     const rawActs = value.acts ?? [];
     if (!Array.isArray(rawActs)) {
-      throw new RevisionReadError("acts was not a list");
+      throw new RevisionReadError(diag("actsNotList"));
     }
     const actPatches: RevisionActPatch[] = [];
     const seenActs = new Set<string>();
     for (const entry of rawActs) {
       if (!isObject(entry)) {
-        throw new RevisionReadError("an act patch was not an object");
+        throw new RevisionReadError(diag("actPatchNotObject"));
       }
       const actId = words(entry.actId);
       if (actId === undefined || !acts.has(actId)) {
         throw new RevisionReadError(
-          `the answer named an act this chapter does not have: ${String(entry.actId ?? "")}`,
+          diag("actMissing", { id: String(entry.actId ?? "") }),
         );
       }
       if (seenActs.has(actId)) {
-        throw new RevisionReadError(`act ${actId} was revised twice`);
+        throw new RevisionReadError(diag("actTwice", { id: actId }));
       }
       seenActs.add(actId);
       const title = words(entry.title);
       const summary = words(entry.summary);
       if (title === undefined && summary === undefined) {
-        warnings.push(`act ${actId} was named with nothing to change`);
+        warnings.push(diag("actNothing", { id: actId }));
         continue;
       }
       actPatches.push({
         actId,
         ...(title === undefined
           ? {}
-          : { title: cut(title, TITLE_MAX, `act ${actId}'s title`, warnings) }),
+          : {
+              title: cut(
+                title,
+                TITLE_MAX,
+                diag("actTitle", { id: actId }),
+                warnings,
+              ),
+            }),
         ...(summary === undefined
           ? {}
           : {
               summary: cut(
                 summary,
                 SUMMARY_MAX,
-                `act ${actId}'s summary`,
+                diag("actSummary", { id: actId }),
                 warnings,
               ),
             }),
@@ -320,13 +331,13 @@ export function readRevisionAnswer(
 
     const rawKeyframes = value.keyframes ?? [];
     if (!Array.isArray(rawKeyframes)) {
-      throw new RevisionReadError("keyframes was not a list");
+      throw new RevisionReadError(diag("keyframesNotList"));
     }
     const keyframePatches: RevisionKeyframePatch[] = [];
     const seenFrames = new Set<string>();
     for (const entry of rawKeyframes) {
       if (!isObject(entry)) {
-        throw new RevisionReadError("a shot patch was not an object");
+        throw new RevisionReadError(diag("shotPatchNotObject"));
       }
       const actId = words(entry.actId);
       const keyframeId = words(entry.keyframeId);
@@ -336,13 +347,11 @@ export function readRevisionAnswer(
         frameAct.get(keyframeId) !== actId
       ) {
         throw new RevisionReadError(
-          `the answer named a shot this chapter does not have: ${String(
-            entry.keyframeId ?? "",
-          )}`,
+          diag("shotMissing", { id: String(entry.keyframeId ?? "") }),
         );
       }
       if (seenFrames.has(keyframeId)) {
-        throw new RevisionReadError(`shot ${keyframeId} was revised twice`);
+        throw new RevisionReadError(diag("shotTwice", { id: keyframeId }));
       }
       seenFrames.add(keyframeId);
       const keyframe = frames.get(keyframeId)!;
@@ -357,21 +366,21 @@ export function readRevisionAnswer(
         entry.shotSize,
         matchShotSize,
         STORY_SHOT_SIZES,
-        `shot ${keyframeId}'s framing`,
+        diag("shotFraming", { id: keyframeId }),
         warnings,
       );
       const cameraMove = framing(
         entry.cameraMove,
         matchCameraMove,
         STORY_CAMERA_MOVES,
-        `shot ${keyframeId}'s camera move`,
+        diag("shotCamera", { id: keyframeId }),
         warnings,
       );
       const angle = framing(
         entry.angle,
         matchCameraAngle,
         STORY_CAMERA_ANGLES,
-        `shot ${keyframeId}'s angle`,
+        diag("shotAngle", { id: keyframeId }),
         warnings,
       );
       if (
@@ -382,7 +391,7 @@ export function readRevisionAnswer(
         cameraMove === undefined &&
         angle === undefined
       ) {
-        warnings.push(`shot ${keyframeId} was named with nothing to change`);
+        warnings.push(diag("shotNothing", { id: keyframeId }));
         continue;
       }
       const reason = words(entry.reason);
@@ -395,7 +404,7 @@ export function readRevisionAnswer(
               reason: cut(
                 reason,
                 SUMMARY_LINE_MAX,
-                `shot ${keyframeId}'s reason`,
+                diag("shotReason", { id: keyframeId }),
                 warnings,
               ),
             }),
@@ -405,7 +414,7 @@ export function readRevisionAnswer(
               content: cut(
                 content,
                 CONTENT_MAX,
-                `shot ${keyframeId}'s content`,
+                diag("shotContent", { id: keyframeId }),
                 warnings,
               ),
             }),
@@ -415,7 +424,7 @@ export function readRevisionAnswer(
               motion: cut(
                 motion,
                 CONTENT_MAX,
-                `shot ${keyframeId}'s motion`,
+                diag("shotMotion", { id: keyframeId }),
                 warnings,
               ),
             }),
@@ -432,12 +441,7 @@ export function readRevisionAnswer(
         summary:
           summary === undefined
             ? ""
-            : cut(
-                summary,
-                SUMMARY_LINE_MAX,
-                "the revision's summary",
-                warnings,
-              ),
+            : cut(summary, SUMMARY_LINE_MAX, diag("summaryLabel"), warnings),
         needsRebuild,
         unmapped,
         acts: actPatches,
@@ -459,31 +463,29 @@ function readDialogue(
   keyframeId: string,
 ): RevisionDialogueLine[] {
   if (!Array.isArray(value)) {
-    throw new RevisionReadError(`shot ${keyframeId}'s dialogue was not a list`);
+    throw new RevisionReadError(diag("dialogueNotList", { id: keyframeId }));
   }
   const held = new Set(keyframe.dialogue.map((line) => line.id));
   const seen = new Set<string>();
   return value.map((entry) => {
     if (!isObject(entry)) {
       throw new RevisionReadError(
-        `a dialogue line of shot ${keyframeId} was not an object`,
+        diag("dialogueNotObject", { id: keyframeId }),
       );
     }
     const speaker = words(entry.speaker);
     const text = words(entry.text);
     if (speaker === undefined || text === undefined) {
-      throw new RevisionReadError(
-        `a dialogue line of shot ${keyframeId} had no speaker or no words`,
-      );
+      throw new RevisionReadError(diag("dialogueMissing", { id: keyframeId }));
     }
     const id = words(entry.id);
     if (id !== undefined && !held.has(id)) {
       throw new RevisionReadError(
-        `shot ${keyframeId} named a line it does not have: ${id}`,
+        diag("lineMissing", { id: keyframeId, line: id }),
       );
     }
     if (id !== undefined && seen.has(id)) {
-      throw new RevisionReadError(`line ${id} was written twice`);
+      throw new RevisionReadError(diag("lineTwice", { id }));
     }
     if (id !== undefined) seen.add(id);
     const tone = words(entry.tone);

@@ -14,6 +14,10 @@
  * thing a reader can repair by hand.
  */
 
+import { i18n } from "../../i18n";
+
+const tr = (key: string) => i18n.t(`story:diag.json.${key}`);
+
 export type ParseResult<T> =
   | { ok: true; value: T; warnings: string[] }
   | { ok: false; error: string; raw: string };
@@ -33,7 +37,7 @@ const FENCE = /```[ \t]*(?:json|JSON)?[ \t]*\r?\n([\s\S]*?)```/g;
 export function parseStoryJson(text: string): ParseResult<unknown> {
   const cleaned = text.replace(DECORATION, "").trim();
   if (cleaned === "") {
-    return { ok: false, error: "the answer was empty", raw: text };
+    return { ok: false, error: tr("empty"), raw: text };
   }
 
   for (const candidate of candidates(cleaned)) {
@@ -42,7 +46,7 @@ export function parseStoryJson(text: string): ParseResult<unknown> {
   }
   return {
     ok: false,
-    error: "the answer held no json this could read",
+    error: tr("unreadable"),
     raw: text,
   };
 }
