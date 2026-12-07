@@ -151,6 +151,7 @@ test("a telling is imported into a board, and into a cut of its own", async ({
     await expect(ask).toBeVisible({ timeout: 10_000 });
     await expect(ask.getByLabel("Name")).toHaveValue("Rain at Night");
     await ask.getByLabel("Name").fill("Rain at Night · board");
+    await ask.getByRole("radio", { name: /Draft snapshot/ }).click();
     await ask.getByRole("button", { name: "Import to canvas" }).click();
 
     // The reader lands in the board that was made for them, with a tab on it.
