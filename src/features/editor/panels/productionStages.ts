@@ -9,6 +9,7 @@ import {
   voiceTakeOf,
   type CanvasDocument,
   type MokaFile,
+  type NodeId,
   type ResourceEntry,
   type StoryAct,
   type StoryDocument,
@@ -161,6 +162,11 @@ export function deriveProductionStages(
   ) as unknown as Record<StoryProductionStage, ProductionStageSummary>;
   const acts: ProductionActOption[] = [];
 
+  // A card is asked for once per stage, and the script, storyboard and film
+  // stages already hold theirs: membership is read by id rather than scanned,
+  // which a board of several hundred cards pays for on every change.
+  const held = new Map<StoryProductionStage, Set<NodeId>>();
+
   stages.script.nodeIds = canvas.nodes
     .filter((node) => node.kind === "script")
     .map((node) => node.id);
@@ -243,11 +249,17 @@ export function deriveProductionStages(
     if (!cutReady(story, moka, chapter.id)) stages.film.missing += 1;
   }
 
+  for (const id of STAGE_IDS) held.set(id, new Set(stages[id].nodeIds));
+
   for (const node of linked) {
     const stageId = nodeStage(node);
     if (stageId === null || stageId === "storyboard") continue;
     const stage = stages[stageId];
-    if (!stage.nodeIds.includes(node.id)) stage.nodeIds.push(node.id);
+    const already = held.get(stageId)!;
+    if (!already.has(node.id)) {
+      already.add(node.id);
+      stage.nodeIds.push(node.id);
+    }
     const link = effectiveStoryLink(moka, node.story);
     const target = node.story?.target;
     if (link === undefined || target === undefined) continue;
