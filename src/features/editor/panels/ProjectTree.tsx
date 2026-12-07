@@ -1006,7 +1006,7 @@ export function ProjectTree() {
             }
             type="button"
           >
-            {t("editor:tree.newShortDrama")}
+            {t("editor:tree.addShortDrama")}
           </button>
           <button
             aria-label={t("editor:tree.newFolderTopLevel")}

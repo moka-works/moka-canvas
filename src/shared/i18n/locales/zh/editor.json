@@ -213,6 +213,7 @@
     "newShortDramaTopLevel": "在顶层新建短剧",
     "newFolderTopLevel": "在顶层新建文件夹",
     "addCanvas": "+ 画布",
+    "addShortDrama": "+ 短剧",
     "addFolder": "+ 文件夹",
     "canvasCeiling": "一个项目最多容纳 {{count}} 个画布",
     "empty": "还没有画布——新建一个开始吧",

@@ -213,6 +213,7 @@
     "newShortDramaTopLevel": "New short drama at the top level",
     "newFolderTopLevel": "New folder at the top level",
     "addCanvas": "+ Canvas",
+    "addShortDrama": "+ Drama",
     "addFolder": "+ Folder",
     "canvasCeiling": "A project holds at most {{count}} canvases",
     "empty": "No canvases yet — add one to start",
