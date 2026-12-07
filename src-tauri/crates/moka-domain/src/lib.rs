@@ -2534,6 +2534,16 @@ pub struct RunStepRecord {
     /// progress leaves this unset rather than claiming zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<f64>,
+    /// Whether the result this step committed was filed into the story slot its
+    /// card is linked to. False for every step that is not a production card
+    /// with a fresh result, and for one whose result could not be filed.
+    #[serde(default)]
+    pub archived: bool,
+    /// Why a result that was generated is not in the story, in the server's own
+    /// words and never a code alone. Absent where nothing was ever asked to be
+    /// archived, and where the archive landed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

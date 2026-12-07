@@ -1957,6 +1957,8 @@ mod tests {
                 task_id: task_id.map(str::to_string),
                 task_created_at: task_id.map(|_| "2026-01-01T00:00:00Z".to_string()),
                 progress: None,
+                archived: false,
+                archive_error: None,
             }],
             error: None,
             error_code: None,

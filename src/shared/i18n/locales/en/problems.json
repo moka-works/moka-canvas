@@ -115,5 +115,10 @@
   "storyJobNotCancellable": "That story job has already ended",
   "storyJobBusy": "A story job of this kind is already running",
   "storyJobItemLimit": "One job asks for too many places at once",
-  "storyTransitionFramesFailed": "Could not cut frames out of the neighbouring clips"
+  "storyTransitionFramesFailed": "Could not cut frames out of the neighbouring clips",
+  "canvasAdoptNotProduction": "This card is a draft, so it cannot become the story's current take",
+  "canvasAdoptSlotInvalid": "That result is not on this card, or it did not succeed",
+  "canvasAdoptStale": "That result was made from inputs this card no longer has",
+  "canvasAdoptDigestUnknown": "This card's current inputs cannot be resolved, so the result cannot be shown to be current",
+  "canvasArchiveNotClaimed": "Another run has stamped this card since, so this result is not what it shows"
 }

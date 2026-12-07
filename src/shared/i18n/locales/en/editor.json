@@ -1299,5 +1299,14 @@
     "startFailed": "Could not start this batch",
     "itemFailed": "This node did not finish",
     "close": "Close"
+  },
+  "archive": {
+    "title": "Story archive",
+    "notArchived": "Generated, not archived",
+    "driftReason": "The story is using another take, not the result this card shows.",
+    "retry": "Try archiving again",
+    "refused": "This result was not archived into the story",
+    "pendingCount_one": "{{count}} picture is waiting for you to choose the main one",
+    "pendingCount_other": "{{count}} pictures are waiting for you to choose the main one"
   }
 }

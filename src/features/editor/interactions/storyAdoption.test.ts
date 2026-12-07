@@ -1,17 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentApi, type ToolCallResponse } from "../../../api/agent";
 import { ApiError } from "../../../api/client";
+import { projectsApi } from "../../../api";
 import {
   buildCanvasStoryMokaFile,
   canvasStoryIds,
   storyIds,
 } from "../../../shared/domain/fixtures";
-import type { DocumentCommand, MokaFile } from "../../../shared/domain";
+import type {
+  DocumentCommand,
+  MokaFile,
+  ResultSlot,
+} from "../../../shared/domain";
 import { undo } from "../commands/execute";
 import { useAppStore } from "../stores/appStore";
 import { useHistoryStore } from "../stores/historyStore";
 import { useProjectStore } from "../stores/projectStore";
-import { adoptStoryNodes, storyAdoptionView } from "./storyAdoption";
+import {
+  adoptStoryNodes,
+  guardedAdopt,
+  storyAdoptionView,
+  switchCandidateAndAdopt,
+} from "./storyAdoption";
 
 function hydrate(moka: MokaFile) {
   useProjectStore.getState().hydrate({
@@ -210,5 +220,216 @@ describe("story adoption transaction", () => {
     expect(toast?.detail).toContain("missing part 1");
     expect(toast?.detail).toContain('"expectedParts": 2');
     expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+  });
+});
+
+/** The production image card the fixture links to the hero's main picture. */
+function heroCard(moka: MokaFile) {
+  return moka.canvas[0].nodes.find(
+    (node) => node.story?.target.kind === "element",
+  )!;
+}
+
+/** The takes the story is keeping for the hero's main picture. */
+function heroTakes() {
+  return useProjectStore.getState().moka!.stories![0].elements[0].main.takes;
+}
+
+/** A second answered candidate on the hero card, made by its own run. */
+function secondCandidate(moka: MokaFile, slotId = "other") {
+  const card = heroCard(moka);
+  const ids = storyIds();
+  const data = card.data as { resultSlots?: ResultSlot[] };
+  data.resultSlots = [
+    ...(data.resultSlots ?? []),
+    {
+      id: slotId,
+      status: "succeeded",
+      assetId: ids.heroSheet,
+      isPrimary: false,
+      runId: canvasStoryIds().run,
+      digest: "digest-hero-sheet",
+    },
+  ];
+  return card;
+}
+
+describe("guarded adoption", () => {
+  it("refuses a slot made from an input the card no longer has, and leaves the story's take alone", async () => {
+    const moka = buildCanvasStoryMokaFile();
+    hydrate(moka);
+    const canvas = moka.canvas[0];
+    const image = heroCard(moka);
+    const before = heroTakes().map((take) => [...take.assetIds]);
+    vi.spyOn(agentApi, "callTool").mockRejectedValue(
+      new ApiError({
+        code: "CANVAS_ADOPT_STALE",
+        message:
+          "result slot result was made from input digest digest-old, and this card now sends digest-new",
+        status: 409,
+        details: {
+          nodeId: image.id,
+          slotId: "result",
+          slotDigest: "digest-old",
+          currentDigest: "digest-new",
+        },
+      }),
+    );
+
+    const outcome = await guardedAdopt(canvas.id, image.id, "result");
+
+    expect(outcome.outcome).toBe("refused");
+    expect(outcome.code).toBe("CANVAS_ADOPT_STALE");
+    expect(heroTakes().map((take) => [...take.assetIds])).toEqual(before);
+    expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+    // The whole of what the server said, values included — a refusal that
+    // leaves the story alone is only useful when it says why.
+    const toast = useAppStore.getState().toasts.at(-1);
+    expect(toast?.kind).toBe("error");
+    expect(toast?.detail).toContain("digest-old");
+    expect(toast?.detail).toContain("digest-new");
+    expect(toast?.detail).toContain('"slotDigest": "digest-old"');
+  });
+
+  it("takes nothing-to-change as an ordinary answer rather than a failure", async () => {
+    const moka = buildCanvasStoryMokaFile();
+    hydrate(moka);
+    const canvas = moka.canvas[0];
+    const image = heroCard(moka);
+    const call = vi
+      .spyOn(agentApi, "callTool")
+      .mockResolvedValue(answer(moka, []));
+
+    const outcome = await guardedAdopt(canvas.id, image.id, "result");
+
+    expect(outcome.outcome).toBe("alreadyCurrent");
+    expect(call).toHaveBeenCalledWith(
+      "canvas.adopt_story",
+      expect.objectContaining({
+        input: {
+          canvasId: canvas.id,
+          nodeIds: [image.id],
+          resultSlotId: "result",
+        },
+      }),
+    );
+    const toast = useAppStore.getState().toasts.at(-1);
+    expect(toast?.kind).toBe("info");
+    expect(toast?.message).toContain("Already current in the story");
+    expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+  });
+
+  it("names the slot it was given and folds in what the server committed", async () => {
+    const moka = buildCanvasStoryMokaFile();
+    const ids = storyIds();
+    hydrate(moka);
+    const canvas = moka.canvas[0];
+    const image = secondCandidate(moka);
+    const call = vi.spyOn(agentApi, "callTool").mockResolvedValue(
+      answer(
+        moka,
+        [
+          {
+            type: "setStorySlot",
+            storyId: ids.story,
+            target: image.story!.target,
+            slot: {
+              takes: [
+                ...moka.stories![0].elements[0].main.takes,
+                {
+                  assetIds: [ids.heroSheet],
+                  createdAt: "2026-01-02T00:00:00.000Z",
+                },
+              ],
+            },
+          },
+        ],
+        "cs-guarded-1",
+      ),
+    );
+
+    const outcome = await guardedAdopt(canvas.id, image.id, "other");
+
+    expect(outcome.outcome).toBe("adopted");
+    expect(call).toHaveBeenCalledWith(
+      "canvas.adopt_story",
+      expect.objectContaining({
+        input: {
+          canvasId: canvas.id,
+          nodeIds: [image.id],
+          resultSlotId: "other",
+        },
+      }),
+    );
+    expect(heroTakes().at(-1)?.assetIds).toEqual([ids.heroSheet]);
+  });
+});
+
+describe("switching the candidate a card shows", () => {
+  beforeEach(() => {
+    vi.spyOn(projectsApi, "applyCommands").mockImplementation(
+      async (revision) => ({
+        revision: revision + 1,
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      }),
+    );
+  });
+
+  it("shows the chosen candidate and asks the guard for exactly that slot", async () => {
+    const moka = buildCanvasStoryMokaFile();
+    const ids = storyIds();
+    hydrate(moka);
+    const canvas = moka.canvas[0];
+    const image = secondCandidate(moka);
+    const call = vi
+      .spyOn(agentApi, "callTool")
+      .mockResolvedValue(answer(moka, []));
+
+    const outcome = await switchCandidateAndAdopt(canvas.id, image.id, "other");
+
+    expect(outcome.outcome).toBe("alreadyCurrent");
+    expect(call).toHaveBeenCalledWith(
+      "canvas.adopt_story",
+      expect.objectContaining({
+        input: {
+          canvasId: canvas.id,
+          nodeIds: [image.id],
+          resultSlotId: "other",
+        },
+      }),
+    );
+    const shown = useProjectStore
+      .getState()
+      .moka!.canvas[0].nodes.find((node) => node.id === image.id)!;
+    expect((shown.data as { assetId?: string }).assetId).toBe(ids.heroSheet);
+  });
+
+  it("keeps the card on the candidate it was given and leaves the story's take alone when the guard refuses", async () => {
+    const moka = buildCanvasStoryMokaFile();
+    const ids = storyIds();
+    hydrate(moka);
+    const canvas = moka.canvas[0];
+    const image = secondCandidate(moka);
+    const before = heroTakes().map((take) => [...take.assetIds]);
+    vi.spyOn(agentApi, "callTool").mockRejectedValue(
+      new ApiError({
+        code: "CANVAS_ADOPT_NOT_LINKED",
+        message: "this card is a draft and is never archived",
+        status: 422,
+        details: { nodeId: image.id },
+      }),
+    );
+
+    const outcome = await switchCandidateAndAdopt(canvas.id, image.id, "other");
+
+    expect(outcome.outcome).toBe("refused");
+    expect(heroTakes().map((take) => [...take.assetIds])).toEqual(before);
+    const shown = useProjectStore
+      .getState()
+      .moka!.canvas[0].nodes.find((node) => node.id === image.id)!;
+    expect((shown.data as { assetId?: string }).assetId).toBe(ids.heroSheet);
+    const toast = useAppStore.getState().toasts.at(-1);
+    expect(toast?.kind).toBe("error");
+    expect(toast?.detail).toContain("this card is a draft");
   });
 });

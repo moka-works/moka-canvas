@@ -1294,5 +1294,13 @@
     "startFailed": "无法启动本批",
     "itemFailed": "该节点未完成",
     "close": "关闭"
+  },
+  "archive": {
+    "title": "故事归档",
+    "notArchived": "已生成，未归档",
+    "driftReason": "故事当前使用的是另一条 take，不是这张卡的结果。",
+    "retry": "重新归档",
+    "refused": "该结果未归档到故事",
+    "pendingCount_other": "{{count}} 张候选图等待选主图"
   }
 }

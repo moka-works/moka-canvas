@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useUnarchived } from "../archive";
 import {
   cancelBatchItem,
   cancelBatchQueued,
@@ -6,12 +7,14 @@ import {
   retryBatchItem,
 } from "../interactions/batchCoordinator";
 import { viewCurrentNodeTask } from "../interactions/runFreshness";
+import { guardedAdopt } from "../interactions/storyAdoption";
 import {
   BATCH_STATUS_LABEL,
   useBatchActive,
   useBatchStore,
   type BatchItemStatus,
 } from "../stores/batchStore";
+import { useProjectStore } from "../stores/projectStore";
 
 /** How each status reads as a chip; the words are the catalogue's own. */
 const CHIP: Record<BatchItemStatus, string> = {
@@ -36,10 +39,16 @@ const CHIP: Record<BatchItemStatus, string> = {
 export function BatchPanel() {
   const { t } = useTranslation();
   const planId = useBatchStore((state) => state.planId);
+  const canvasId = useBatchStore((state) => state.canvasId);
   const order = useBatchStore((state) => state.order);
   const items = useBatchStore((state) => state.items);
   const titles = useBatchStore((state) => state.titles);
   const active = useBatchActive();
+  const moka = useProjectStore((state) => state.moka);
+  // The canvas this batch was confirmed for, rather than whichever one is
+  // open: a batch keeps its record while the reader looks elsewhere.
+  const canvas = moka?.canvas.find((held) => held.id === canvasId) ?? null;
+  const unarchived = useUnarchived(canvas);
 
   if (planId === null || order.length === 0) {
     return (
@@ -57,6 +66,11 @@ export function BatchPanel() {
   const count = (status: BatchItemStatus) =>
     order.filter((nodeId) => items[nodeId]?.status === status).length;
   const queued = order.some((nodeId) => items[nodeId]?.status === "queued");
+  // A node this batch drove whose answer the story is not using. Read from the
+  // document and the run records rather than from the batch's own record, so
+  // an archive that failed after the run had already been called done is still
+  // found here.
+  const stranded = unarchived.filter((item) => order.includes(item.nodeId));
 
   return (
     <aside
@@ -137,6 +151,46 @@ export function BatchPanel() {
           );
         })}
       </ul>
+      {stranded.length > 0 && (
+        <div data-testid="batch-unarchived">
+          <h3>{t("editor:archive.notArchived")}</h3>
+          <ul className="history-list">
+            {stranded.map((item) => (
+              <li
+                className="history-step"
+                data-testid={`batch-unarchived-${item.nodeId}`}
+                key={item.nodeId}
+              >
+                <span className="history-step-node">{item.title}</span>
+                {/* The server's own words where the archive failed, kept whole;
+                    otherwise what the document says about the take it is using. */}
+                <p
+                  className="history-step-error"
+                  data-testid={`batch-unarchived-reason-${item.nodeId}`}
+                >
+                  {item.archiveError ?? t("editor:archive.driftReason")}
+                </p>
+                <div className="history-run-head">
+                  <button
+                    data-testid={`batch-archive-retry-${item.nodeId}`}
+                    onClick={() => {
+                      if (canvasId === null) return;
+                      void guardedAdopt(
+                        canvasId,
+                        item.nodeId,
+                        item.resultSlotId,
+                      );
+                    }}
+                    type="button"
+                  >
+                    {t("editor:archive.retry")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="history-run-head">
         {queued && (
           <button

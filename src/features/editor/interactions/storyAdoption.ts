@@ -14,7 +14,9 @@ import {
 } from "../../../shared/domain";
 import { i18n } from "../../../shared/i18n";
 import { useAppStore } from "../stores/appStore";
-import { useProjectStore } from "../stores/projectStore";
+import { saveTrouble, useProjectStore } from "../stores/projectStore";
+import { chooseResult } from "./actions";
+import { failureDetail } from "./runFreshness";
 
 export type StoryAdoptionStatus = "new" | "history" | "current";
 
@@ -195,4 +197,119 @@ export async function adoptStoryNodes(
   } finally {
     release?.();
   }
+}
+
+/** How a guarded adoption ended, for a caller that has to branch on it. */
+export type GuardedAdoptOutcome = "adopted" | "alreadyCurrent" | "refused";
+
+export interface GuardedAdoptResult {
+  outcome: GuardedAdoptOutcome;
+  /** The machine code the server refused with; absent when it did not refuse. */
+  code?: string;
+  /** The whole of what the server said, when it refused. */
+  reason?: string;
+  /** What the server warned about an adoption that did land. */
+  warnings: string[];
+}
+
+/**
+ * The one way a card candidate becomes the story's current take.
+ *
+ * Every path that would put a result into the story — a new primary result, a
+ * candidate the reader switched to, a picture picked out of a pending set, a
+ * retry of an archive that failed — comes through here, because the server
+ * re-validates the whole thing against the live document: the card's mode, the
+ * story target, the media type, the slot's own run and digest against the
+ * input the card has now, and the completeness of a take set.
+ *
+ * A refusal changes nothing at all: no command is applied, the story's take
+ * stays exactly where it was, and the server's own words — the whole of them,
+ * with the values it answered with — are said. "Nothing would change" is not a
+ * refusal: an outcome of `alreadyCurrent` is the ordinary answer to pressing
+ * the button twice.
+ */
+export async function guardedAdopt(
+  canvasId: string,
+  nodeId: string,
+  resultSlotId?: string,
+): Promise<GuardedAdoptResult> {
+  let release: (() => void) | undefined;
+  try {
+    // What the reader has typed goes out first: the guard judges the stored
+    // document, so an edit left waiting would be judged as though it were
+    // never made.
+    release = await useProjectStore.getState().holdWrites();
+    if (useProjectStore.getState().pending.length > 0) {
+      const trouble = saveTrouble();
+      throw new Error(
+        [trouble.message, trouble.detail].filter(Boolean).join("\n"),
+      );
+    }
+    const response = await agentApi.callTool("canvas.adopt_story", {
+      input: {
+        canvasId,
+        // One card is what routes the call through the guard; a selection
+        // stays the ordinary batch, which the menu path still uses.
+        nodeIds: [nodeId],
+        ...(resultSlotId === undefined ? {} : { resultSlotId }),
+      },
+      actor: "ui",
+      idempotencyKey: newId(),
+    });
+    if (response.commands.length > 0 && response.changeSetId) {
+      useProjectStore
+        .getState()
+        .adoptAgentCommands(
+          response.commands as DocumentCommand[],
+          response.revision,
+          response.updatedAt,
+          response.changeSetId,
+          i18n.t("editor:history.adoptStory"),
+        );
+    }
+    const empty = response.commands.length === 0;
+    useAppStore
+      .getState()
+      .pushToast(
+        empty ? "info" : "success",
+        i18n.t(
+          empty ? "editor:menu.alreadyInStory" : "editor:menu.adoptedIntoStory",
+        ),
+        undefined,
+        response.warnings.length > 0 ? response.warnings.join("\n") : undefined,
+      );
+    return {
+      outcome: empty ? "alreadyCurrent" : "adopted",
+      warnings: response.warnings,
+    };
+  } catch (error) {
+    const reason = failureDetail(error);
+    useAppStore
+      .getState()
+      .pushToast("error", i18n.t("editor:archive.refused"), undefined, reason);
+    return {
+      outcome: "refused",
+      ...(error instanceof ApiError ? { code: error.code } : {}),
+      reason,
+      warnings: [],
+    };
+  } finally {
+    release?.();
+  }
+}
+
+/**
+ * Shows another candidate on the card, then asks for it to become the take.
+ *
+ * The card's own display moves whatever the guard answers — a refusal may
+ * leave the story's take alone, never the candidate the reader just picked —
+ * and the guard still decides whether the story may have it.
+ */
+export async function switchCandidateAndAdopt(
+  canvasId: string,
+  nodeId: string,
+  resultSlotId: string,
+): Promise<GuardedAdoptResult> {
+  chooseResult(nodeId, resultSlotId);
+  return guardedAdopt(canvasId, nodeId, resultSlotId);
 }

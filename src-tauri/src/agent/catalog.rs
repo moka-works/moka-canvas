@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-pub const CATALOG_VERSION: &str = "2026-12-07.1";
+pub const CATALOG_VERSION: &str = "2026-12-07.2";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -689,16 +689,21 @@ fn canvas_tools() -> Vec<ToolSpec> {
             spec
         },
         {
-            let mut spec = command("canvas.adopt_story", "canvas", ToolRisk::Write, "Adopt selected linked media cards into their live story slots. Act-video take sets are always adopted whole; the complete selection is validated before one atomic batch is returned.", schema(&["canvasId", "nodeIds"], &[
+            let mut spec = command("canvas.adopt_story", "canvas", ToolRisk::Write, "Adopt selected linked media cards into their live story slots. Act-video take sets are always adopted whole; the complete selection is validated before one atomic batch is returned. A single card goes through the guarded entry: it is refused unless it is a production card whose chosen result is succeeded, fresh against the card's current input digest, and part of a complete take set.", schema(&["canvasId", "nodeIds"], &[
                 ("canvasId", "string", "Story-linked canvas id"),
                 ("nodeIds", "array", "Linked media cards; any member of a take set selects the whole set"),
+                ("resultSlotId", "string", "Candidate to adopt, for exactly one card; omitted adopts the result the card shows"),
             ]));
             spec.error_codes.extend([
                 "CANVAS_ADOPT_NOT_LINKED".into(),
+                "CANVAS_ADOPT_NOT_PRODUCTION".into(),
                 "CANVAS_ADOPT_TARGET_INVALID".into(),
                 "CANVAS_ADOPT_ASSET_MISSING".into(),
                 "CANVAS_ADOPT_MEDIA_MISMATCH".into(),
                 "CANVAS_ADOPT_INCOMPLETE".into(),
+                "CANVAS_ADOPT_SLOT_INVALID".into(),
+                "CANVAS_ADOPT_STALE".into(),
+                "CANVAS_ADOPT_DIGEST_UNKNOWN".into(),
             ]);
             spec
         },

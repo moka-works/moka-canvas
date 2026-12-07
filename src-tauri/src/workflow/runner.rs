@@ -1015,6 +1015,8 @@ impl RunManager {
                     task_id: None,
                     task_created_at: None,
                     progress: None,
+                    archived: false,
+                    archive_error: None,
                 })
                 .collect(),
             error: None,
@@ -1437,6 +1439,21 @@ impl RunManager {
                                 };
                                 self.promote_result(&store, &snapshot, node_id, &commit, promotion)
                                     .await;
+                                // Only once the card result is committed, and
+                                // never instead of it: the story is filed from
+                                // the live document afterwards, and a failure
+                                // here leaves the picture and the card alone.
+                                let outcome = self
+                                    .archive_production_result(
+                                        &store,
+                                        &snapshot.canvas_id,
+                                        node_id,
+                                        &commit.run_id,
+                                        &commit.digest,
+                                    )
+                                    .await;
+                                run.steps[position].archived = outcome.archived;
+                                run.steps[position].archive_error = outcome.reason;
                             }
                             None => tracing::warn!(
                                 "run {run_id}: node {node_id} answered without an input digest"
@@ -2018,6 +2035,115 @@ impl RunManager {
         .await;
     }
 
+    /// Files a committed production result into the story slot its card is
+    /// linked to, and says what became of it.
+    ///
+    /// Called only after the card result itself has been committed, and it only
+    /// ever writes the story: an archive that cannot land leaves the picture,
+    /// the film and the card exactly as they are. Every refusal is returned as
+    /// the reason a reader is shown rather than swallowed, because "generated,
+    /// not archived" has to come with the truth about why.
+    pub async fn archive_production_result(
+        &self,
+        store: &Arc<FsProjectStore>,
+        canvas_id: &str,
+        node_id: &str,
+        run_id: &str,
+        committed_digest: &str,
+    ) -> ArchiveOutcome {
+        for _ in 0..5 {
+            let current = match store.current().await {
+                Ok(Some(opened)) => opened,
+                Ok(None) => {
+                    return unarchived(
+                        "the project is no longer open, so the result could not be filed into the story".to_string(),
+                    )
+                }
+                Err(error) => {
+                    return unarchived(format!(
+                        "the document could not be read back, so the result could not be filed into the story: {error}"
+                    ))
+                }
+            };
+            let revision = current.moka.metadata.revision;
+            let Some(canvas) = current.moka.canvas(canvas_id) else {
+                // The canvas is gone: there is no card left to file from, and
+                // nothing a reader could be told to do about it.
+                return ArchiveOutcome::default();
+            };
+            let Some(node) = canvas.node(node_id) else {
+                return unarchived(format!(
+                    "card {node_id} is no longer on canvas {canvas_id}, so its result could not be filed into the story"
+                ));
+            };
+            // A card that names no story was never a candidate for one: nothing
+            // is filed and nothing is said.
+            if node.story.is_none() || canvas.story_id.is_none() {
+                return ArchiveOutcome::default();
+            }
+            let group = match crate::story::adopt::linked_group(&current.moka, canvas_id, node_id) {
+                Ok(group) => group,
+                Err(error) => return unarchived(refusal(&error)),
+            };
+            let mut digests = BTreeMap::new();
+            for id in &group {
+                match self.input_digest(&current.moka, canvas_id, id).await {
+                    Ok(answer) => {
+                        digests.insert(id.clone(), answer.digest);
+                    }
+                    Err(StartRunError::Execution(error)) => {
+                        return unarchived(format!(
+                            "the current inputs of card {id} could not be resolved, so its result cannot be shown to be fresh: {}",
+                            error.message
+                        ))
+                    }
+                    Err(error) => {
+                        return unarchived(format!(
+                            "the current inputs of card {id} could not be resolved, so its result cannot be shown to be fresh: {error:?}"
+                        ))
+                    }
+                }
+            }
+            let planned = crate::story::adopt::plan_archive(
+                &current.moka,
+                canvas_id,
+                node_id,
+                run_id,
+                committed_digest,
+                &digests,
+            );
+            let planned = match planned {
+                Ok(planned) => planned,
+                Err(error) => return unarchived(refusal(&error)),
+            };
+            if planned.commands.is_empty() {
+                // The story already holds exactly this result: nothing to write,
+                // and nothing to tell a reader is missing.
+                return ArchiveOutcome {
+                    archived: true,
+                    reason: None,
+                };
+            }
+            match store.apply_commands(revision, planned.commands).await {
+                Ok(_) => {
+                    tracing::debug!(
+                        "run {run_id}: node {node_id} archived into the story ({})",
+                        planned.data["status"]
+                    );
+                    return ArchiveOutcome {
+                        archived: true,
+                        reason: None,
+                    };
+                }
+                Err(error) if error.code() == "REVISION_CONFLICT" => continue,
+                Err(error) => return unarchived(format!("{error}")),
+            }
+        }
+        unarchived(
+            "the document kept moving, so the result could not be filed into the story".to_string(),
+        )
+    }
+
     /// Says on the card why a step failed, without touching what the card
     /// shows. Best-effort in the same sense as [`Self::promote_result`]: the
     /// run record already carries the reason.
@@ -2070,6 +2196,35 @@ impl RunManager {
         }
         tracing::warn!("{label}: the document kept moving");
     }
+}
+
+/// What became of filing one step's committed result into the story.
+///
+/// Kept beside the run rather than inside the document: the story is written by
+/// the archive itself, and what the archive could not do belongs to the run
+/// that produced the result, not to the story that did not receive it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArchiveOutcome {
+    /// Whether the story now holds the result the step committed.
+    pub archived: bool,
+    /// Why it does not, in the words a reader is shown. `None` where nothing
+    /// was ever asked to be archived, and where the archive landed.
+    pub reason: Option<String>,
+}
+
+/// Says a result was generated and not filed, and why, in full.
+fn unarchived(reason: String) -> ArchiveOutcome {
+    tracing::warn!("a production result was not archived: {reason}");
+    ArchiveOutcome {
+        archived: false,
+        reason: Some(reason),
+    }
+}
+
+/// A refusal in the words and values the planner refused with: the message, the
+/// code that classifies it, and everything behind it.
+fn refusal(error: &crate::story::adopt::AdoptError) -> String {
+    format!("{} [{}] {}", error.message, error.code, error.details)
 }
 
 /// The commands one promotion is written with, built from the document as it

@@ -71,7 +71,6 @@ import {
 import { CANVAS_THEME_LABELS, CANVAS_THEME_NAMES } from "../canvas/theme";
 import { useAppearance } from "../stores/appearance";
 import {
-  chooseResult,
   choosableResults,
   deleteSelection,
   disconnectEdge,
@@ -98,7 +97,12 @@ import {
   viewCurrentNodeTask,
 } from "../interactions/runFreshness";
 import { requestStoryProjection } from "../interactions/storyProjection";
-import { adoptStoryNodes } from "../interactions/storyAdoption";
+import {
+  guardedAdopt,
+  switchCandidateAndAdopt,
+} from "../interactions/storyAdoption";
+import { nodePending, unarchivedItem } from "../archive";
+import { StoryCandidateDialog } from "../../story/panels/StoryCandidateDialog";
 import { ExtensionSection } from "./ExtensionSection";
 import { ScriptPanel } from "./ScriptPanel";
 import {
@@ -769,7 +773,13 @@ function FreshnessSection({
               {t("editor:freshness.viewStoryTake")}
             </button>
             <button
-              onClick={() => void adoptStoryNodes(canvas.id, [node.id])}
+              onClick={() =>
+                void guardedAdopt(
+                  canvas.id,
+                  node.id,
+                  freshness.primaryResult?.id,
+                )
+              }
               type="button"
             >
               {t("editor:freshness.useThisTake")}
@@ -791,6 +801,109 @@ function FreshnessSection({
       {showDigestGap && (
         <div className="inspector-freshness" data-testid="freshness-digest-gap">
           <p>{t("editor:freshness.digestUnavailable")}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * What the story is waiting on from this card: a result it is not using, and a
+ * set of pictures it has not chosen between.
+ *
+ * Both are the server's own doing — a result is archived, or not, when the run
+ * commits it — so both are read from what the document and the run records
+ * already say rather than from anything kept here. A retry is a guarded
+ * adoption of what the card is showing now, which is the only way a candidate
+ * becomes the story's take.
+ */
+function ArchiveSection({
+  canvas,
+  node,
+}: {
+  canvas: CanvasDocument;
+  node: WorkflowNode;
+}) {
+  const { t } = useTranslation();
+  const moka = useProjectStore((state) => state.moka);
+  const runs = useRunStore((state) => state.runs);
+  const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  if (moka === null) return null;
+  const unarchived = unarchivedItem(moka, canvas, node, runs);
+  const pending = nodePending(moka, node);
+  if (unarchived === null && pending === null) return null;
+
+  const archive = async (resultSlotId?: string) => {
+    setBusy(true);
+    try {
+      await guardedAdopt(canvas.id, node.id, resultSlotId);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pick = async (assetId: string) => {
+    const candidate = pending?.candidates.find(
+      (held) => held.assetId === assetId,
+    );
+    if (candidate === undefined) return;
+    setChoosing(false);
+    setBusy(true);
+    try {
+      await switchCandidateAndAdopt(canvas.id, node.id, candidate.slotId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="inspector-section" data-testid="archive-section">
+      <h3>{t("editor:archive.title")}</h3>
+      {unarchived !== null && (
+        <div className="inspector-freshness" data-testid="archive-unarchived">
+          <p>{t("editor:archive.notArchived")}</p>
+          {/* The server's whole reason where there was one; otherwise what the
+              document itself says about why this result is not the take. */}
+          <p className="inspector-error" data-testid="archive-reason">
+            {unarchived.archiveError ?? t("editor:archive.driftReason")}
+          </p>
+          <div className="inspector-actions">
+            <button
+              data-testid="archive-retry"
+              disabled={busy}
+              onClick={() => void archive(unarchived.resultSlotId)}
+              type="button"
+            >
+              {t("editor:archive.retry")}
+            </button>
+          </div>
+        </div>
+      )}
+      {pending !== null && (
+        <div className="inspector-freshness" data-testid="archive-pending">
+          <p>
+            {t("editor:archive.pendingCount", {
+              count: pending.candidates.length,
+            })}
+          </p>
+          <div className="inspector-actions">
+            <button
+              data-testid="archive-pending-choose"
+              disabled={busy}
+              onClick={() => setChoosing(true)}
+              type="button"
+            >
+              {t("story:panels.candidates")}
+            </button>
+          </div>
+          {choosing && (
+            <StoryCandidateDialog
+              candidates={pending.candidates.map((held) => held.take)}
+              label={node.title}
+              onChoose={(assetId) => void pick(assetId)}
+              onClose={() => setChoosing(false)}
+            />
+          )}
         </div>
       )}
     </section>
@@ -973,7 +1086,13 @@ function RunSection({
               {choices.map((choice) => (
                 <button
                   key={choice.slotId}
-                  onClick={() => chooseResult(node.id, choice.slotId)}
+                  onClick={() =>
+                    void switchCandidateAndAdopt(
+                      canvas.id,
+                      node.id,
+                      choice.slotId,
+                    )
+                  }
                   type="button"
                 >
                   {choice.label}
@@ -1152,6 +1271,7 @@ function NodeInspector({
       {node.kind !== "script" && (
         <>
           <FreshnessSection canvas={canvas} node={node} />
+          <ArchiveSection canvas={canvas} node={node} />
           <RunSection canvas={canvas} node={node} />
         </>
       )}

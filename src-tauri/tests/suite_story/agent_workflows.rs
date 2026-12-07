@@ -1872,6 +1872,38 @@ async fn canvas_adoption_recomputes_from_the_latest_revision_without_assembling(
     )
     .await;
 
+    // One card is the guarded entry, and a draft card is not one the story
+    // takes: the refusal names the card and says what it is.
+    let (status, refused) = call_raw(
+        &app,
+        "canvas.adopt_story",
+        json!({"canvasId": canvas_id, "nodeIds": [node_id]}),
+    )
+    .await;
+    assert_ne!(status, StatusCode::OK, "{refused}");
+    assert_eq!(refused["code"], json!("CANVAS_ADOPT_NOT_PRODUCTION"));
+    assert_eq!(refused["details"]["nodeId"], json!(node_id));
+
+    // The same card, linked for production, is adopted.
+    let opened = current(&app).await;
+    let linked_canvas = opened["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == canvas_id)
+        .unwrap();
+    let mut node = linked_canvas["nodes"][0].clone();
+    node["story"] = json!({"storyId": story_id, "target": target, "mode": "production"});
+    apply_document_commands(
+        &app,
+        opened["moka"]["metadata"]["revision"].as_i64().unwrap(),
+        json!([
+            {"type": "removeNodes", "canvasId": canvas_id, "nodeIds": [node_id]},
+            {"type": "addNode", "canvasId": canvas_id, "node": node},
+        ]),
+    )
+    .await;
+
     let first = call(
         &app,
         "canvas.adopt_story",

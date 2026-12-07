@@ -206,10 +206,41 @@ pub async fn command(
         "canvas.adopt_story" => {
             let canvas_id = args.req_str("canvasId")?;
             let node_ids = args.req_strings("nodeIds")?;
-            let planned =
-                crate::story::adopt::plan(moka, canvas_id, &node_ids).map_err(|error| {
-                    ToolError::new(error.code, error.message).details(error.details)
-                })?;
+            let result_slot_id = args.opt_str("resultSlotId");
+            if result_slot_id.is_some() && node_ids.len() != 1 {
+                return Err(ToolError::validation(
+                    "canvas.adopt_story takes resultSlotId only for exactly one card",
+                ));
+            }
+            // One card is the guarded entry: it re-reads the live document and
+            // refuses a draft, a late result or a half-finished take set. A
+            // selection stays the ordinary batch, which is the reader choosing
+            // these cards with their own eyes.
+            let planned = if node_ids.len() == 1 {
+                let node_id = node_ids[0].as_str();
+                let group = crate::story::adopt::linked_group(moka, canvas_id, node_id).map_err(
+                    |error| ToolError::new(error.code, error.message).details(error.details),
+                )?;
+                let mut current_digests = BTreeMap::new();
+                for id in &group {
+                    // A card whose inputs cannot be resolved is passed on as
+                    // unknown, so the guard says so rather than the tool
+                    // inventing a digest nobody computed.
+                    if let Ok(answer) = state.runs.input_digest(moka, canvas_id, id).await {
+                        current_digests.insert(id.clone(), answer.digest);
+                    }
+                }
+                crate::story::adopt::guarded_adopt_with_digests(
+                    moka,
+                    canvas_id,
+                    node_id,
+                    result_slot_id,
+                    &current_digests,
+                )
+            } else {
+                crate::story::adopt::plan(moka, canvas_id, &node_ids)
+            }
+            .map_err(|error| ToolError::new(error.code, error.message).details(error.details))?;
             let changed = planned.commands.len();
             Ok(ToolOutcome {
                 summary: if changed == 0 {

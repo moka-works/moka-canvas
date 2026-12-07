@@ -5,6 +5,14 @@
 //! card before returning any commands, and merges repeated targets through a
 //! working slot so one card cannot overwrite another card's take in the same
 //! batch.
+//!
+//! Two entries sit on top of that planner and share its checks:
+//!
+//! * [`guarded_adopt`] turns one chosen card candidate into the story's current
+//!   take, re-validating freshness, production status and take-set completeness
+//!   against the live document;
+//! * [`plan_archive`] is what a run calls once its result is already committed
+//!   to the card, to file a fresh production result without asking anybody.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,15 +20,31 @@ use serde_json::{json, Value};
 
 use crate::domain::story::{
     current_take, same_take_assets, slot_with_current, target_key, with_take, StoryDocument,
-    StorySlot, StorySlotTarget, StoryTake, StoryVoiceRead, MAX_TAKES_PER_SLOT,
+    StoryPending, StorySlot, StorySlotTarget, StoryTake, StoryVoiceRead, MAX_IMAGES_PER_ASK,
+    MAX_TAKES_PER_SLOT,
 };
-use crate::domain::{now_iso, DocumentCommand, MokaFile, NodeKind, WorkflowNode};
+use crate::domain::{
+    now_iso, DocumentCommand, MokaFile, NodeId, NodeKind, ResultSlot, ResultSlotStatus,
+    StoryLinkMode, WorkflowNode,
+};
 
 pub const CANVAS_ADOPT_NOT_LINKED: &str = "CANVAS_ADOPT_NOT_LINKED";
 pub const CANVAS_ADOPT_TARGET_INVALID: &str = "CANVAS_ADOPT_TARGET_INVALID";
 pub const CANVAS_ADOPT_ASSET_MISSING: &str = "CANVAS_ADOPT_ASSET_MISSING";
 pub const CANVAS_ADOPT_MEDIA_MISMATCH: &str = "CANVAS_ADOPT_MEDIA_MISMATCH";
 pub const CANVAS_ADOPT_INCOMPLETE: &str = "CANVAS_ADOPT_INCOMPLETE";
+/// The card is a draft, or its link no longer names a live production target.
+pub const CANVAS_ADOPT_NOT_PRODUCTION: &str = "CANVAS_ADOPT_NOT_PRODUCTION";
+/// The chosen candidate is not there, or is not one that succeeded.
+pub const CANVAS_ADOPT_SLOT_INVALID: &str = "CANVAS_ADOPT_SLOT_INVALID";
+/// The chosen candidate was made from inputs the card no longer has.
+pub const CANVAS_ADOPT_STALE: &str = "CANVAS_ADOPT_STALE";
+/// The card's current inputs cannot be resolved, so a stamped candidate cannot
+/// be shown to be fresh.
+pub const CANVAS_ADOPT_DIGEST_UNKNOWN: &str = "CANVAS_ADOPT_DIGEST_UNKNOWN";
+/// Another run stamped the card after this one started, so the answer this run
+/// produced is not what the card shows.
+pub const CANVAS_ARCHIVE_NOT_CLAIMED: &str = "CANVAS_ARCHIVE_NOT_CLAIMED";
 
 #[derive(Debug, Clone)]
 pub struct AdoptError {
@@ -330,6 +354,762 @@ pub fn plan(
     })
 }
 
+// ---------------------------------------------------------------------------
+// Guarded adoption
+// ---------------------------------------------------------------------------
+
+/// What a guarded call reads out of the live document before it decides.
+struct Live<'a> {
+    canvas: &'a crate::domain::CanvasDocument,
+    node: &'a WorkflowNode,
+    link: &'a crate::domain::StoryNodeLink,
+    story: &'a StoryDocument,
+}
+
+/// The card, its link and the story it names, all read from the document as it
+/// stands right now rather than from anything a caller was holding.
+fn live_target<'a>(
+    moka: &'a MokaFile,
+    canvas_id: &str,
+    node_id: &str,
+) -> Result<Live<'a>, AdoptError> {
+    let canvas = moka.canvas(canvas_id).ok_or_else(|| {
+        AdoptError::new(
+            "CANVAS_NOT_FOUND",
+            format!("canvas {canvas_id} does not exist"),
+            json!({"canvasId": canvas_id}),
+        )
+    })?;
+    let node = canvas.node(node_id).ok_or_else(|| {
+        AdoptError::new(
+            "NODE_NOT_FOUND",
+            format!("node {node_id} does not exist on canvas {}", canvas.id),
+            json!({"canvasId": canvas.id, "nodeId": node_id}),
+        )
+    })?;
+    let link = node.story.as_ref().ok_or_else(|| {
+        AdoptError::new(
+            CANVAS_ADOPT_NOT_LINKED,
+            format!("node {} is not linked to a story slot", node.id),
+            json!({"canvasId": canvas.id, "nodeId": node.id}),
+        )
+    })?;
+    let story_id = canvas
+        .story_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or_else(|| {
+            AdoptError::new(
+                CANVAS_ADOPT_NOT_LINKED,
+                format!("canvas {canvas_id} is not linked to a story"),
+                json!({"canvasId": canvas_id, "nodeId": node_id}),
+            )
+        })?;
+    if link.story_id != story_id {
+        return Err(AdoptError::new(
+            CANVAS_ADOPT_NOT_LINKED,
+            format!(
+                "node {} names story {}, but canvas {} names {story_id}",
+                node.id, link.story_id, canvas.id
+            ),
+            json!({
+                "canvasId": canvas.id,
+                "nodeId": node.id,
+                "canvasStoryId": story_id,
+                "nodeStoryId": link.story_id,
+            }),
+        ));
+    }
+    let story = moka
+        .stories
+        .iter()
+        .flatten()
+        .find(|story| story.id == story_id)
+        .ok_or_else(|| {
+            AdoptError::new(
+                "STORY_NOT_FOUND",
+                format!("story {story_id} does not exist"),
+                json!({"canvasId": canvas_id, "storyId": story_id, "nodeId": node_id}),
+            )
+        })?;
+    Ok(Live {
+        canvas,
+        node,
+        link,
+        story,
+    })
+}
+
+/// Only a production link whose target still names a live place may be filed.
+fn checked_production(live: &Live<'_>, canvas_id: &str) -> Result<(), AdoptError> {
+    if live.link.mode != StoryLinkMode::Production {
+        return Err(AdoptError::new(
+            CANVAS_ADOPT_NOT_PRODUCTION,
+            format!(
+                "node {} is linked as a draft, so it cannot become the story's current take",
+                live.node.id
+            ),
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": live.node.id,
+                "storyId": live.link.story_id,
+                "mode": live.link.mode,
+            }),
+        ));
+    }
+    live.story.strict_target(&live.link.target).map_err(|_| {
+        AdoptError::new(
+            CANVAS_ADOPT_TARGET_INVALID,
+            format!(
+                "story target {} no longer exists for node {}",
+                target_key(&live.link.target),
+                live.node.id
+            ),
+            json!({
+                "canvasId": canvas_id,
+                "storyId": live.link.story_id,
+                "nodeId": live.node.id,
+                "target": live.link.target,
+            }),
+        )
+    })
+}
+
+/// The cards one guarded call has to judge: the card itself, or every card of
+/// the take set it belongs to, in part order and with no part missing.
+fn group_of<'a>(
+    canvas: &'a crate::domain::CanvasDocument,
+    link: &crate::domain::StoryNodeLink,
+    node: &'a WorkflowNode,
+) -> Result<Vec<&'a WorkflowNode>, AdoptError> {
+    let Some(take_set) = link.take_set.as_ref() else {
+        return Ok(vec![node]);
+    };
+    if !matches!(link.target, StorySlotTarget::ActVideo { .. }) {
+        return Err(incomplete(
+            &canvas.id,
+            node,
+            "a take set is valid only for an actVideo target",
+            json!({"takeSetId": take_set.id}),
+        ));
+    }
+    let expected = take_set.expected_parts;
+    let mut by_part: BTreeMap<u32, &'a WorkflowNode> = BTreeMap::new();
+    for other in &canvas.nodes {
+        let Some(other_link) = other.story.as_ref() else {
+            continue;
+        };
+        if other_link.story_id != link.story_id || other_link.target != link.target {
+            continue;
+        }
+        let Some(other_set) = other_link.take_set.as_ref() else {
+            continue;
+        };
+        if other_set.id != take_set.id {
+            continue;
+        }
+        if other_set.expected_parts != expected || expected == 0 || other_set.part >= expected {
+            return Err(incomplete(
+                &canvas.id,
+                other,
+                format!(
+                    "take set {} has missing, duplicate, or inconsistent parts",
+                    take_set.id
+                ),
+                json!({
+                    "takeSetId": take_set.id,
+                    "expectedParts": expected,
+                    "part": other_set.part,
+                    "nodeExpectedParts": other_set.expected_parts,
+                }),
+            ));
+        }
+        if by_part.insert(other_set.part, other).is_some() {
+            return Err(incomplete(
+                &canvas.id,
+                other,
+                format!(
+                    "take set {} names part {} twice",
+                    take_set.id, other_set.part
+                ),
+                json!({
+                    "takeSetId": take_set.id,
+                    "expectedParts": expected,
+                    "part": other_set.part,
+                }),
+            ));
+        }
+    }
+    let missing: Vec<u32> = (0..expected)
+        .filter(|part| !by_part.contains_key(part))
+        .collect();
+    if !missing.is_empty() {
+        let named: Vec<String> = missing.iter().map(|part| (part + 1).to_string()).collect();
+        return Err(incomplete(
+            &canvas.id,
+            node,
+            format!(
+                "take set {} is incomplete: part(s) {} of {expected} are missing",
+                take_set.id,
+                named.join(", ")
+            ),
+            json!({
+                "takeSetId": take_set.id,
+                "expectedParts": expected,
+                "missingParts": missing,
+                "foundParts": by_part.keys().copied().collect::<Vec<_>>(),
+            }),
+        ));
+    }
+    Ok(by_part.into_values().collect())
+}
+
+/// The cards a guarded call has to judge, by id, for a caller that resolves
+/// their current inputs before it asks.
+pub fn linked_group(
+    moka: &MokaFile,
+    canvas_id: &str,
+    node_id: &str,
+) -> Result<Vec<NodeId>, AdoptError> {
+    let live = live_target(moka, canvas_id, node_id)?;
+    Ok(group_of(live.canvas, live.link, live.node)?
+        .into_iter()
+        .map(|node| node.id.clone())
+        .collect())
+}
+
+/// The candidate a guarded call adopts: the named slot, or the one the card
+/// shows. `None` for a card that keeps no result list at all, which is a card
+/// holding a file somebody put there rather than a run made.
+fn chosen_result<'a>(
+    node: &'a WorkflowNode,
+    canvas_id: &str,
+    slot_id: Option<&str>,
+) -> Result<Option<&'a ResultSlot>, AdoptError> {
+    let slots = node.data.result_slots.as_deref().unwrap_or(&[]);
+    match slot_id {
+        Some(id) => {
+            let slot = slots.iter().find(|slot| slot.id == id).ok_or_else(|| {
+                AdoptError::new(
+                    CANVAS_ADOPT_SLOT_INVALID,
+                    format!("node {} has no result slot {id}", node.id),
+                    json!({"canvasId": canvas_id, "nodeId": node.id, "slotId": id}),
+                )
+            })?;
+            if slot.status != ResultSlotStatus::Succeeded {
+                return Err(AdoptError::new(
+                    CANVAS_ADOPT_SLOT_INVALID,
+                    format!(
+                        "result slot {id} of node {} is {:?}, not succeeded",
+                        node.id, slot.status
+                    ),
+                    json!({
+                        "canvasId": canvas_id,
+                        "nodeId": node.id,
+                        "slotId": id,
+                        "status": slot.status,
+                    }),
+                ));
+            }
+            Ok(Some(slot))
+        }
+        None => match slots.iter().find(|slot| slot.is_primary) {
+            Some(slot) if slot.status != ResultSlotStatus::Succeeded => Err(AdoptError::new(
+                CANVAS_ADOPT_SLOT_INVALID,
+                format!(
+                    "the result node {} shows is {:?}, not succeeded",
+                    node.id, slot.status
+                ),
+                json!({
+                    "canvasId": canvas_id,
+                    "nodeId": node.id,
+                    "slotId": slot.id,
+                    "status": slot.status,
+                }),
+            )),
+            Some(slot) => Ok(Some(slot)),
+            None => Ok(None),
+        },
+    }
+}
+
+/// Whether the chosen candidate was made from the inputs the card has now.
+///
+/// A result that records no inputs at all — a picture placed on a card by hand,
+/// a document written before runs were stamped — has no claim to freshness to
+/// check, and refusing it would leave the plain card unadoptable. A result that
+/// does record them is refused whenever the card's current inputs cannot be
+/// resolved, because then nobody can tell a fresh result from a late one.
+fn checked_fresh(
+    node: &WorkflowNode,
+    slot: Option<&ResultSlot>,
+    current: Option<&str>,
+    canvas_id: &str,
+) -> Result<(), AdoptError> {
+    let recorded = slot.and_then(|slot| slot.digest.as_deref());
+    match (current, recorded) {
+        (Some(current), Some(recorded)) if current == recorded => Ok(()),
+        (Some(current), recorded) => Err(AdoptError::new(
+            CANVAS_ADOPT_STALE,
+            format!(
+                "result {} of node {} was made from inputs {}, but the card's current inputs are {current}",
+                slot.map(|slot| slot.id.as_str()).unwrap_or("shown"),
+                node.id,
+                recorded.unwrap_or("none recorded")
+            ),
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": node.id,
+                "slotId": slot.map(|slot| slot.id.clone()),
+                "expectedDigest": current,
+                "slotDigest": recorded,
+            }),
+        )),
+        (None, Some(recorded)) => Err(AdoptError::new(
+            CANVAS_ADOPT_DIGEST_UNKNOWN,
+            format!(
+                "result {} of node {} was made from inputs {recorded}, but the card's current inputs cannot be resolved, so it cannot be shown to be fresh",
+                slot.map(|slot| slot.id.as_str()).unwrap_or("shown"),
+                node.id
+            ),
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": node.id,
+                "slotId": slot.map(|slot| slot.id.clone()),
+                "slotDigest": recorded,
+            }),
+        )),
+        (None, None) => Ok(()),
+    }
+}
+
+/// Turns one chosen card candidate into the story's current take.
+///
+/// The one entry that moves a card's candidate into a story, and it re-reads
+/// the live document on every call: the link's production status, the target,
+/// the media, the chosen candidate and — for a take set — every part's
+/// completeness and freshness. The planning itself is [`plan`]'s, run against a
+/// document whose cards have been pointed at the chosen candidates, so a
+/// guarded call can never accept something the ordinary adoption would refuse.
+pub fn guarded_adopt(
+    moka: &MokaFile,
+    canvas_id: &str,
+    node_id: &str,
+    result_slot_id: Option<&str>,
+    current_digest: Option<&str>,
+) -> Result<AdoptPlan, AdoptError> {
+    let mut current_digests = BTreeMap::new();
+    if let Some(digest) = current_digest {
+        current_digests.insert(node_id.to_string(), digest.to_string());
+    }
+    guarded_adopt_with_digests(moka, canvas_id, node_id, result_slot_id, &current_digests)
+}
+
+/// [`guarded_adopt`] for a caller that resolved the current inputs of every
+/// card of a take set, not only of the one it names.
+pub fn guarded_adopt_with_digests(
+    moka: &MokaFile,
+    canvas_id: &str,
+    node_id: &str,
+    result_slot_id: Option<&str>,
+    current_digests: &BTreeMap<NodeId, String>,
+) -> Result<AdoptPlan, AdoptError> {
+    let live = live_target(moka, canvas_id, node_id)?;
+    checked_production(&live, canvas_id)?;
+    let group = group_of(live.canvas, live.link, live.node)?;
+
+    let mut chosen: Vec<(NodeId, String)> = Vec::with_capacity(group.len());
+    for part in &group {
+        let slot_id = (part.id == node_id).then_some(result_slot_id).flatten();
+        let slot = chosen_result(part, canvas_id, slot_id)?;
+        checked_fresh(
+            part,
+            slot,
+            current_digests.get(&part.id).map(String::as_str),
+            canvas_id,
+        )?;
+        let asset_id = match slot.and_then(|slot| slot.asset_id.clone()) {
+            Some(asset_id) => asset_id,
+            None => part.data.asset_id.clone().ok_or_else(|| {
+                AdoptError::new(
+                    CANVAS_ADOPT_ASSET_MISSING,
+                    format!("node {} has no current result asset", part.id),
+                    json!({"canvasId": canvas_id, "nodeId": part.id}),
+                )
+            })?,
+        };
+        checked_asset_id(moka, canvas_id, part, &live.link.target, &asset_id)?;
+        chosen.push((part.id.clone(), asset_id));
+    }
+
+    // The planner reads what a card shows, so the cards are pointed at the
+    // chosen candidates in a copy of the document it is handed. Nothing else
+    // changes, and the copy is thrown away.
+    let mut pointed = moka.clone();
+    {
+        let canvas = pointed
+            .canvas_mut(canvas_id)
+            .expect("the canvas was just read");
+        for (id, asset_id) in &chosen {
+            if let Some(node) = canvas.nodes.iter_mut().find(|node| node.id == *id) {
+                node.data.asset_id = Some(asset_id.clone());
+            }
+        }
+    }
+    let mut planned = plan(&pointed, canvas_id, &[node_id.to_string()])?;
+    // Adopting through this entry is a choice, so a set that was waiting for
+    // one is settled here: every waiting drawing joins the place and the one in
+    // use stays last. The menu's own batch path leaves a waiting set standing,
+    // because it adopts cards rather than answering a set.
+    for command in planned.commands.iter_mut() {
+        if let DocumentCommand::SetStorySlot { slot, .. } = command {
+            if slot.pending.is_some() {
+                let (settled, mut settled_warnings) = settle_pending(slot.clone());
+                *slot = settled;
+                planned.warnings.append(&mut settled_warnings);
+            }
+        }
+    }
+    if let Some(map) = planned.data.as_object_mut() {
+        map.insert("guarded".into(), json!(true));
+        map.insert("resultSlotId".into(), json!(result_slot_id));
+        map.insert(
+            "chosen".into(),
+            json!(chosen
+                .iter()
+                .map(|(node_id, asset_id)| json!({"nodeId": node_id, "assetId": asset_id}))
+                .collect::<Vec<_>>()),
+        );
+    }
+    Ok(planned)
+}
+
+/// The place a waiting set becomes once a choice is made.
+///
+/// Every waiting drawing joins the place's takes, the one already in use stays
+/// last so it remains the take in use, and the set itself is let go. A drawing
+/// the place already keeps is not kept twice.
+fn settle_pending(slot: StorySlot) -> (StorySlot, Vec<String>) {
+    let mut warnings = Vec::new();
+    let Some(pending) = slot.pending.clone() else {
+        return (slot, warnings);
+    };
+    let in_use = current_take(&slot).cloned();
+    let mut ordered: Vec<StoryTake> = slot
+        .takes
+        .iter()
+        .filter(|take| {
+            in_use
+                .as_ref()
+                .is_none_or(|held| !same_take_assets(held, &take.asset_ids))
+        })
+        .cloned()
+        .collect();
+    for take in &pending.takes {
+        if in_use
+            .as_ref()
+            .is_some_and(|held| same_take_assets(held, &take.asset_ids))
+        {
+            continue;
+        }
+        if !ordered
+            .iter()
+            .any(|held| same_take_assets(held, &take.asset_ids))
+        {
+            ordered.push(take.clone());
+        }
+    }
+    if let Some(take) = in_use {
+        ordered.push(take);
+    }
+    if ordered.len() > MAX_TAKES_PER_SLOT {
+        let overflow = ordered.len() - MAX_TAKES_PER_SLOT;
+        warnings.push(format!(
+            "Settling the waiting drawings lets go of {overflow} oldest take(s) to keep at most {MAX_TAKES_PER_SLOT} takes"
+        ));
+        ordered.drain(0..overflow);
+    }
+    (
+        StorySlot {
+            takes: ordered,
+            pending: None,
+        },
+        warnings,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Automatic archive
+// ---------------------------------------------------------------------------
+
+/// What filing a run's committed result into the story would write.
+#[derive(Debug, Default)]
+pub struct ArchivePlan {
+    pub commands: Vec<DocumentCommand>,
+    pub data: Value,
+    pub warnings: Vec<String>,
+}
+
+/// Files the result a run has already committed to a card into the story slot
+/// the card is linked to.
+///
+/// Called only after the card result itself is written, and only ever reads the
+/// live document: a result whose inputs moved while it ran stays a candidate on
+/// the card, and a card another run has stamped since is not this run's to file.
+pub fn plan_archive(
+    moka: &MokaFile,
+    canvas_id: &str,
+    node_id: &str,
+    run_id: &str,
+    committed_digest: &str,
+    current_digests: &BTreeMap<NodeId, String>,
+) -> Result<ArchivePlan, AdoptError> {
+    let live = live_target(moka, canvas_id, node_id)?;
+    checked_production(&live, canvas_id)?;
+
+    // A card another run stamped after this one started is showing that run's
+    // answer; this one's answer is a candidate beside it.
+    let stamped = live.node.run.as_ref().map(|stamp| stamp.digest.as_str());
+    if stamped != Some(committed_digest) {
+        return Err(AdoptError::new(
+            CANVAS_ARCHIVE_NOT_CLAIMED,
+            format!(
+                "card {} now carries the inputs of another run ({}), so the result this run made is not what the card shows",
+                live.node.id,
+                stamped.unwrap_or("none")
+            ),
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": live.node.id,
+                "runId": run_id,
+                "committedDigest": committed_digest,
+                "cardDigest": stamped,
+            }),
+        ));
+    }
+    match current_digests.get(node_id) {
+        Some(current) if current == committed_digest => {}
+        Some(current) => {
+            return Err(AdoptError::new(
+                CANVAS_ADOPT_STALE,
+                format!(
+                    "card {} was run with inputs {committed_digest}, but its inputs are now {current}: the result is kept as a candidate",
+                    live.node.id
+                ),
+                json!({
+                    "canvasId": canvas_id,
+                    "nodeId": live.node.id,
+                    "runId": run_id,
+                    "expectedDigest": committed_digest,
+                    "currentDigest": current,
+                }),
+            ))
+        }
+        None => {
+            return Err(AdoptError::new(
+                CANVAS_ADOPT_DIGEST_UNKNOWN,
+                format!(
+                    "the current inputs of card {} cannot be resolved, so its fresh result cannot be shown to be current",
+                    live.node.id
+                ),
+                json!({"canvasId": canvas_id, "nodeId": live.node.id, "runId": run_id}),
+            ))
+        }
+    }
+
+    let group = group_of(live.canvas, live.link, live.node)?;
+    let mut asset_ids = Vec::with_capacity(group.len());
+    for part in &group {
+        let current = current_digests.get(&part.id).ok_or_else(|| {
+            AdoptError::new(
+                CANVAS_ADOPT_DIGEST_UNKNOWN,
+                format!(
+                    "the current inputs of card {} cannot be resolved, so its part of the take set cannot be filed",
+                    part.id
+                ),
+                json!({
+                    "canvasId": canvas_id,
+                    "nodeId": part.id,
+                    "takeSetId": live.link.take_set.as_ref().map(|set| set.id.clone()),
+                }),
+            )
+        })?;
+        let slot = chosen_result(part, canvas_id, None)?.ok_or_else(|| {
+            AdoptError::new(
+                CANVAS_ADOPT_SLOT_INVALID,
+                format!("card {} holds no succeeded result to file", part.id),
+                json!({"canvasId": canvas_id, "nodeId": part.id, "runId": run_id}),
+            )
+        })?;
+        let recorded = slot.digest.as_deref();
+        if recorded != Some(current.as_str()) {
+            return Err(AdoptError::new(
+                CANVAS_ADOPT_STALE,
+                format!(
+                    "result {} of card {} was made from inputs {}, but its inputs are now {current}: the take set is not filed",
+                    slot.id,
+                    part.id,
+                    recorded.unwrap_or("none recorded")
+                ),
+                json!({
+                    "canvasId": canvas_id,
+                    "nodeId": part.id,
+                    "slotId": slot.id,
+                    "expectedDigest": current,
+                    "slotDigest": recorded,
+                }),
+            ));
+        }
+        let asset_id = slot.asset_id.clone().ok_or_else(|| {
+            AdoptError::new(
+                CANVAS_ADOPT_ASSET_MISSING,
+                format!("result {} of card {} holds no file", slot.id, part.id),
+                json!({"canvasId": canvas_id, "nodeId": part.id, "slotId": slot.id}),
+            )
+        })?;
+        checked_asset_id(moka, canvas_id, part, &live.link.target, &asset_id)?;
+        asset_ids.push(asset_id);
+    }
+
+    let original = live.story.strict_slot(&live.link.target).map_err(|_| {
+        AdoptError::new(
+            CANVAS_ADOPT_TARGET_INVALID,
+            format!(
+                "story target {} no longer exists",
+                target_key(&live.link.target)
+            ),
+            json!({
+                "canvasId": canvas_id,
+                "storyId": live.link.story_id,
+                "target": live.link.target,
+            }),
+        )
+    })?;
+    let created_at = now_iso();
+    let note = Some(format!("Archived from canvas {canvas_id}"));
+    let mut warnings = Vec::new();
+
+    // Several drawings from one ask are not a story's choice yet: they wait as
+    // pending for the reader to pick the main picture, and the current take is
+    // left exactly as it was.
+    let candidates: Vec<&ResultSlot> = live
+        .node
+        .data
+        .result_slots
+        .iter()
+        .flatten()
+        .filter(|slot| {
+            slot.run_id.as_deref() == Some(run_id)
+                && slot.status == ResultSlotStatus::Succeeded
+                && slot.asset_id.is_some()
+        })
+        .collect();
+    let takes_pictures = matches!(
+        live.link.target,
+        StorySlotTarget::Element { .. } | StorySlotTarget::Keyframe { .. }
+    );
+    let pending = (live.link.take_set.is_none() && takes_pictures && candidates.len() > 1)
+        .then(|| {
+            let mut takes = Vec::with_capacity(candidates.len());
+            for slot in candidates.iter().take(MAX_IMAGES_PER_ASK) {
+                let asset_id = slot
+                    .asset_id
+                    .clone()
+                    .expect("a candidate was filtered on holding a file");
+                checked_asset_id(moka, canvas_id, live.node, &live.link.target, &asset_id)?;
+                takes.push(StoryTake {
+                    asset_ids: vec![asset_id],
+                    job_id: Some(run_id.to_string()),
+                    item_id: Some(node_id.to_string()),
+                    note: note.clone(),
+                    in_ms: None,
+                    out_ms: None,
+                    created_at: created_at.clone(),
+                });
+            }
+            if candidates.len() > takes.len() {
+                warnings.push(format!(
+                    "Card {} made {} drawings at once; the story waits on the first {} and the rest stay candidates on the canvas",
+                    live.node.id,
+                    candidates.len(),
+                    takes.len()
+                ));
+            }
+            Ok(StoryPending {
+                job_id: run_id.to_string(),
+                count: takes.len(),
+                takes,
+            })
+        })
+        .transpose()?;
+
+    let (slot, status) = match pending {
+        Some(pending) => (
+            StorySlot {
+                takes: original.takes.clone(),
+                pending: Some(pending),
+            },
+            "pending",
+        ),
+        None => {
+            let take = StoryTake {
+                asset_ids: asset_ids.clone(),
+                job_id: Some(run_id.to_string()),
+                item_id: Some(node_id.to_string()),
+                note: note.clone(),
+                in_ms: None,
+                out_ms: None,
+                created_at,
+            };
+            let already =
+                current_take(&original).is_some_and(|held| same_take_assets(held, &asset_ids));
+            let known = original
+                .takes
+                .iter()
+                .any(|held| same_take_assets(held, &asset_ids));
+            if already {
+                (original.clone(), "current")
+            } else if known {
+                (slot_with_current(original.clone(), &asset_ids), "selected")
+            } else {
+                if original.takes.len() >= MAX_TAKES_PER_SLOT {
+                    warnings.push(format!(
+                        "Archiving into {} lets go of the oldest take to keep at most {MAX_TAKES_PER_SLOT} takes",
+                        target_key(&live.link.target)
+                    ));
+                }
+                (with_take(original.clone(), take), "appended")
+            }
+        }
+    };
+
+    let changed = slot != original;
+    let commands = if changed {
+        vec![DocumentCommand::SetStorySlot {
+            story_id: live.link.story_id.clone(),
+            target: live.link.target.clone(),
+            slot,
+            read: voice_read(live.story, &live.link.target, live.node),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok(ArchivePlan {
+        commands,
+        data: json!({
+            "canvasId": canvas_id,
+            "storyId": live.link.story_id,
+            "nodeId": node_id,
+            "runId": run_id,
+            "target": live.link.target,
+            "assetIds": asset_ids,
+            "status": status,
+            "changed": changed,
+        }),
+        warnings,
+    })
+}
+
 fn candidates<'a>(
     canvas: &'a crate::domain::CanvasDocument,
     story_id: &str,
@@ -441,14 +1221,13 @@ fn checked_asset(
             json!({"canvasId": canvas_id, "nodeId": node.id}),
         )
     })?;
-    let asset = moka.resources.find(asset_id).ok_or_else(|| {
-        AdoptError::new(
-            CANVAS_ADOPT_ASSET_MISSING,
-            format!("asset {asset_id} for node {} is not registered", node.id),
-            json!({"canvasId": canvas_id, "nodeId": node.id, "assetId": asset_id}),
-        )
-    })?;
-    let (kind, medium) = match target {
+    checked_asset_id(moka, canvas_id, node, target, asset_id)?;
+    Ok(asset_id.to_string())
+}
+
+/// The medium a target is filed in, and the kind of card that may fill it.
+fn expected_medium(target: &StorySlotTarget) -> (NodeKind, &'static str) {
+    match target {
         StorySlotTarget::Element { .. } | StorySlotTarget::Keyframe { .. } => {
             (NodeKind::Image, "image")
         }
@@ -458,7 +1237,25 @@ fn checked_asset(
         StorySlotTarget::ActVoice { .. }
         | StorySlotTarget::LineVoice { .. }
         | StorySlotTarget::ActMusic { .. } => (NodeKind::Audio, "audio"),
-    };
+    }
+}
+
+/// Whether this card's kind and this asset's MIME may fill the target.
+fn checked_asset_id(
+    moka: &MokaFile,
+    canvas_id: &str,
+    node: &WorkflowNode,
+    target: &StorySlotTarget,
+    asset_id: &str,
+) -> Result<(), AdoptError> {
+    let asset = moka.resources.find(asset_id).ok_or_else(|| {
+        AdoptError::new(
+            CANVAS_ADOPT_ASSET_MISSING,
+            format!("asset {asset_id} for node {} is not registered", node.id),
+            json!({"canvasId": canvas_id, "nodeId": node.id, "assetId": asset_id}),
+        )
+    })?;
+    let (kind, medium) = expected_medium(target);
     let mime = asset
         .mime
         .as_deref()
@@ -492,7 +1289,7 @@ fn checked_asset(
             }),
         ));
     }
-    Ok(asset_id.to_string())
+    Ok(())
 }
 
 fn voice_read(
@@ -557,8 +1354,9 @@ mod tests {
         StoryShotSize,
     };
     use crate::domain::{
-        CanvasDocument, GenerationSpec, ProjectMetadata, ResourceEntry, ResourceRegistry,
-        StoryLinkMode, StoryNodeLink, StoryTakeSet, MOKA_FILE_VERSION,
+        CanvasDocument, GenerationSpec, NodeId, ProjectMetadata, ResourceEntry, ResourceRegistry,
+        ResultSlot, ResultSlotStatus, RunStamp, StoryLinkMode, StoryNodeLink, StoryTakeSet,
+        MOKA_FILE_VERSION,
     };
 
     const NOW: &str = "2026-01-01T00:00:00.000Z";
@@ -1062,6 +1860,515 @@ mod tests {
                 .commands
                 .len(),
             1
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Guarded adoption and automatic archive
+    // -----------------------------------------------------------------------
+
+    /// One candidate as a run leaves it on the card that made it.
+    fn slot(id: &str, asset_id: &str, run_id: &str, digest: &str, primary: bool) -> ResultSlot {
+        ResultSlot {
+            id: id.into(),
+            status: ResultSlotStatus::Succeeded,
+            asset_id: Some(asset_id.into()),
+            text: None,
+            error: None,
+            is_primary: primary,
+            run_id: Some(run_id.into()),
+            digest: Some(digest.into()),
+        }
+    }
+
+    /// A card holding candidates a run made, stamped with the inputs that made
+    /// them.
+    fn produced(
+        id: &str,
+        kind: NodeKind,
+        asset_id: &str,
+        target: StorySlotTarget,
+        slots: Vec<ResultSlot>,
+        digest: &str,
+    ) -> WorkflowNode {
+        let mut node = linked(id, kind, asset_id, target);
+        node.data.result_slots = Some(slots);
+        node.run = Some(RunStamp {
+            digest: digest.into(),
+            at: NOW.into(),
+        });
+        node
+    }
+
+    fn digests(pairs: &[(&str, &str)]) -> BTreeMap<NodeId, String> {
+        pairs
+            .iter()
+            .map(|(node_id, digest)| ((*node_id).to_string(), (*digest).to_string()))
+            .collect()
+    }
+
+    fn slot_of(command: &DocumentCommand) -> &StorySlot {
+        match command {
+            DocumentCommand::SetStorySlot { slot, .. } => slot,
+            other => panic!("an archive writes a story slot, not {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_guarded_adoption_takes_a_fresh_production_card_and_refuses_a_draft() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        );
+        let moka = project(vec![node.clone()]);
+        let current = digests(&[("image", "digest-1")]);
+        let planned =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", None, &current).unwrap();
+        assert_eq!(planned.commands.len(), 1);
+        assert_eq!(planned.data["guarded"], json!(true));
+        let (next, _) = apply_commands(&moka, &planned.commands).unwrap();
+        assert_eq!(
+            current_assets(&next.stories.as_ref().unwrap()[0], &element_target()),
+            vec!["image-0"]
+        );
+
+        // The single-digest entry answers the same way for one card.
+        assert_eq!(
+            guarded_adopt(&moka, "canvas-1", "image", None, Some("digest-1"))
+                .unwrap()
+                .commands
+                .len(),
+            1
+        );
+
+        let mut draft = project(vec![node]);
+        draft.canvas[0].nodes[0].story.as_mut().unwrap().mode = StoryLinkMode::Draft;
+        let error =
+            guarded_adopt_with_digests(&draft, "canvas-1", "image", None, &current).unwrap_err();
+        assert_eq!(error.code, CANVAS_ADOPT_NOT_PRODUCTION);
+        assert_eq!(error.details["nodeId"], json!("image"));
+        assert_eq!(
+            guarded_adopt(&draft, "canvas-1", "image", None, Some("digest-1"))
+                .unwrap_err()
+                .code,
+            CANVAS_ADOPT_NOT_PRODUCTION
+        );
+    }
+
+    #[test]
+    fn adopting_settles_a_set_that_was_waiting_for_a_choice() {
+        // One ask made two drawings: they wait, and the place keeps what it had.
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-1",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-1", "digest-1", false),
+                slot("result-2", "image-1", "run-1", "digest-1", true),
+            ],
+            "digest-1",
+        );
+        let mut moka = project(vec![node]);
+        let kept = take(&["image-0"]);
+        let element = &mut moka.stories.as_mut().unwrap()[0].elements[0].main;
+        element.takes = vec![kept.clone()];
+        element.pending = Some(StoryPending {
+            job_id: "run-1".into(),
+            count: 2,
+            takes: vec![take(&["image-0"]), take(&["image-1"])],
+        });
+
+        let current = digests(&[("image", "digest-1")]);
+        let planned =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap();
+        let filed = slot_of(&planned.commands[0]);
+        assert!(filed.pending.is_none(), "the choice is made");
+        assert_eq!(
+            current_take(filed).map(|take| take.asset_ids.clone()),
+            Some(vec!["image-1".to_string()]),
+            "the drawing that was adopted is the one in use"
+        );
+        assert!(
+            filed
+                .takes
+                .iter()
+                .any(|take| take.asset_ids == vec!["image-0".to_string()]),
+            "the other waiting drawing is kept rather than dropped"
+        );
+    }
+
+    #[test]
+    fn a_result_made_from_other_inputs_is_refused_with_both_digests_named() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "old-inputs", true)],
+            "old-inputs",
+        );
+        let moka = project(vec![node]);
+        let error =
+            guarded_adopt(&moka, "canvas-1", "image", None, Some("new-inputs")).unwrap_err();
+        assert_eq!(error.code, CANVAS_ADOPT_STALE);
+        assert_eq!(error.details["expectedDigest"], json!("new-inputs"));
+        assert_eq!(error.details["slotDigest"], json!("old-inputs"));
+        assert!(error.message.contains("new-inputs"), "{}", error.message);
+        assert!(error.message.contains("old-inputs"), "{}", error.message);
+
+        // A stamped result whose card has no resolvable inputs cannot be shown
+        // to be fresh either.
+        let unknown = guarded_adopt(&moka, "canvas-1", "image", None, None).unwrap_err();
+        assert_eq!(unknown.code, CANVAS_ADOPT_DIGEST_UNKNOWN);
+        assert_eq!(unknown.details["slotDigest"], json!("old-inputs"));
+
+        // The ordinary batch is how a reader adopts a late result on purpose.
+        assert_eq!(
+            plan(&moka, "canvas-1", &ids(&["image"]))
+                .unwrap()
+                .commands
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_guarded_adoption_takes_the_candidate_it_is_told_to() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-1", "digest-1", true),
+                slot("result-2", "image-1", "run-2", "digest-1", false),
+            ],
+            "digest-1",
+        );
+        let moka = project(vec![node]);
+        let current = digests(&[("image", "digest-1")]);
+        let planned =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap();
+        assert_eq!(planned.data["resultSlotId"], json!("result-2"));
+        let (next, _) = apply_commands(&moka, &planned.commands).unwrap();
+        assert_eq!(
+            current_assets(&next.stories.as_ref().unwrap()[0], &element_target()),
+            vec!["image-1"]
+        );
+
+        let missing =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", Some("result-9"), &current)
+                .unwrap_err();
+        assert_eq!(missing.code, CANVAS_ADOPT_SLOT_INVALID);
+
+        let mut failed = moka.clone();
+        let slots = failed.canvas[0].nodes[0]
+            .data
+            .result_slots
+            .as_mut()
+            .unwrap();
+        slots[1].status = ResultSlotStatus::Failed;
+        let refused =
+            guarded_adopt_with_digests(&failed, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap_err();
+        assert_eq!(refused.code, CANVAS_ADOPT_SLOT_INVALID);
+        assert_eq!(refused.details["status"], json!("failed"));
+    }
+
+    #[test]
+    fn a_result_that_is_already_the_current_take_is_an_answer_rather_than_a_refusal() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        );
+        let mut moka = project(vec![node]);
+        moka.stories.as_mut().unwrap()[0].elements[0].main.takes = vec![take(&["image-0"])];
+        let current = digests(&[("image", "digest-1")]);
+        let planned =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", None, &current).unwrap();
+        assert!(planned.commands.is_empty());
+        assert_eq!(planned.data["items"][0]["status"], json!("current"));
+    }
+
+    #[test]
+    fn a_guarded_adoption_refuses_a_target_that_is_gone_or_a_card_of_another_medium() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        );
+        let current = digests(&[("image", "digest-1")]);
+        let mut deleted = project(vec![node.clone()]);
+        deleted.stories.as_mut().unwrap()[0].elements.clear();
+        assert_eq!(
+            guarded_adopt_with_digests(&deleted, "canvas-1", "image", None, &current)
+                .unwrap_err()
+                .code,
+            CANVAS_ADOPT_TARGET_INVALID
+        );
+
+        let mut wrong_mime = project(vec![node]);
+        wrong_mime.resources.images[0].mime = Some("video/mp4".into());
+        assert_eq!(
+            guarded_adopt_with_digests(&wrong_mime, "canvas-1", "image", None, &current)
+                .unwrap_err()
+                .code,
+            CANVAS_ADOPT_MEDIA_MISMATCH
+        );
+    }
+
+    fn take_set_part(id: &str, part: u32, asset_id: &str, digest: &str) -> WorkflowNode {
+        let mut node = produced(
+            id,
+            NodeKind::Video,
+            asset_id,
+            act_video_target(),
+            vec![slot("result", asset_id, "run-1", digest, true)],
+            digest,
+        );
+        node.story.as_mut().unwrap().take_set = Some(StoryTakeSet {
+            id: "set-1".into(),
+            expected_parts: 2,
+            part,
+        });
+        node
+    }
+
+    #[test]
+    fn a_take_set_missing_a_part_is_refused_by_name_by_both_entries() {
+        let first = take_set_part("part-0", 0, "video-0", "digest-0");
+        let moka = project(vec![first]);
+        let current = digests(&[("part-0", "digest-0")]);
+        let guarded =
+            guarded_adopt_with_digests(&moka, "canvas-1", "part-0", None, &current).unwrap_err();
+        assert_eq!(guarded.code, CANVAS_ADOPT_INCOMPLETE);
+        assert_eq!(guarded.details["missingParts"], json!([1]));
+        assert!(
+            guarded.message.contains("part(s) 2 of 2 are missing"),
+            "{}",
+            guarded.message
+        );
+
+        let archive =
+            plan_archive(&moka, "canvas-1", "part-0", "run-1", "digest-0", &current).unwrap_err();
+        assert_eq!(archive.code, CANVAS_ADOPT_INCOMPLETE);
+        assert_eq!(archive.details["missingParts"], json!([1]));
+
+        // The whole set, when it is there, is filed in part order.
+        let whole = project(vec![
+            take_set_part("part-0", 0, "video-0", "digest-0"),
+            take_set_part("part-1", 1, "video-1", "digest-1"),
+        ]);
+        let current = digests(&[("part-0", "digest-0"), ("part-1", "digest-1")]);
+        let planned =
+            plan_archive(&whole, "canvas-1", "part-0", "run-1", "digest-0", &current).unwrap();
+        assert_eq!(
+            slot_of(&planned.commands[0]).takes[0].asset_ids,
+            vec!["video-0".to_string(), "video-1".to_string()]
+        );
+    }
+
+    #[test]
+    fn a_part_that_is_not_fresh_keeps_the_whole_take_set_out_of_the_story() {
+        let whole = project(vec![
+            take_set_part("part-0", 0, "video-0", "digest-0"),
+            take_set_part("part-1", 1, "video-1", "old-inputs"),
+        ]);
+        let current = digests(&[("part-0", "digest-0"), ("part-1", "new-inputs")]);
+        let error =
+            plan_archive(&whole, "canvas-1", "part-0", "run-1", "digest-0", &current).unwrap_err();
+        assert_eq!(error.code, CANVAS_ADOPT_STALE);
+        assert_eq!(error.details["nodeId"], json!("part-1"));
+        assert_eq!(error.details["expectedDigest"], json!("new-inputs"));
+        assert_eq!(error.details["slotDigest"], json!("old-inputs"));
+    }
+
+    #[test]
+    fn several_drawings_from_one_ask_wait_as_pending_and_leave_the_current_take_alone() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-1", "digest-1", true),
+                slot("result-2", "image-1", "run-1", "digest-1", false),
+            ],
+            "digest-1",
+        );
+        let mut moka = project(vec![node]);
+        let kept = take(&["image-0"]);
+        moka.stories.as_mut().unwrap()[0].elements[0].main.takes = vec![kept.clone()];
+        let current = digests(&[("image", "digest-1")]);
+        let planned =
+            plan_archive(&moka, "canvas-1", "image", "run-1", "digest-1", &current).unwrap();
+        assert_eq!(planned.data["status"], json!("pending"));
+        let waiting = slot_of(&planned.commands[0]);
+        assert_eq!(waiting.takes, vec![kept], "the current take is not touched");
+        let pending = waiting.pending.as_ref().expect("the drawings wait");
+        assert_eq!(pending.job_id, "run-1");
+        assert_eq!(pending.count, 2);
+        assert_eq!(pending.takes.len(), 2);
+        assert_eq!(pending.takes[0].asset_ids, vec!["image-0"]);
+        assert_eq!(pending.takes[1].asset_ids, vec!["image-1"]);
+
+        // A single drawing is a choice already made, so it becomes the take.
+        let single = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        );
+        let moka = project(vec![single]);
+        let planned =
+            plan_archive(&moka, "canvas-1", "image", "run-1", "digest-1", &current).unwrap();
+        assert_eq!(planned.data["status"], json!("appended"));
+        let filed = slot_of(&planned.commands[0]);
+        assert!(filed.pending.is_none());
+        assert_eq!(filed.takes.len(), 1);
+        assert_eq!(filed.takes[0].job_id.as_deref(), Some("run-1"));
+        assert_eq!(filed.takes[0].item_id.as_deref(), Some("image"));
+    }
+
+    #[test]
+    fn a_film_is_appended_as_the_current_take_and_the_rest_stay_on_the_card() {
+        let node = produced(
+            "shot",
+            NodeKind::Video,
+            "video-0",
+            act_video_target(),
+            vec![
+                slot("result", "video-0", "run-1", "digest-1", true),
+                slot("result-2", "video-1", "run-1", "digest-1", false),
+            ],
+            "digest-1",
+        );
+        let moka = project(vec![node]);
+        let current = digests(&[("shot", "digest-1")]);
+        let planned =
+            plan_archive(&moka, "canvas-1", "shot", "run-1", "digest-1", &current).unwrap();
+        assert_eq!(planned.data["status"], json!("appended"));
+        let slot = slot_of(&planned.commands[0]);
+        assert_eq!(slot.takes.len(), 1, "only the primary goes in");
+        assert_eq!(slot.takes[0].asset_ids, vec!["video-0"]);
+        assert!(slot.pending.is_none());
+    }
+
+    #[test]
+    fn a_draft_a_late_result_and_a_superseded_card_are_never_archived() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        );
+        let current = digests(&[("image", "digest-1")]);
+
+        let mut draft = project(vec![node.clone()]);
+        draft.canvas[0].nodes[0].story.as_mut().unwrap().mode = StoryLinkMode::Draft;
+        assert_eq!(
+            plan_archive(&draft, "canvas-1", "image", "run-1", "digest-1", &current)
+                .unwrap_err()
+                .code,
+            CANVAS_ADOPT_NOT_PRODUCTION
+        );
+
+        // The card's inputs moved while the run was working.
+        let moka = project(vec![node.clone()]);
+        let moved = digests(&[("image", "digest-2")]);
+        let stale =
+            plan_archive(&moka, "canvas-1", "image", "run-1", "digest-1", &moved).unwrap_err();
+        assert_eq!(stale.code, CANVAS_ADOPT_STALE);
+        assert_eq!(stale.details["expectedDigest"], json!("digest-1"));
+        assert_eq!(stale.details["currentDigest"], json!("digest-2"));
+
+        // Another run stamped the card after this one started.
+        let mut superseded = project(vec![node]);
+        superseded.canvas[0].nodes[0].run = Some(RunStamp {
+            digest: "digest-9".into(),
+            at: NOW.into(),
+        });
+        let refused = plan_archive(
+            &superseded,
+            "canvas-1",
+            "image",
+            "run-1",
+            "digest-1",
+            &current,
+        )
+        .unwrap_err();
+        assert_eq!(refused.code, CANVAS_ARCHIVE_NOT_CLAIMED);
+        assert_eq!(refused.details["cardDigest"], json!("digest-9"));
+
+        // And a card whose result is already the story's current take needs no
+        // write at all.
+        let mut settled = project(vec![produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        )]);
+        settled.stories.as_mut().unwrap()[0].elements[0].main.takes = vec![take(&["image-0"])];
+        let planned =
+            plan_archive(&settled, "canvas-1", "image", "run-1", "digest-1", &current).unwrap();
+        assert!(planned.commands.is_empty());
+        assert_eq!(planned.data["status"], json!("current"));
+    }
+
+    #[test]
+    fn an_archive_refuses_a_card_of_another_medium_and_a_story_that_is_gone() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![slot("result", "image-0", "run-1", "digest-1", true)],
+            "digest-1",
+        );
+        let current = digests(&[("image", "digest-1")]);
+        let mut wrong_mime = project(vec![node.clone()]);
+        wrong_mime.resources.images[0].mime = Some("video/mp4".into());
+        assert_eq!(
+            plan_archive(
+                &wrong_mime,
+                "canvas-1",
+                "image",
+                "run-1",
+                "digest-1",
+                &current
+            )
+            .unwrap_err()
+            .code,
+            CANVAS_ADOPT_MEDIA_MISMATCH
+        );
+
+        let mut gone = project(vec![node]);
+        gone.stories = None;
+        assert_eq!(
+            plan_archive(&gone, "canvas-1", "image", "run-1", "digest-1", &current)
+                .unwrap_err()
+                .code,
+            "STORY_NOT_FOUND"
         );
     }
 }

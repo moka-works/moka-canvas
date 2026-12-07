@@ -297,6 +297,76 @@ impl Harness {
             .await
     }
 
+    /// Calls one server tool the way the interface calls it.
+    async fn tool(&self, name: &str, input: Value) -> Value {
+        self.send_json(
+            json_request(
+                "POST",
+                &format!("/api/v1/agent/tools/{name}"),
+                json!({"actor": "ui", "acknowledgeRisk": true, "input": input}),
+            ),
+            StatusCode::OK,
+        )
+        .await
+    }
+
+    /// A story holding one character element, and a canvas of its own linked
+    /// to it, so a card on that canvas has somewhere to be filed.
+    ///
+    /// Answers with the canvas, the story and the element a card may fill.
+    async fn story_canvas(&self, name: &str) -> (String, String, String) {
+        let created = self.tool("story.create", json!({"name": name})).await;
+        let story_id = created["data"]["storyId"]
+            .as_str()
+            .expect("a story is created")
+            .to_string();
+        self.tool(
+            "story.add_element",
+            json!({
+                "storyId": story_id,
+                "element": {"kind": "character", "name": "Hero", "description": "The hero"},
+            }),
+        )
+        .await;
+        let document = self.document().await;
+        let element_id = document["moka"]["stories"][0]["elements"][0]["id"]
+            .as_str()
+            .expect("the element is in the story")
+            .to_string();
+        let mut canvas = document["moka"]["canvas"][0].clone();
+        let canvas_id = format!("canvas-{name}");
+        canvas["id"] = json!(canvas_id);
+        canvas["storyId"] = json!(story_id);
+        canvas["nodes"] = json!([]);
+        canvas["edges"] = json!([]);
+        canvas["groups"] = json!([]);
+        self.apply(json!([{"type": "addCanvas", "canvas": canvas}]))
+            .await;
+        (canvas_id, story_id, element_id)
+    }
+
+    /// The take the story holds for its one element, and the drawings waiting
+    /// to be chosen between.
+    async fn element_slot(&self, canvas_id: &str) -> Value {
+        let document = self.document().await;
+        let canvas = document["moka"]["canvas"]
+            .as_array()
+            .expect("the document has canvases")
+            .iter()
+            .find(|canvas| canvas["id"] == json!(canvas_id))
+            .expect("the story canvas is there");
+        let story_id = canvas["storyId"]
+            .as_str()
+            .expect("the canvas names a story");
+        document["moka"]["stories"]
+            .as_array()
+            .expect("the document has stories")
+            .iter()
+            .find(|story| story["id"] == json!(story_id))
+            .expect("the linked story is there")["elements"][0]["main"]
+            .clone()
+    }
+
     /// Files an asset in the open project the way a drop on the canvas does, and
     /// answers with the id it was filed under.
     async fn upload(&self, filename: &str, bytes: &[u8]) -> String {
@@ -2507,4 +2577,421 @@ async fn a_picture_left_on_a_node_by_hand_stays_reachable_when_a_run_replaces_it
     assert_eq!(slots[0]["isPrimary"], json!(false));
     assert_eq!(slots[1]["assetId"], poster["data"]["assetId"]);
     assert_eq!(slots[1]["isPrimary"], json!(true));
+}
+
+/// A card linked to the story's one element, as production or as a draft.
+fn linked_asking(
+    id: &str,
+    model: &str,
+    prompt: &str,
+    story_id: &str,
+    element_id: &str,
+    mode: &str,
+) -> Value {
+    let mut node = asking(id, NodeKind::Image, "Poster", model, prompt, None);
+    node["story"] = json!({
+        "storyId": story_id,
+        "target": {"kind": "element", "elementId": element_id, "view": "main"},
+        "mode": mode,
+    });
+    node
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_fresh_production_result_is_filed_into_the_story_and_the_run_says_so() {
+    let harness = harness();
+    let recorded = Recorded::default();
+    let base_url = serve(answering(recorded.clone())).await;
+    harness
+        .configure(&base_url, &[(PAINTER, Capability::Image)])
+        .await;
+    let (_first_canvas, root) = harness.project("Archive").await;
+    let (canvas_id, story_id, element_id) = harness.story_canvas("archive").await;
+    harness
+        .apply(json!([
+            { "type": "addNode", "canvasId": canvas_id, "node": linked_asking(
+                "n-poster", &reference(PAINTER), "a paper lantern over a quiet lake",
+                &story_id, &element_id, "production") },
+        ]))
+        .await;
+
+    let run_id = harness.start(&canvas_id, json!(["n-poster"])).await;
+    let finished = harness.settled(&run_id).await;
+    assert_eq!(finished["status"], "succeeded");
+    assert_eq!(finished["steps"][0]["archived"], json!(true));
+    assert!(
+        finished["steps"][0].get("archiveError").is_none(),
+        "{}",
+        finished["steps"][0]
+    );
+    let asset_id = finished["steps"][0]["outputAssetIds"][0]
+        .as_str()
+        .expect("the answer was filed")
+        .to_string();
+
+    // The story holds the picture the run made, named by the run that made it.
+    let slot = harness.element_slot(&canvas_id).await;
+    let takes = slot["takes"].as_array().expect("the place holds takes");
+    assert_eq!(takes.len(), 1, "{slot}");
+    assert_eq!(takes[0]["assetIds"], json!([asset_id]));
+    assert_eq!(takes[0]["jobId"], json!(run_id));
+    assert_eq!(takes[0]["itemId"], json!("n-poster"));
+    assert!(slot.get("pending").is_none(), "{slot}");
+
+    // And the card still shows what it made, with its own stamp.
+    let document = harness.document().await;
+    let canvas = document["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == json!(canvas_id))
+        .unwrap();
+    let poster = node_by_id(canvas["nodes"].as_array().unwrap(), "n-poster");
+    assert_eq!(poster["data"]["assetId"], json!(asset_id));
+    let path = document["moka"]["resources"]["images"][0]["path"]
+        .as_str()
+        .expect("the asset is registered");
+    assert!(Path::new(&root).join(path).is_file());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_draft_card_is_generated_and_never_filed() {
+    let harness = harness();
+    let recorded = Recorded::default();
+    let base_url = serve(answering(recorded.clone())).await;
+    harness
+        .configure(&base_url, &[(PAINTER, Capability::Image)])
+        .await;
+    let (_first, _root) = harness.project("Drafts").await;
+    let (canvas_id, story_id, element_id) = harness.story_canvas("draft").await;
+    harness
+        .apply(json!([
+            { "type": "addNode", "canvasId": canvas_id, "node": linked_asking(
+                "n-poster", &reference(PAINTER), "a paper lantern over a quiet lake",
+                &story_id, &element_id, "draft") },
+        ]))
+        .await;
+
+    let run_id = harness.start(&canvas_id, json!(["n-poster"])).await;
+    let finished = harness.settled(&run_id).await;
+    assert_eq!(finished["status"], "succeeded");
+    assert_eq!(finished["steps"][0]["archived"], json!(false));
+    let reason = finished["steps"][0]["archiveError"]
+        .as_str()
+        .expect("a result that was not filed says why");
+    assert!(reason.contains("draft"), "{reason}");
+    assert!(reason.contains("CANVAS_ADOPT_NOT_PRODUCTION"), "{reason}");
+
+    // The story is untouched and the card still holds the picture it paid for.
+    let slot = harness.element_slot(&canvas_id).await;
+    assert!(
+        slot["takes"].as_array().expect("takes").is_empty(),
+        "{slot}"
+    );
+    let document = harness.document().await;
+    let canvas = document["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == json!(canvas_id))
+        .unwrap();
+    let poster = node_by_id(canvas["nodes"].as_array().unwrap(), "n-poster");
+    assert_eq!(
+        poster["data"]["assetId"],
+        finished["steps"][0]["outputAssetIds"][0]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn several_drawings_from_one_run_wait_for_the_reader_to_choose() {
+    let harness = harness();
+    let recorded = Recorded::default();
+    let base_url = serve(painting(recorded.clone(), &[(8, 6), (10, 10)])).await;
+    harness
+        .configure(&base_url, &[(PAINTER, Capability::Image)])
+        .await;
+    let (_first, _root) = harness.project("Choices").await;
+    let (canvas_id, story_id, element_id) = harness.story_canvas("choices").await;
+    harness
+        .apply(json!([
+            { "type": "addNode", "canvasId": canvas_id, "node": linked_asking(
+                "n-poster", &reference(PAINTER), "a paper lantern over a quiet lake",
+                &story_id, &element_id, "production") },
+        ]))
+        .await;
+
+    let run_id = harness.start(&canvas_id, json!(["n-poster"])).await;
+    let finished = harness.settled(&run_id).await;
+    assert_eq!(finished["status"], "succeeded");
+    assert_eq!(finished["steps"][0]["archived"], json!(true));
+
+    let slot = harness.element_slot(&canvas_id).await;
+    assert!(
+        slot["takes"].as_array().expect("takes").is_empty(),
+        "nothing is chosen yet: {slot}"
+    );
+    let pending = &slot["pending"];
+    assert_eq!(pending["jobId"], json!(run_id), "{slot}");
+    assert_eq!(pending["count"], json!(2), "{slot}");
+    assert_eq!(pending["takes"].as_array().unwrap().len(), 2, "{slot}");
+    let assets = finished["steps"][0]["outputAssetIds"]
+        .as_array()
+        .expect("both pictures were filed")
+        .clone();
+    assert_eq!(pending["takes"][0]["assetIds"], json!([assets[0]]));
+    assert_eq!(pending["takes"][1]["assetIds"], json!([assets[1]]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_result_whose_inputs_moved_while_it_ran_is_kept_and_not_filed() {
+    let harness = harness();
+    let recorded = Recorded::default();
+    let gate = Arc::new(Notify::new());
+    let base_url = serve(hesitant(recorded.clone(), Arc::clone(&gate))).await;
+    harness
+        .configure(&base_url, &[(PAINTER, Capability::Image)])
+        .await;
+    let (_first, root) = harness.project("Late").await;
+    let (canvas_id, story_id, element_id) = harness.story_canvas("late").await;
+    harness
+        .apply(json!([
+            { "type": "addNode", "canvasId": canvas_id, "node": linked_asking(
+                "n-poster", &reference(PAINTER), "a paper lantern over a quiet lake",
+                &story_id, &element_id, "production") },
+        ]))
+        .await;
+
+    let run_id = harness.start(&canvas_id, json!(["n-poster"])).await;
+    until_asked(&recorded).await;
+
+    // The reader rewrites the prompt while the provider is still painting.
+    let document = harness.document().await;
+    let canvas = document["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == json!(canvas_id))
+        .unwrap();
+    let mut data = node_by_id(canvas["nodes"].as_array().unwrap(), "n-poster")["data"].clone();
+    data["generation"]["prompt"] = json!("a red lantern over a noisy sea");
+    harness
+        .apply(json!([
+            { "type": "updateNode", "canvasId": canvas_id, "nodeId": "n-poster",
+              "patch": {"data": data} },
+        ]))
+        .await;
+    gate.notify_waiters();
+
+    let finished = harness.settled(&run_id).await;
+    assert_eq!(finished["status"], "succeeded");
+    assert_eq!(finished["steps"][0]["archived"], json!(false));
+    let reason = finished["steps"][0]["archiveError"]
+        .as_str()
+        .expect("a result that was not filed says why");
+    assert!(reason.contains("CANVAS_ADOPT_STALE"), "{reason}");
+    assert!(reason.contains("expectedDigest"), "{reason}");
+    assert!(reason.contains("currentDigest"), "{reason}");
+
+    // The picture is on the card, in the project, and nowhere in the story.
+    let asset_id = finished["steps"][0]["outputAssetIds"][0]
+        .as_str()
+        .expect("the answer was filed")
+        .to_string();
+    let slot = harness.element_slot(&canvas_id).await;
+    assert!(
+        slot["takes"].as_array().expect("takes").is_empty(),
+        "{slot}"
+    );
+    let document = harness.document().await;
+    let canvas = document["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == json!(canvas_id))
+        .unwrap();
+    let poster = node_by_id(canvas["nodes"].as_array().unwrap(), "n-poster");
+    assert_eq!(poster["data"]["assetId"], json!(asset_id));
+    assert_eq!(
+        poster["data"]["resultSlots"][0]["digest"], finished["steps"][0]["inputDigest"],
+        "the candidate says which inputs made it"
+    );
+    let path = document["moka"]["resources"]["images"][0]["path"]
+        .as_str()
+        .expect("the asset is registered");
+    assert!(Path::new(&root).join(path).is_file());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_story_target_deleted_while_a_run_works_leaves_the_result_on_the_card() {
+    let harness = harness();
+    let recorded = Recorded::default();
+    let gate = Arc::new(Notify::new());
+    let base_url = serve(hesitant(recorded.clone(), Arc::clone(&gate))).await;
+    harness
+        .configure(&base_url, &[(PAINTER, Capability::Image)])
+        .await;
+    let (_first, _root) = harness.project("Gone").await;
+    let (canvas_id, story_id, element_id) = harness.story_canvas("gone").await;
+    harness
+        .apply(json!([
+            { "type": "addNode", "canvasId": canvas_id, "node": linked_asking(
+                "n-poster", &reference(PAINTER), "a paper lantern over a quiet lake",
+                &story_id, &element_id, "production") },
+        ]))
+        .await;
+
+    let run_id = harness.start(&canvas_id, json!(["n-poster"])).await;
+    until_asked(&recorded).await;
+    harness
+        .tool(
+            "story.remove_element",
+            json!({"storyId": story_id, "elementId": element_id, "confirm": "remove"}),
+        )
+        .await;
+    gate.notify_waiters();
+
+    let finished = harness.settled(&run_id).await;
+    assert_eq!(
+        finished["status"], "succeeded",
+        "the archive never fails a run"
+    );
+    assert_eq!(finished["steps"][0]["archived"], json!(false));
+    let reason = finished["steps"][0]["archiveError"]
+        .as_str()
+        .expect("a result that was not filed says why");
+    assert!(reason.contains("CANVAS_ADOPT_TARGET_INVALID"), "{reason}");
+
+    // The card keeps the picture the run paid for.
+    let document = harness.document().await;
+    let canvas = document["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == json!(canvas_id))
+        .unwrap();
+    let poster = node_by_id(canvas["nodes"].as_array().unwrap(), "n-poster");
+    assert_eq!(
+        poster["data"]["assetId"],
+        finished["steps"][0]["outputAssetIds"][0]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_guarded_adoption_takes_the_candidate_it_names_and_refuses_a_late_one() {
+    let harness = harness();
+    let recorded = Recorded::default();
+    let base_url = serve(answering(recorded.clone())).await;
+    harness
+        .configure(&base_url, &[(PAINTER, Capability::Image)])
+        .await;
+    let (_first, _root) = harness.project("Candidates").await;
+    let (canvas_id, story_id, element_id) = harness.story_canvas("candidates").await;
+    let first_asset = harness.upload("first.png", &picture(4, 3)).await;
+    let second_asset = harness.upload("second.png", &picture(6, 5)).await;
+
+    // A card holding two candidates, as two runs with the same inputs left it.
+    let mut node = linked_asking(
+        "n-poster",
+        &reference(PAINTER),
+        "a paper lantern over a quiet lake",
+        &story_id,
+        &element_id,
+        "production",
+    );
+    harness
+        .apply(json!([
+            { "type": "addNode", "canvasId": canvas_id, "node": node.clone() },
+        ]))
+        .await;
+    let digests = harness
+        .send_json(
+            json_request(
+                "POST",
+                "/api/v1/projects/current/generate/digest",
+                json!({"canvasId": canvas_id}),
+            ),
+            StatusCode::OK,
+        )
+        .await;
+    let current = digests["digests"]["n-poster"]
+        .as_str()
+        .expect("the card has a current input digest")
+        .to_string();
+    node["data"]["assetId"] = json!(first_asset);
+    node["data"]["resultSlots"] = json!([
+        {"id": "result", "status": "succeeded", "assetId": first_asset,
+         "isPrimary": true, "runId": "run-a", "digest": current},
+        {"id": "result-2", "status": "succeeded", "assetId": second_asset,
+         "isPrimary": false, "runId": "run-b", "digest": current},
+    ]);
+    harness
+        .apply(json!([
+            { "type": "removeNodes", "canvasId": canvas_id, "nodeIds": ["n-poster"] },
+            { "type": "addNode", "canvasId": canvas_id, "node": node },
+        ]))
+        .await;
+
+    let adopted = harness
+        .tool(
+            "canvas.adopt_story",
+            json!({"canvasId": canvas_id, "nodeIds": ["n-poster"], "resultSlotId": "result-2"}),
+        )
+        .await;
+    assert_eq!(adopted["data"]["guarded"], json!(true));
+    let slot = harness.element_slot(&canvas_id).await;
+    let takes = slot["takes"].as_array().expect("the place holds takes");
+    assert_eq!(takes.len(), 1, "{slot}");
+    assert_eq!(takes[0]["assetIds"], json!([second_asset]));
+
+    // A candidate made from inputs the card no longer has is refused, and the
+    // refusal names both digests rather than only saying "stale".
+    let document = harness.document().await;
+    let canvas = document["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == json!(canvas_id))
+        .unwrap();
+    let mut data = node_by_id(canvas["nodes"].as_array().unwrap(), "n-poster")["data"].clone();
+    data["resultSlots"][1]["digest"] = json!("fnv1a64:0000000000000000");
+    harness
+        .apply(json!([
+            { "type": "updateNode", "canvasId": canvas_id, "nodeId": "n-poster",
+              "patch": {"data": data} },
+        ]))
+        .await;
+    let refused = harness
+        .send_json(
+            json_request(
+                "POST",
+                "/api/v1/agent/tools/canvas.adopt_story",
+                json!({
+                    "actor": "ui",
+                    "acknowledgeRisk": true,
+                    "input": {"canvasId": canvas_id, "nodeIds": ["n-poster"],
+                              "resultSlotId": "result-2"},
+                }),
+            ),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        )
+        .await;
+    assert_eq!(refused["code"], json!("CANVAS_ADOPT_STALE"));
+    assert_eq!(refused["details"]["expectedDigest"], json!(current));
+    assert_eq!(
+        refused["details"]["slotDigest"],
+        json!("fnv1a64:0000000000000000")
+    );
+
+    // And the card's shown result is still adoptable, because it is fresh.
+    let shown = harness
+        .tool(
+            "canvas.adopt_story",
+            json!({"canvasId": canvas_id, "nodeIds": ["n-poster"]}),
+        )
+        .await;
+    assert_eq!(shown["commands"].as_array().unwrap().len(), 1);
+    let slot = harness.element_slot(&canvas_id).await;
+    let takes = slot["takes"].as_array().expect("the place holds takes");
+    assert_eq!(takes.len(), 2, "{slot}");
+    assert_eq!(takes[1]["assetIds"], json!([first_asset]));
 }

@@ -2402,6 +2402,12 @@ export interface RunStepRecord {
   errorDetails?: Record<string, unknown>;
   outputAssetIds?: AssetId[];
   outputText?: string;
+  /**
+   * The normalized identity of the request this step actually sent, taken
+   * after any automatic upstream answers landed. It is what the card's stamp
+   * and every fresh candidate name.
+   */
+  inputDigest?: string;
   /** What an extension step handed each of its output ports. */
   outputs?: Record<string, StepPortRecord>;
   extensionLogs?: ExtensionLogRecord[];
@@ -2414,6 +2420,23 @@ export interface RunStepRecord {
   taskCreatedAt?: IsoTimestamp;
   /** 0 to 1. Absent means nobody reported one, which is not the same as 0. */
   progress?: number;
+  /**
+   * Whether the result this step committed was archived into its story slot.
+   *
+   * Absent for a step that archived nothing because it had nothing to archive
+   * — a draft card, a text answer, a step that failed — and for every record
+   * written before archiving was recorded. Only `false` says an archive was
+   * due and did not happen.
+   */
+  archived?: boolean;
+  /**
+   * What the story archive refused, in the server's own words.
+   *
+   * Kept whole rather than summarised: the result is already paid for and on
+   * the card, so the only thing a reader can act on is the real reason it is
+   * not in the story yet.
+   */
+  archiveError?: string;
 }
 
 export interface RunRecord {
