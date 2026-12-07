@@ -14,6 +14,7 @@ import {
   saveEverything,
   useStoryJobStore,
 } from "../../story/stores/storyJobStore";
+import { requestStoryProjection } from "../interactions/storyProjection";
 import { execute } from "../commands/execute";
 import { useAppStore } from "../stores/appStore";
 import { saveTrouble, useProjectStore } from "../stores/projectStore";
@@ -192,6 +193,7 @@ function currentStory(storyId: string): StoryDocument | undefined {
 /** Accepts a proposal once, as one undoable command batch. */
 export async function acceptCanvasBoardProposal(
   proposal: CanvasBoardProposal,
+  canvasId?: string,
 ): Promise<boolean> {
   const story = currentStory(proposal.story.id);
   if (story === undefined) {
@@ -225,6 +227,9 @@ export async function acceptCanvasBoardProposal(
   }
   for (const id of proposal.jobIds) {
     await useStoryJobStore.getState().markRevisionRead(id);
+  }
+  if (canvasId !== undefined) {
+    void requestStoryProjection(canvasId, story.id);
   }
   return true;
 }

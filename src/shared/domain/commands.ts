@@ -1599,6 +1599,21 @@ function applyOne(
       const others = canvas.groups.filter((g) => g.groupId !== command.groupId);
 
       const inverse: DocumentCommand[] = [];
+      const removedEdges = canvas.edges.filter(
+        (edge) =>
+          edge.source.nodeId === command.groupId ||
+          edge.target.nodeId === command.groupId,
+      );
+      const restoreCard = () => {
+        inverse.push({
+          type: "addNode",
+          canvasId: command.canvasId,
+          node: groupNode,
+        });
+        for (const edge of removedEdges) {
+          inverse.push({ type: "addEdge", canvasId: command.canvasId, edge });
+        }
+      };
       let working: CanvasDocument;
       if (command.childNodeIds.length >= 2) {
         working = {
@@ -1608,21 +1623,22 @@ function applyOne(
             { groupId: command.groupId, childNodeIds: command.childNodeIds },
           ],
         };
-      } else {
-        // Dissolve: drop the membership, the group node, and its edges.
-        const removedEdges = canvas.edges.filter(
-          (e) =>
-            e.source.nodeId === command.groupId ||
-            e.target.nodeId === command.groupId,
-        );
-        inverse.push({
-          type: "addNode",
-          canvasId: command.canvasId,
-          node: groupNode,
-        });
-        for (const edge of removedEdges) {
-          inverse.push({ type: "addEdge", canvasId: command.canvasId, edge });
+        if (previous.length === 0) {
+          inverse.push({
+            type: "removeNodes",
+            canvasId: command.canvasId,
+            nodeIds: [command.groupId],
+          });
+          restoreCard();
+        } else {
+          inverse.push({
+            type: "setGroupMembership",
+            canvasId: command.canvasId,
+            groupId: command.groupId,
+            childNodeIds: previous,
+          });
         }
+      } else {
         working = {
           ...canvas,
           groups: others,
@@ -1633,13 +1649,16 @@ function applyOne(
               e.target.nodeId !== command.groupId,
           ),
         };
+        restoreCard();
+        if (previous.length > 0) {
+          inverse.push({
+            type: "setGroupMembership",
+            canvasId: command.canvasId,
+            groupId: command.groupId,
+            childNodeIds: previous,
+          });
+        }
       }
-      inverse.push({
-        type: "setGroupMembership",
-        canvasId: command.canvasId,
-        groupId: command.groupId,
-        childNodeIds: previous,
-      });
       const next = syncGroupNodeData(working);
       return { next: replaceCanvas(moka, next), inverse };
     }

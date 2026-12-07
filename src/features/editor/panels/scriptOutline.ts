@@ -15,6 +15,7 @@ import {
   saveEverything,
   useStoryJobStore,
 } from "../../story/stores/storyJobStore";
+import { requestStoryProjection } from "../interactions/storyProjection";
 import { execute } from "../commands/execute";
 import { useAppStore } from "../stores/appStore";
 import { saveTrouble, useProjectStore } from "../stores/projectStore";
@@ -162,6 +163,7 @@ function reportSaveFailure(): void {
  */
 export async function acceptCanvasOutlineProposal(
   proposal: CanvasOutlineProposal,
+  canvasId?: string,
 ): Promise<boolean> {
   const story = currentStory(proposal.story.id);
   if (story === undefined) {
@@ -206,10 +208,12 @@ export async function acceptCanvasOutlineProposal(
         }),
       );
     }
-    return true;
+  } else {
+    await useStoryJobStore.getState().markRevisionRead(proposal.jobId);
   }
-
-  await useStoryJobStore.getState().markRevisionRead(proposal.jobId);
+  if (canvasId !== undefined) {
+    void requestStoryProjection(canvasId, story.id);
+  }
   return true;
 }
 

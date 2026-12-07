@@ -53,6 +53,11 @@ import { findResource } from "../../../shared/domain/validate";
 import { i18n } from "../../../shared/i18n";
 import { storyKeyframePromptParts } from "../../../shared/prompts";
 import { execute } from "../../editor/commands/execute";
+import {
+  executeCanvasStoryEdit,
+  selectStoryboardCards,
+} from "../../editor/interactions/canvasStoryCommands";
+import { useEditorStore } from "../../editor/stores/editorStore";
 import { planAssembly } from "../assembly";
 import { fitShotToLines, planDubbing, type DubCue } from "../dubbing";
 import {
@@ -130,6 +135,7 @@ const SHOT_MAX_S = 60;
  */
 export function KeyframeTable({
   story,
+  productionCanvasId,
   chapterId,
   act,
   guesses,
@@ -139,6 +145,7 @@ export function KeyframeTable({
   driftedFrames,
 }: {
   story: StoryDocument;
+  productionCanvasId?: string;
   chapterId: string;
   act: StoryAct;
   /** The cells whose framing the reading chose rather than read. */
@@ -163,10 +170,13 @@ export function KeyframeTable({
   const settled = settledRoleFrames(act);
 
   const addShot = () => {
-    writeKeyframes(story, chapterId, act, [
-      ...act.keyframes,
-      createKeyframe(act.keyframes.length),
-    ]);
+    writeKeyframes(
+      story,
+      chapterId,
+      act,
+      [...act.keyframes, createKeyframe(act.keyframes.length)],
+      productionCanvasId,
+    );
   };
 
   return (
@@ -200,6 +210,7 @@ export function KeyframeTable({
                 setDialogueAt(dialogueAt === keyframe.id ? null : keyframe.id)
               }
               perShot={perShot}
+              productionCanvasId={productionCanvasId}
               roleLocked={settled.has(keyframe.id)}
               rolePairable={keyframe.id !== lastDrawn}
               story={story}
@@ -294,6 +305,7 @@ function KeyframeRow({
   index,
   guesses,
   perShot,
+  productionCanvasId,
   roleLocked,
   rolePairable,
   busy,
@@ -310,6 +322,7 @@ function KeyframeRow({
   index: number;
   guesses: StoryGuess[];
   perShot: boolean;
+  productionCanvasId?: string;
   /** Whether the act closes on this frame's pair, taking its role away. */
   roleLocked: boolean;
   /** Whether pairing with the frame after it is still on offer. */
@@ -325,6 +338,20 @@ function KeyframeRow({
   onDialogue: () => void;
 }) {
   const { t } = useTranslation();
+  const canvasSelection = useEditorStore((state) => state.selection.nodeIds);
+  const productionCanvas = useProjectStore((state) =>
+    productionCanvasId === undefined
+      ? undefined
+      : state.moka?.canvas.find((canvas) => canvas.id === productionCanvasId),
+  );
+  const rowSelected =
+    productionCanvas?.nodes.some(
+      (node) =>
+        canvasSelection.includes(node.id) &&
+        node.story?.storyId === story.id &&
+        "keyframeId" in node.story.target &&
+        node.story.target.keyframeId === keyframe.id,
+    ) ?? false;
   const [picking, setPicking] = useState(false);
   const [pickingClip, setPickingClip] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -424,7 +451,14 @@ function KeyframeRow({
     guesses.find((guess) => guess.field === field);
 
   const write = (patch: StoryKeyframePatch) =>
-    writeKeyframe(story, chapterId, act, keyframe.id, patch);
+    writeKeyframe(
+      story,
+      chapterId,
+      act,
+      keyframe.id,
+      patch,
+      productionCanvasId,
+    );
   const title = useField(keyframe.title, (value) => {
     const next = value.trim();
     if (next !== "" && next !== keyframe.title) write({ title: next });
@@ -455,6 +489,7 @@ function KeyframeRow({
       chapterId,
       act,
       act.keyframes.filter((each) => each.id !== keyframe.id),
+      productionCanvasId,
     );
 
   // A shot discovered to be in the wrong place is moved rather than written
@@ -463,7 +498,7 @@ function KeyframeRow({
   const insertAbove = () => {
     const next = [...act.keyframes];
     next.splice(index, 0, createKeyframe(index));
-    writeKeyframes(story, chapterId, act, next);
+    writeKeyframes(story, chapterId, act, next, productionCanvasId);
   };
   // A copy is a new shot holding what the row says and shows — words, framing,
   // lines, references, the frame drawn and the clip filmed for it. Its lines
@@ -478,12 +513,18 @@ function KeyframeRow({
     delete copy.voices;
     const next = [...act.keyframes];
     next.splice(index + 1, 0, copy);
-    writeKeyframes(story, chapterId, act, next);
+    writeKeyframes(story, chapterId, act, next, productionCanvasId);
   };
   const move = (by: number) => {
     const to = index + by;
     if (to < 0 || to >= act.keyframes.length) return;
-    writeKeyframes(story, chapterId, act, moved(act.keyframes, index, to));
+    writeKeyframes(
+      story,
+      chapterId,
+      act,
+      moved(act.keyframes, index, to),
+      productionCanvasId,
+    );
   };
   const first = index === 0;
   const last = index === act.keyframes.length - 1;
@@ -506,12 +547,24 @@ function KeyframeRow({
   return (
     <>
       <tr
-        className="story-kf-row"
+        className={`story-kf-row${rowSelected ? " is-story-selected" : ""}`}
         data-shot-size={keyframe.shotSize}
         data-testid={`story-kf-${index}`}
       >
         <td className="story-col-index">
           <span className="story-kf-number">{at}</span>
+          {productionCanvasId !== undefined && (
+            <button
+              className="link story-card-select"
+              data-testid={`story-kf-select-${index}`}
+              onClick={() =>
+                selectStoryboardCards(productionCanvasId, act.id, keyframe.id)
+              }
+              type="button"
+            >
+              {t("editor:production.selectShotCards")}
+            </button>
+          )}
           {/*
             A shot is inserted where the reader is looking rather than only at
             the end of the list: the button stands in the row it would go above,
@@ -937,7 +990,9 @@ function KeyframeRow({
                   aria-label={cell(t("story:storyboard.splitAct"))}
                   className="story-kf-remove"
                   data-testid={`story-kf-split-${index}`}
-                  onClick={() => splitAct(story, chapterId, act, index)}
+                  onClick={() =>
+                    splitAct(story, chapterId, act, index, productionCanvasId)
+                  }
                   title={t("story:storyboard.splitActHint")}
                   type="button"
                 >
@@ -1021,6 +1076,7 @@ function KeyframeRow({
                 onDialogue();
                 write({ dialogue });
               }}
+              productionCanvasId={productionCanvasId}
               story={story}
             />
           </td>
@@ -1774,6 +1830,7 @@ function DialogueEditor({
   busyLines,
   lines,
   characters,
+  productionCanvasId,
   onDone,
 }: {
   story: StoryDocument;
@@ -1785,6 +1842,7 @@ function DialogueEditor({
   lines: StoryDialogueLine[];
   /** The act's characters, still in the story: who a line may be given to. */
   characters: StoryElement[];
+  productionCanvasId?: string;
   onDone: (lines: StoryDialogueLine[]) => void;
 }) {
   const { t } = useTranslation();
@@ -1927,9 +1985,14 @@ function DialogueEditor({
                   fitTarget === undefined
                     ? undefined
                     : () =>
-                        writeKeyframe(story, chapterId, act, keyframe.id, {
-                          durationMs: fitTarget,
-                        })
+                        writeKeyframe(
+                          story,
+                          chapterId,
+                          act,
+                          keyframe.id,
+                          { durationMs: fitTarget },
+                          productionCanvasId,
+                        )
                 }
                 place={{
                   kind: "lineVoice",
@@ -1977,8 +2040,9 @@ function writeKeyframe(
   act: StoryAct,
   keyframeId: string,
   patch: StoryKeyframePatch,
+  canvasId?: string,
 ): void {
-  execute(i18n.t("story:history.storyboard"), [
+  executeCanvasStoryEdit(canvasId, i18n.t("story:history.storyboard"), [
     {
       type: "updateStoryKeyframe",
       storyId: story.id,

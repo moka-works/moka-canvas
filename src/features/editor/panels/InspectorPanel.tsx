@@ -958,6 +958,7 @@ function NodeInspector({
       </div>
       {node.kind === "script" && (
         <ScriptPanel
+          canvasId={canvas.id}
           key={node.id}
           storyId={(node.data as { storyId?: string }).storyId ?? ""}
         />

@@ -786,8 +786,8 @@
       "kind": "audio",
       "title": "第 1 幕 空站台 · Line 1 · 林",
       "bounds": {
-        "x": 3200.0,
-        "y": 2196.0,
+        "x": 0.0,
+        "y": 2674.0,
         "width": 280.0,
         "height": 200.0
       },
@@ -847,8 +847,8 @@
       "kind": "audio",
       "title": "第 1 幕 空站台 · voice-over",
       "bounds": {
-        "x": 3600.0,
-        "y": 2196.0,
+        "x": 400.0,
+        "y": 2674.0,
         "width": 280.0,
         "height": 200.0
       },
@@ -906,8 +906,8 @@
       "kind": "audio",
       "title": "第 1 幕 空站台 · score",
       "bounds": {
-        "x": 4000.0,
-        "y": 2196.0,
+        "x": 800.0,
+        "y": 2674.0,
         "width": 280.0,
         "height": 200.0
       },
@@ -961,6 +961,42 @@
       "updatedAt": "2026-02-03T04:05:06Z"
     }
   ],
+  "createGroups": [
+    {
+      "id": "story-projection:act:5eb840f5c7373a9843d26fa8f08403ee96ce8d818be13113766eb78be06d521a",
+      "kind": "group",
+      "title": "第 1 幕 空站台",
+      "bounds": {
+        "x": 736.0,
+        "y": 156.0,
+        "width": 1968.0,
+        "height": 2222.0
+      },
+      "zIndex": 4,
+      "ports": [],
+      "data": {
+        "color": "#3b82f6",
+        "childNodeIds": [
+          "minted-6",
+          "minted-7",
+          "minted-8",
+          "minted-9",
+          "00000000-0000-7000-8000-0000000000c9",
+          "minted-10"
+        ],
+        "metadata": {
+          "storyProjection": {
+            "kind": "act",
+            "storyId": "story-1",
+            "chapterId": "chapter-first",
+            "actId": "act-1"
+          }
+        }
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    }
+  ],
   "createEdges": [],
   "updateNodes": [
     {
@@ -999,7 +1035,21 @@
       }
     }
   ],
+  "updateGroups": [
+    {
+      "groupId": "story-projection:act:5eb840f5c7373a9843d26fa8f08403ee96ce8d818be13113766eb78be06d521a",
+      "childNodeIds": [
+        "minted-6",
+        "minted-7",
+        "minted-8",
+        "minted-9",
+        "00000000-0000-7000-8000-0000000000c9",
+        "minted-10"
+      ]
+    }
+  ],
   "markDraft": [],
   "deleteEdges": [],
+  "deleteGroups": [],
   "warnings": []
 }

@@ -19,14 +19,17 @@ use crate::domain::story::{
 use crate::domain::validate::validate_edge_candidate;
 use crate::domain::{
     derive_ports, new_id, now_iso, AssetId, CanvasDocument, CanvasId, DocumentCommand,
-    EdgeEndpoint, EdgeId, GenerationInputMode, GenerationMode, GenerationSpec, IsoTimestamp,
-    MokaFile, NodeData, NodeId, NodeKind, ProjectionPatch, Rect, ResourceEntry, StoryLinkMode,
-    StoryNodeLink, StoryTakeSet, WorkflowEdge, WorkflowNode,
+    EdgeEndpoint, EdgeId, GenerationInputMode, GenerationMode, GenerationSpec, GroupMembership,
+    IsoTimestamp, MokaFile, NodeData, NodeId, NodeKind, ProjectionPatch, Rect, ResourceEntry,
+    StoryLinkMode, StoryNodeLink, StoryTakeSet, WorkflowEdge, WorkflowNode,
 };
 
 use super::plan::{ProjectionAsk, ProjectionPlannerSnapshot};
 
 const PROJECTION_EDGE_PREFIX: &str = "story-projection:";
+const PROJECTION_GROUP_PREFIX: &str = "story-projection:act:";
+const PROJECTION_GROUP_METADATA: &str = "storyProjection";
+const PROJECTION_GROUP_PADDING: f64 = 24.0;
 const DEFAULT_CARD_WIDTH: f64 = 280.0;
 const DEFAULT_CARD_HEIGHT: f64 = 200.0;
 const DEFAULT_CARD_MAX_HEIGHT: f64 = 480.0;
@@ -184,14 +187,24 @@ pub struct ProjectionPlan {
     pub chapter_id: Option<String>,
     #[serde(default)]
     pub create_nodes: Vec<WorkflowNode>,
+    /// New projection-owned act group cards. Their memberships are in
+    /// `updateGroups`, after every member has been added to the canvas.
+    #[serde(default)]
+    pub create_groups: Vec<WorkflowNode>,
     #[serde(default)]
     pub create_edges: Vec<WorkflowEdge>,
     #[serde(default)]
     pub update_nodes: Vec<ProjectionNodeUpdate>,
+    /// Complete desired memberships, including those for newly created groups.
+    #[serde(default)]
+    pub update_groups: Vec<GroupMembership>,
     #[serde(default)]
     pub mark_draft: Vec<ProjectionDraft>,
     #[serde(default)]
     pub delete_edges: Vec<EdgeId>,
+    /// Projection-owned group cards to dissolve. Member media is never deleted.
+    #[serde(default)]
+    pub delete_groups: Vec<NodeId>,
     #[serde(default)]
     pub warnings: Vec<String>,
 }
@@ -201,10 +214,13 @@ impl ProjectionPlan {
     /// persistent warnings, such as an unprojected transition act.
     pub fn is_empty(&self) -> bool {
         self.create_nodes.is_empty()
+            && self.create_groups.is_empty()
             && self.create_edges.is_empty()
             && self.update_nodes.is_empty()
+            && self.update_groups.is_empty()
             && self.mark_draft.is_empty()
             && self.delete_edges.is_empty()
+            && self.delete_groups.is_empty()
     }
 }
 
@@ -369,6 +385,72 @@ fn target_chapter(target: &StorySlotTarget) -> Option<&str> {
         | StorySlotTarget::LineVoice { chapter_id, .. }
         | StorySlotTarget::ActMusic { chapter_id, .. } => Some(chapter_id),
     }
+}
+
+fn target_act(target: &StorySlotTarget) -> Option<(&str, &str)> {
+    match target {
+        StorySlotTarget::Element { .. } => None,
+        StorySlotTarget::Keyframe {
+            chapter_id, act_id, ..
+        }
+        | StorySlotTarget::ActVideo {
+            chapter_id, act_id, ..
+        }
+        | StorySlotTarget::KeyframeVideo {
+            chapter_id, act_id, ..
+        }
+        | StorySlotTarget::ActVoice {
+            chapter_id, act_id, ..
+        }
+        | StorySlotTarget::LineVoice {
+            chapter_id, act_id, ..
+        }
+        | StorySlotTarget::ActMusic {
+            chapter_id, act_id, ..
+        } => Some((chapter_id, act_id)),
+    }
+}
+
+fn projection_group_id(story_id: &str, chapter_id: &str, act_id: &str) -> String {
+    let mut hasher = Sha256::new();
+    for part in [story_id, chapter_id, act_id] {
+        hasher.update((part.len() as u64).to_be_bytes());
+        hasher.update(part.as_bytes());
+    }
+    format!("{PROJECTION_GROUP_PREFIX}{:x}", hasher.finalize())
+}
+
+/// Ownership lives on the group card, not in its membership. A user group with
+/// a coincidentally similar title or member list is therefore never projection
+/// owned, and an empty/stale owned group remains safe to remove.
+fn projection_group_owner(node: &WorkflowNode) -> Option<(String, String, String)> {
+    if node.kind != NodeKind::Group {
+        return None;
+    }
+    let owner = node
+        .data
+        .metadata
+        .as_ref()?
+        .get(PROJECTION_GROUP_METADATA)?;
+    if owner.get("kind")?.as_str()? != "act" {
+        return None;
+    }
+    Some((
+        owner.get("storyId")?.as_str()?.to_string(),
+        owner.get("chapterId")?.as_str()?.to_string(),
+        owner.get("actId")?.as_str()?.to_string(),
+    ))
+}
+
+fn projection_group_metadata(story_id: &str, chapter_id: &str, act_id: &str) -> Value {
+    json!({
+        (PROJECTION_GROUP_METADATA): {
+            "kind": "act",
+            "storyId": story_id,
+            "chapterId": chapter_id,
+            "actId": act_id,
+        }
+    })
 }
 
 fn target_in_scope(
@@ -727,6 +809,40 @@ fn enumerate_act(
     }
 }
 
+fn arrange_sound_band(desired: &mut [Desired]) {
+    let Some(last_picture_row) = desired
+        .iter()
+        .filter(|item| item.kind != NodeKind::Audio)
+        .map(|item| item.row)
+        .max()
+    else {
+        return;
+    };
+    if !desired.iter().any(|item| item.kind == NodeKind::Audio) {
+        return;
+    }
+    let mut row = last_picture_row + 2;
+    let mut current_act: Option<(String, String)> = None;
+    let mut column = 0_usize;
+    for item in desired
+        .iter_mut()
+        .filter(|item| item.kind == NodeKind::Audio)
+    {
+        let act =
+            target_act(&item.target).map(|(chapter, act)| (chapter.to_string(), act.to_string()));
+        if current_act != act {
+            if current_act.is_some() {
+                row += 1;
+            }
+            current_act = act;
+            column = 0;
+        }
+        item.row = row;
+        item.column = column;
+        column += 1;
+    }
+}
+
 fn enumerate(
     story: &StoryDocument,
     snapshot: &ProjectionPlannerSnapshot,
@@ -797,6 +913,7 @@ fn enumerate(
             );
         }
     }
+    arrange_sound_band(&mut desired);
     (desired, warnings)
 }
 
@@ -1020,8 +1137,173 @@ fn mark_draft(
     ));
 }
 
+fn act_title(story: &StoryDocument, chapter_id: &str, act_id: &str) -> Option<String> {
+    story
+        .chapters
+        .iter()
+        .find(|chapter| chapter.id == chapter_id)?
+        .acts
+        .iter()
+        .find(|act| act.id == act_id)
+        .map(|act| act.title.clone())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn organize_groups(
+    story: &StoryDocument,
+    story_id: &str,
+    chapter_scope: Option<&str>,
+    canvas: &CanvasDocument,
+    working: &CanvasDocument,
+    desired: &[Desired],
+    now: &IsoTimestamp,
+    warnings: &mut Vec<String>,
+) -> (Vec<WorkflowNode>, Vec<GroupMembership>, Vec<NodeId>) {
+    let mut by_act: BTreeMap<(String, String), Vec<NodeId>> = BTreeMap::new();
+    for item in desired {
+        if !matches!(item.kind, NodeKind::Image | NodeKind::Video) {
+            continue;
+        }
+        let Some((chapter_id, act_id)) = target_act(&item.target) else {
+            continue;
+        };
+        by_act
+            .entry((chapter_id.to_string(), act_id.to_string()))
+            .or_default()
+            .push(
+                item.node_id
+                    .clone()
+                    .expect("every desired item was assigned"),
+            );
+    }
+
+    let mut create_groups = Vec::new();
+    let mut update_groups = Vec::new();
+    let mut wanted = HashSet::new();
+    for ((chapter_id, act_id), candidates) in by_act {
+        let id = projection_group_id(story_id, &chapter_id, &act_id);
+        if let Some(existing) = canvas.node(&id) {
+            if projection_group_owner(existing)
+                != Some((story_id.to_string(), chapter_id.clone(), act_id.clone()))
+            {
+                warnings.push(format!(
+                    "act group for \"{}\" was not created: stable group id {id} belongs to another card",
+                    act_title(story, &chapter_id, &act_id).unwrap_or(act_id.clone())
+                ));
+                continue;
+            }
+        }
+
+        // A card in a user group (or another still-owned act group) cannot also
+        // belong here. Such cards stay exactly where they are and do not count
+        // towards the two-member minimum.
+        let mut members = Vec::new();
+        for node_id in candidates {
+            if let Some(conflict) = canvas
+                .groups
+                .iter()
+                .find(|group| group.group_id != id && group.child_node_ids.contains(&node_id))
+            {
+                warnings.push(format!(
+                    "production card {node_id} was left in group {} instead of act group {id}",
+                    conflict.group_id
+                ));
+            } else {
+                members.push(node_id);
+            }
+        }
+        if members.len() < 2 {
+            continue;
+        }
+        wanted.insert(id.clone());
+        let membership = GroupMembership {
+            group_id: id.clone(),
+            child_node_ids: members.clone(),
+        };
+        if canvas.groups.iter().find(|group| group.group_id == id) != Some(&membership) {
+            update_groups.push(membership);
+        }
+
+        if canvas.node(&id).is_some() {
+            continue;
+        }
+        let rects = members
+            .iter()
+            .map(|node_id| {
+                working
+                    .node(node_id)
+                    .expect("desired members exist in the working canvas")
+                    .bounds
+            })
+            .collect::<Vec<_>>();
+        let min_x = rects
+            .iter()
+            .map(|rect| rect.x)
+            .fold(f64::INFINITY, f64::min);
+        let min_y = rects
+            .iter()
+            .map(|rect| rect.y)
+            .fold(f64::INFINITY, f64::min);
+        let max_x = rects
+            .iter()
+            .map(|rect| rect.x + rect.width)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let max_y = rects
+            .iter()
+            .map(|rect| rect.y + rect.height)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let z_index = members
+            .iter()
+            .filter_map(|node_id| working.node(node_id))
+            .map(|node| node.z_index)
+            .min()
+            .unwrap_or(0)
+            .saturating_sub(1);
+        create_groups.push(WorkflowNode {
+            id,
+            kind: NodeKind::Group,
+            title: act_title(story, &chapter_id, &act_id).unwrap_or_else(|| act_id.clone()),
+            bounds: Rect {
+                x: min_x - PROJECTION_GROUP_PADDING,
+                y: min_y - PROJECTION_GROUP_PADDING,
+                width: max_x - min_x + 2.0 * PROJECTION_GROUP_PADDING,
+                height: max_y - min_y + 2.0 * PROJECTION_GROUP_PADDING,
+            },
+            z_index,
+            ports: derive_ports(NodeKind::Group),
+            data: NodeData {
+                color: Some("#3b82f6".to_string()),
+                child_node_ids: Some(members),
+                metadata: Some(projection_group_metadata(story_id, &chapter_id, &act_id)),
+                ..NodeData::default()
+            },
+            story: None,
+            run: None,
+            run_dismissed: None,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+        });
+    }
+
+    let delete_groups = canvas
+        .nodes
+        .iter()
+        .filter(|node| {
+            let Some((owner_story, chapter_id, _)) = projection_group_owner(node) else {
+                return false;
+            };
+            owner_story == story_id
+                && chapter_scope.is_none_or(|scope| scope == chapter_id)
+                && !wanted.contains(&node.id)
+        })
+        .map(|node| node.id.clone())
+        .collect();
+    (create_groups, update_groups, delete_groups)
+}
+
 /// Plan with an explicit clock and ID mint. The closure is called only for new
-/// node and edge IDs; an idempotent sync calls it zero times.
+/// media and edge IDs. Group IDs are stable hashes, and an idempotent sync calls
+/// the closure zero times.
 pub fn plan(
     moka: &MokaFile,
     request: &ProjectionRequest,
@@ -1412,6 +1694,17 @@ pub fn plan(
         }
     }
 
+    let (create_groups, update_groups, delete_groups) = organize_groups(
+        story,
+        &request.story_id,
+        request.chapter_id.as_deref(),
+        canvas,
+        &working,
+        &desired,
+        now,
+        &mut warnings,
+    );
+
     let mut wanted_edges = Vec::new();
     let mut wanted_keys = HashSet::new();
     for item in &desired {
@@ -1523,10 +1816,13 @@ pub fn plan(
         },
         chapter_id: request.chapter_id.clone(),
         create_nodes,
+        create_groups,
         create_edges,
         update_nodes,
+        update_groups,
         mark_draft: draft_order.into_iter().map(|(_, draft)| draft).collect(),
         delete_edges,
+        delete_groups,
         warnings,
     })
 }
@@ -1564,6 +1860,60 @@ pub fn apply(
             "projection can only be applied to a canvas naming the same story",
         ));
     }
+    let validate_group = |node: &WorkflowNode| -> Result<(), ProjectionError> {
+        let Some((story_id, chapter_id, act_id)) = projection_group_owner(node) else {
+            return Err(ProjectionError::new(
+                "PROJECTION_GROUP_INVALID",
+                format!("group {} is not projection owned", node.id),
+            ));
+        };
+        if story_id != plan.story_id
+            || plan
+                .chapter_id
+                .as_deref()
+                .is_some_and(|scope| scope != chapter_id)
+            || node.id != projection_group_id(&story_id, &chapter_id, &act_id)
+        {
+            return Err(ProjectionError::new(
+                "PROJECTION_GROUP_INVALID",
+                format!(
+                    "group {} is outside this projection's ownership and scope",
+                    node.id
+                ),
+            ));
+        }
+        Ok(())
+    };
+    for group in &plan.create_groups {
+        validate_group(group)?;
+    }
+    for membership in &plan.update_groups {
+        if membership.child_node_ids.len() < 2 {
+            return Err(ProjectionError::new(
+                "PROJECTION_GROUP_INVALID",
+                "a projection group requires at least two members; delete it instead",
+            ));
+        }
+        let group = plan
+            .create_groups
+            .iter()
+            .find(|group| group.id == membership.group_id)
+            .or_else(|| canvas.node(&membership.group_id))
+            .ok_or_else(|| {
+                ProjectionError::new(
+                    "GROUP_INVALID",
+                    format!("group {} does not exist", membership.group_id),
+                )
+            })?;
+        validate_group(group)?;
+    }
+    for id in &plan.delete_groups {
+        let group = canvas.node(id).ok_or_else(|| {
+            ProjectionError::new("GROUP_INVALID", format!("group {id} does not exist"))
+        })?;
+        validate_group(group)?;
+    }
+
     let mut commands = Vec::new();
     if !plan.delete_edges.is_empty() {
         commands.push(DocumentCommand::RemoveEdges {
@@ -1571,8 +1921,25 @@ pub fn apply(
             edge_ids: plan.delete_edges.clone(),
         });
     }
+    if !plan.delete_groups.is_empty() {
+        // Removing only the group cards dissolves their memberships. Children
+        // (including orphaned production media) remain ordinary canvas nodes.
+        commands.push(DocumentCommand::RemoveNodes {
+            canvas_id: canvas_id.to_string(),
+            node_ids: plan.delete_groups.clone(),
+        });
+    }
     commands.extend(
         plan.create_nodes
+            .iter()
+            .cloned()
+            .map(|node| DocumentCommand::AddNode {
+                canvas_id: canvas_id.to_string(),
+                node,
+            }),
+    );
+    commands.extend(
+        plan.create_groups
             .iter()
             .cloned()
             .map(|node| DocumentCommand::AddNode {
@@ -1587,6 +1954,41 @@ pub fn apply(
             patch: update.patch,
         }
     }));
+    let draft_ids: HashSet<&str> = plan
+        .mark_draft
+        .iter()
+        .map(|draft| draft.id.as_str())
+        .collect();
+    let mut retained_take_sets: HashSet<(String, String)> = HashSet::new();
+    for node in &canvas.nodes {
+        if draft_ids.contains(node.id.as_str()) {
+            continue;
+        }
+        let link = plan
+            .update_nodes
+            .iter()
+            .find(|update| update.id == node.id)
+            .and_then(|update| update.patch.story.as_ref())
+            .or(node.story.as_ref());
+        if let Some(link) = link.filter(|link| link.mode == StoryLinkMode::Production) {
+            if let Some(set) = &link.take_set {
+                retained_take_sets.insert((target_key(&link.target), set.id.clone()));
+            }
+        }
+    }
+    for node in &plan.create_nodes {
+        if let Some(set) = node
+            .story
+            .as_ref()
+            .filter(|link| link.mode == StoryLinkMode::Production)
+            .and_then(|link| link.take_set.as_ref())
+        {
+            retained_take_sets.insert((
+                target_key(&node.story.as_ref().unwrap().target),
+                set.id.clone(),
+            ));
+        }
+    }
     for draft in &plan.mark_draft {
         let node = canvas.node(&draft.id).ok_or_else(|| {
             ProjectionError::new(
@@ -1601,6 +2003,15 @@ pub fn apply(
             )
         })?;
         link.mode = StoryLinkMode::Draft;
+        if link.take_set.as_ref().is_some_and(|set| {
+            !retained_take_sets.contains(&(target_key(&link.target), set.id.clone()))
+        }) {
+            // A draft may keep its place in a still-live take set. Once the
+            // final production part goes away, retaining only high-numbered
+            // draft parts would make the canvas fail the continuous-prefix
+            // invariant on every later projection.
+            link.take_set = None;
+        }
         commands.push(DocumentCommand::ProjectionPatch {
             canvas_id: canvas_id.to_string(),
             node_id: draft.id.clone(),
@@ -1610,6 +2021,13 @@ pub fn apply(
             },
         });
     }
+    commands.extend(plan.update_groups.iter().cloned().map(|membership| {
+        DocumentCommand::SetGroupMembership {
+            canvas_id: canvas_id.to_string(),
+            group_id: membership.group_id,
+            child_node_ids: membership.child_node_ids,
+        }
+    }));
     commands.extend(
         plan.create_edges
             .iter()
@@ -1664,7 +2082,11 @@ mod tests {
     }
 
     fn mint() -> impl FnMut() -> String {
-        let mut at = 0_usize;
+        mint_after(0)
+    }
+
+    fn mint_after(start: usize) -> impl FnMut() -> String {
+        let mut at = start;
         move || {
             at += 1;
             format!("minted-{at}")
@@ -1758,6 +2180,17 @@ mod tests {
         }
     }
 
+    fn act_video_target() -> StorySlotTarget {
+        StorySlotTarget::ActVideo {
+            chapter_id: "chapter-first".to_string(),
+            act_id: "act-1".to_string(),
+        }
+    }
+
+    fn act_group_id() -> String {
+        projection_group_id("story-1", "chapter-first", "act-1")
+    }
+
     fn created_targets(plan: &ProjectionPlan) -> HashSet<String> {
         plan.create_nodes
             .iter()
@@ -1819,6 +2252,10 @@ mod tests {
                 .as_ref()
                 .is_some_and(|set| set.part == 1)
         }));
+        assert_eq!(first.create_groups.len(), 1);
+        assert_eq!(first.create_groups[0].id, act_group_id());
+        assert_eq!(first.update_groups.len(), 1);
+        assert!(first.update_groups[0].child_node_ids.len() >= 2);
 
         let applied = apply(&moka, &canvas_id, &first).unwrap();
         let second = plan(
@@ -1830,6 +2267,11 @@ mod tests {
         )
         .unwrap();
         assert!(second.is_empty(), "{second:#?}");
+        let (restored, _) = apply_commands(&applied.next, &applied.inverse).unwrap();
+        assert_eq!(
+            restored, moka,
+            "creating media and its act group undoes exactly"
+        );
     }
 
     #[test]
@@ -1948,6 +2390,23 @@ mod tests {
         assert_eq!(parts.iter().map(|set| set.part).collect::<Vec<_>>(), [0, 1]);
         assert!(parts.iter().all(|set| set.expected_parts == 2));
         assert!(parts.iter().all(|set| set.id == parts[0].id));
+        let members = &plan.update_groups[0].child_node_ids;
+        for node in plan.create_nodes.iter().filter(|node| {
+            node.story
+                .as_ref()
+                .is_some_and(|link| link.take_set.is_some())
+        }) {
+            assert!(
+                members.contains(&node.id),
+                "take part {} is grouped",
+                node.id
+            );
+        }
+        assert!(plan
+            .create_nodes
+            .iter()
+            .filter(|node| node.kind == NodeKind::Audio)
+            .all(|node| !members.contains(&node.id)));
     }
 
     #[test]
@@ -2001,6 +2460,59 @@ mod tests {
                 );
             }
         }
+        let element_bottom = plan
+            .create_nodes
+            .iter()
+            .filter(|node| {
+                matches!(
+                    node.story.as_ref().unwrap().target,
+                    StorySlotTarget::Element { .. }
+                )
+            })
+            .map(|node| node.bounds.y + node.bounds.height)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let picture_top = plan
+            .create_nodes
+            .iter()
+            .filter(|node| {
+                node.kind != NodeKind::Audio
+                    && target_chapter(&node.story.as_ref().unwrap().target).is_some()
+            })
+            .map(|node| node.bounds.y)
+            .fold(f64::INFINITY, f64::min);
+        let sound_top = plan
+            .create_nodes
+            .iter()
+            .filter(|node| node.kind == NodeKind::Audio)
+            .map(|node| node.bounds.y)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            element_bottom <= picture_top,
+            "elements form the first band"
+        );
+        let picture_bottom = plan
+            .create_nodes
+            .iter()
+            .filter(|node| {
+                node.kind != NodeKind::Audio
+                    && target_chapter(&node.story.as_ref().unwrap().target).is_some()
+            })
+            .map(|node| node.bounds.y + node.bounds.height)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(picture_bottom <= sound_top, "sound follows every act group");
+
+        let group = &plan.create_groups[0];
+        let members = &plan.update_groups[0].child_node_ids;
+        for node in plan
+            .create_nodes
+            .iter()
+            .filter(|node| members.contains(&node.id))
+        {
+            assert!(node.bounds.x >= group.bounds.x);
+            assert!(node.bounds.y >= group.bounds.y);
+            assert!(node.bounds.x + node.bounds.width <= group.bounds.x + group.bounds.width);
+            assert!(node.bounds.y + node.bounds.height <= group.bounds.y + group.bounds.height);
+        }
     }
 
     #[test]
@@ -2043,6 +2555,266 @@ mod tests {
             canvas.node("late").unwrap().story.as_ref().unwrap().mode,
             StoryLinkMode::Draft
         );
+    }
+
+    #[test]
+    fn duplicate_act_target_is_not_a_legal_group_member() {
+        let mut moka = clean_fixture();
+        moka.canvas[0].nodes.extend([
+            linked_node(
+                "late-act",
+                NodeKind::Video,
+                act_video_target(),
+                "2026-01-02T00:00:00Z",
+            ),
+            linked_node(
+                "early-act",
+                NodeKind::Video,
+                act_video_target(),
+                "2026-01-01T00:00:00Z",
+            ),
+        ]);
+        let plan = plan(
+            &moka,
+            &request(&moka),
+            &snapshot(&moka),
+            &NOW.to_string(),
+            &mut mint(),
+        )
+        .unwrap();
+        assert!(plan.mark_draft.iter().any(|draft| draft.id == "late-act"));
+        let members = &plan.update_groups[0].child_node_ids;
+        assert!(members.iter().any(|id| id == "early-act"));
+        assert!(!members.iter().any(|id| id == "late-act"));
+        assert!(!plan.create_nodes.iter().any(|node| {
+            let link = node.story.as_ref().unwrap();
+            link.target == act_video_target()
+                && link.take_set.as_ref().is_some_and(|set| set.part == 0)
+        }));
+    }
+
+    #[test]
+    fn act_and_keyframe_changes_update_groups_and_undo_without_deleting_media() {
+        let moka = clean_fixture();
+        let first_plan = plan(
+            &moka,
+            &request(&moka),
+            &snapshot(&moka),
+            &NOW.to_string(),
+            &mut mint(),
+        )
+        .unwrap();
+        let first = apply(&moka, &moka.canvas[0].id.clone(), &first_plan).unwrap();
+        let group_id = act_group_id();
+        let original_members = first.next.canvas[0]
+            .groups
+            .iter()
+            .find(|group| group.group_id == group_id)
+            .unwrap()
+            .child_node_ids
+            .clone();
+        let original_geometry = first.next.canvas[0]
+            .nodes
+            .iter()
+            .filter(|node| node.kind != NodeKind::Group)
+            .map(|node| (node.id.clone(), node.bounds))
+            .collect::<HashMap<_, _>>();
+
+        let mut before_add = first.next;
+        let group = before_add.canvas[0].node_mut(&group_id).unwrap();
+        group.bounds = Rect {
+            x: -500.0,
+            y: -400.0,
+            width: 900.0,
+            height: 700.0,
+        };
+        group.run = Some(RunStamp {
+            digest: "group-run".to_string(),
+            at: NOW.to_string(),
+        });
+        group.run_dismissed = Some("group-dismissal".to_string());
+        let group_before = group.clone();
+        let mut added =
+            before_add.stories.as_mut().unwrap()[0].chapters[0].acts[0].keyframes[0].clone();
+        added.id = "frame-added".to_string();
+        added.title = "Added shot".to_string();
+        added.dialogue.clear();
+        added.voices = None;
+        added.video = StorySlot::default();
+        before_add.stories.as_mut().unwrap()[0].chapters[0].acts[0]
+            .keyframes
+            .push(added);
+
+        let second_plan = plan(
+            &before_add,
+            &request(&before_add),
+            &snapshot(&before_add),
+            &NOW.to_string(),
+            &mut mint_after(100),
+        )
+        .unwrap();
+        assert!(second_plan.create_groups.is_empty());
+        assert_eq!(second_plan.update_groups.len(), 1);
+        assert_eq!(
+            second_plan.update_groups[0].child_node_ids.len(),
+            original_members.len() + 2
+        );
+        let second = apply(&before_add, &before_add.canvas[0].id.clone(), &second_plan).unwrap();
+        let group_after = second.next.canvas[0].node(&group_id).unwrap();
+        assert_eq!(group_after.bounds, group_before.bounds);
+        assert_eq!(group_after.run, group_before.run);
+        assert_eq!(group_after.run_dismissed, group_before.run_dismissed);
+        for (id, bounds) in &original_geometry {
+            assert_eq!(second.next.canvas[0].node(id).unwrap().bounds, *bounds);
+        }
+        let (restored, _) = apply_commands(&second.next, &second.inverse).unwrap();
+        assert_eq!(restored, before_add, "a membership update undoes exactly");
+
+        let added_ids = second.next.canvas[0]
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.story.as_ref().is_some_and(|link| {
+                    matches!(&link.target, StorySlotTarget::Keyframe { keyframe_id, .. } | StorySlotTarget::KeyframeVideo { keyframe_id, .. } if keyframe_id == "frame-added")
+                })
+            })
+            .map(|node| node.id.clone())
+            .collect::<HashSet<_>>();
+        assert_eq!(added_ids.len(), 2);
+        let mut before_remove = second.next;
+        before_remove.stories.as_mut().unwrap()[0].chapters[0].acts[0]
+            .keyframes
+            .retain(|keyframe| keyframe.id != "frame-added");
+        let third_plan = plan(
+            &before_remove,
+            &request(&before_remove),
+            &snapshot(&before_remove),
+            &NOW.to_string(),
+            &mut mint_after(200),
+        )
+        .unwrap();
+        assert_eq!(third_plan.update_groups[0].child_node_ids, original_members);
+        assert!(third_plan
+            .mark_draft
+            .iter()
+            .all(|draft| added_ids.contains(&draft.id)));
+        let third = apply(
+            &before_remove,
+            &before_remove.canvas[0].id.clone(),
+            &third_plan,
+        )
+        .unwrap();
+        for id in &added_ids {
+            let node = third.next.canvas[0].node(id).unwrap();
+            assert_eq!(node.story.as_ref().unwrap().mode, StoryLinkMode::Draft);
+        }
+        let (restored, _) = apply_commands(&third.next, &third.inverse).unwrap();
+        assert_eq!(restored, before_remove);
+
+        let mut before_act_delete = third.next;
+        before_act_delete.stories.as_mut().unwrap()[0].chapters[0]
+            .acts
+            .clear();
+        let retained_ids = before_act_delete.canvas[0]
+            .nodes
+            .iter()
+            .filter(|node| node.id != group_id)
+            .map(|node| node.id.clone())
+            .collect::<HashSet<_>>();
+        let assets = before_act_delete.canvas[0]
+            .nodes
+            .iter()
+            .map(|node| (node.id.clone(), node.data.asset_id.clone()))
+            .collect::<HashMap<_, _>>();
+        let fourth_plan = plan(
+            &before_act_delete,
+            &request(&before_act_delete),
+            &snapshot(&before_act_delete),
+            &NOW.to_string(),
+            &mut mint_after(300),
+        )
+        .unwrap();
+        assert_eq!(fourth_plan.delete_groups, vec![group_id.clone()]);
+        assert!(fourth_plan.update_groups.is_empty());
+        let fourth = apply(
+            &before_act_delete,
+            &before_act_delete.canvas[0].id.clone(),
+            &fourth_plan,
+        )
+        .unwrap();
+        assert!(fourth.next.canvas[0].node(&group_id).is_none());
+        for id in retained_ids {
+            let node = fourth.next.canvas[0].node(&id).unwrap();
+            assert_eq!(node.data.asset_id, assets[&id]);
+        }
+        let (restored, _) = apply_commands(&fourth.next, &fourth.inverse).unwrap();
+        let mut normalized_restored = restored;
+        let mut normalized_before = before_act_delete;
+        // AddNode intentionally appends and has no insertion-index parameter.
+        // Compare every persisted value without mistaking that storage-order
+        // limitation for a lost or changed card.
+        normalized_restored.canvas[0]
+            .nodes
+            .sort_by(|one, other| one.id.cmp(&other.id));
+        normalized_before.canvas[0]
+            .nodes
+            .sort_by(|one, other| one.id.cmp(&other.id));
+        assert_eq!(
+            normalized_restored, normalized_before,
+            "deleting an act group restores every node and membership exactly"
+        );
+    }
+
+    #[test]
+    fn one_legal_act_member_dissolves_only_the_group_card() {
+        let moka = clean_fixture();
+        let first_plan = plan(
+            &moka,
+            &request(&moka),
+            &snapshot(&moka),
+            &NOW.to_string(),
+            &mut mint(),
+        )
+        .unwrap();
+        let first = apply(&moka, &moka.canvas[0].id.clone(), &first_plan).unwrap();
+        let mut before = first.next;
+        let act = &mut before.stories.as_mut().unwrap()[0].chapters[0].acts[0];
+        act.keyframes.clear();
+        act.video = StorySlot::default();
+        let retained_media = before.canvas[0]
+            .nodes
+            .iter()
+            .filter(|node| node.kind != NodeKind::Group)
+            .map(|node| node.id.clone())
+            .collect::<HashSet<_>>();
+        let second_plan = plan(
+            &before,
+            &request(&before),
+            &snapshot(&before),
+            &NOW.to_string(),
+            &mut mint_after(100),
+        )
+        .unwrap();
+        assert!(second_plan.create_groups.is_empty());
+        assert!(second_plan.update_groups.is_empty());
+        assert_eq!(second_plan.delete_groups, vec![act_group_id()]);
+        let second = apply(&before, &before.canvas[0].id.clone(), &second_plan).unwrap();
+        assert!(second.next.canvas[0].node(&act_group_id()).is_none());
+        assert!(retained_media
+            .iter()
+            .all(|id| second.next.canvas[0].node(id).is_some()));
+        let production_parts = second.next.canvas[0]
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.story.as_ref().is_some_and(|link| {
+                    link.mode == StoryLinkMode::Production && link.target == act_video_target()
+                })
+            })
+            .count();
+        assert_eq!(production_parts, 1);
+        let (restored, _) = apply_commands(&second.next, &second.inverse).unwrap();
+        assert_eq!(restored, before);
     }
 
     #[test]
@@ -2093,6 +2865,37 @@ mod tests {
             linked_node("inside", NodeKind::Image, inside_target, NOW),
             linked_node("outside", NodeKind::Video, outside_target, NOW),
         ]);
+        let outside_members = vec!["outside-a".to_string(), "outside-b".to_string()];
+        let user_members = vec!["user-a".to_string(), "user-b".to_string()];
+        for id in outside_members.iter().chain(user_members.iter()) {
+            let mut node = make_node(NodeKind::Text, id.clone(), 0.0, 0.0);
+            node.id = id.clone();
+            moka.canvas[0].nodes.push(node);
+        }
+        let mut outside_group = make_node(NodeKind::Group, "Outside act".to_string(), 0.0, 0.0);
+        outside_group.id = projection_group_id("story-1", "chapter-second", "outside");
+        outside_group.data.child_node_ids = Some(outside_members.clone());
+        outside_group.data.metadata = Some(projection_group_metadata(
+            "story-1",
+            "chapter-second",
+            "outside",
+        ));
+        let mut user_group = make_node(NodeKind::Group, "My group".to_string(), 0.0, 0.0);
+        user_group.id = "user-group".to_string();
+        user_group.data.child_node_ids = Some(user_members.clone());
+        let outside_group_before = outside_group.clone();
+        let user_group_before = user_group.clone();
+        moka.canvas[0].nodes.extend([outside_group, user_group]);
+        moka.canvas[0].groups.extend([
+            GroupMembership {
+                group_id: outside_group_before.id.clone(),
+                child_node_ids: outside_members,
+            },
+            GroupMembership {
+                group_id: user_group_before.id.clone(),
+                child_node_ids: user_members,
+            },
+        ]);
         moka.stories.as_mut().unwrap()[0].chapters[0].acts[0].keyframes[0].art_not_needed = true;
         let mut snapshot = snapshot(&moka);
         snapshot.chapter_id = Some("chapter-first".to_string());
@@ -2104,6 +2907,17 @@ mod tests {
             target_chapter(&node.story.as_ref().unwrap().target)
                 .is_none_or(|chapter| chapter == "chapter-first")
         }));
+        assert!(!plan.delete_groups.contains(&outside_group_before.id));
+        assert!(!plan.delete_groups.contains(&user_group_before.id));
+        let applied = apply(&moka, &moka.canvas[0].id.clone(), &plan).unwrap();
+        assert_eq!(
+            applied.next.canvas[0].node(&outside_group_before.id),
+            Some(&outside_group_before)
+        );
+        assert_eq!(
+            applied.next.canvas[0].node(&user_group_before.id),
+            Some(&user_group_before)
+        );
     }
 
     #[test]
@@ -2127,6 +2941,8 @@ mod tests {
         assert!(plan.create_nodes.iter().all(|node| {
             target_chapter(&node.story.as_ref().unwrap().target) != Some("chapter-first")
         }));
+        assert!(plan.create_groups.is_empty());
+        assert!(plan.update_groups.is_empty());
     }
 
     #[test]
@@ -2256,6 +3072,82 @@ mod tests {
                 matches!(&link.target, StorySlotTarget::Element { element_id, .. } if element_id == "element-partner")
             }) && node.data.asset_id.is_none()
         }));
+    }
+
+    #[test]
+    fn geometry_z_and_group_changes_do_not_rewrite_projection_or_digest() {
+        let moka = clean_fixture();
+        let first_plan = plan(
+            &moka,
+            &request(&moka),
+            &snapshot(&moka),
+            &NOW.to_string(),
+            &mut mint(),
+        )
+        .unwrap();
+        let first = apply(&moka, &moka.canvas[0].id.clone(), &first_plan).unwrap();
+        let mut before = first.next;
+        let hero = before.canvas[0]
+            .nodes
+            .iter_mut()
+            .find(|node| {
+                node.story
+                    .as_ref()
+                    .is_some_and(|link| link.target == hero_target())
+            })
+            .unwrap();
+        let digest = hero
+            .story
+            .as_ref()
+            .unwrap()
+            .projected_digest
+            .clone()
+            .unwrap();
+        hero.bounds = Rect {
+            x: 9123.0,
+            y: 4567.0,
+            width: 777.0,
+            height: 333.0,
+        };
+        hero.z_index = 404;
+        hero.run = Some(RunStamp {
+            digest: "keep".to_string(),
+            at: NOW.to_string(),
+        });
+        hero.run_dismissed = Some("keep-dismissed".to_string());
+        let hero_before = hero.clone();
+        let group = before.canvas[0].node_mut(&act_group_id()).unwrap();
+        group.bounds.x = -8000.0;
+        group.z_index = -300;
+        group.run = hero_before.run.clone();
+        group.run_dismissed = hero_before.run_dismissed.clone();
+        let group_before = group.clone();
+
+        let mut changed_request = request(&before);
+        changed_request.layout.origin_x = 5000.0;
+        changed_request.layout.origin_y = 6000.0;
+        changed_request.layout.column_pitch = 999.0;
+        let second = plan(
+            &before,
+            &changed_request,
+            &snapshot(&before),
+            &"2035-01-01T00:00:00Z".to_string(),
+            &mut || panic!("layout-only changes must not mint ids"),
+        )
+        .unwrap();
+        assert!(second.is_empty(), "{second:#?}");
+        let hero_after = before.canvas[0].node(&hero_before.id).unwrap();
+        assert_eq!(hero_after, &hero_before);
+        assert_eq!(
+            hero_after
+                .story
+                .as_ref()
+                .unwrap()
+                .projected_digest
+                .as_deref(),
+            Some(digest.as_str())
+        );
+        assert_eq!(before.canvas[0].node(&act_group_id()), Some(&group_before));
     }
 
     #[test]

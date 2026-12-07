@@ -685,6 +685,27 @@ describe("document commands", () => {
     ).toBe("CANVAS_REQUIRED");
   });
 
+  it("undoes a newly created group without dissolving its card twice", () => {
+    const moka = buildGoldenMokaFile();
+    const canvasId = moka.canvas[0].id;
+    const ids = goldenNodeIds();
+    const groupNode = createNode("group", { x: 0, y: 0 });
+    const grouped = apply(
+      moka,
+      { type: "addNode", canvasId, node: groupNode },
+      {
+        type: "setGroupMembership",
+        canvasId,
+        groupId: groupNode.id,
+        childNodeIds: [ids.text, ids.image],
+      },
+    );
+    expect(grouped.next.canvas[0].groups).toHaveLength(1);
+
+    const restored = apply(grouped.next, ...grouped.inverse).next;
+    expect(restored).toEqual(moka);
+  });
+
   it("dissolves groups that fall below two members", () => {
     const moka = buildGoldenMokaFile();
     const canvasId = moka.canvas[0].id;

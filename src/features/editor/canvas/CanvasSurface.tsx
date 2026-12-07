@@ -28,6 +28,8 @@ import { useModelStore } from "../../settings/modelStore";
 import { MASK_PORT, imageNodeTakesMask } from "../modelCapabilities";
 import { buildIssueIndex, buildResourceIndex } from "./mediaCards";
 import { storyLinkVisual, type NodeStoryVisual } from "./storyVisual";
+import { filterProductionCanvas } from "../panels/productionStages";
+import { useStoryProductionStore } from "../stores/storyProductionStore";
 
 /** How often words arriving from a run may redraw the scene, at the most. */
 const RUN_REDRAW_MS = 100;
@@ -201,15 +203,24 @@ export function CanvasSurface() {
         }
         const camera = editor.camera ?? canvas.viewport;
         const { moka, selfCheck } = useProjectStore.getState();
+        const filtered = moka
+          ? filterProductionCanvas(
+              moka,
+              canvas,
+              useStoryProductionStore.getState().views[canvas.id],
+            )
+          : null;
+        const sceneNodes = filtered?.nodes ?? canvas.nodes;
+        const sceneEdges = filtered?.edges ?? canvas.edges;
         const models = useModelStore.getState();
         const wornMasks = new Set(
-          canvas.edges
+          sceneEdges
             .filter((edge) => edge.target.portId === MASK_PORT)
             .map((edge) => edge.target.nodeId),
         );
         const maskHidden = new Set<NodeId>();
         const maskBlocked = new Set<NodeId>();
-        for (const node of canvas.nodes) {
+        for (const node of sceneNodes) {
           if (node.kind !== "image") continue;
           const takes = imageNodeTakesMask(node, models.view, models.protocols);
           if (!takes) maskBlocked.add(node.id);
@@ -217,7 +228,7 @@ export function CanvasSurface() {
         }
         const storyLinks = new Map<NodeId, NodeStoryVisual>();
         if (moka) {
-          for (const node of canvas.nodes) {
+          for (const node of sceneNodes) {
             const visual = storyLinkVisual(moka, node.story);
             if (visual) storyLinks.set(node.id, visual);
           }
@@ -225,8 +236,8 @@ export function CanvasSurface() {
         instance.render({
           canvasId: canvas.id,
           camera,
-          nodes: canvas.nodes,
-          edges: canvas.edges,
+          nodes: sceneNodes,
+          edges: sceneEdges,
           groups: canvas.groups,
           selection: editor.selection,
           hoveredNodeId: editor.hoveredNodeId,
@@ -258,12 +269,14 @@ export function CanvasSurface() {
       const unsubscribeRuns = useRunStore.subscribe(words.fire);
       const unsubscribeAppearance = useAppearance.subscribe(push);
       const unsubscribeModels = useModelStore.subscribe(push);
+      const unsubscribeProduction = useStoryProductionStore.subscribe(push);
       unsubscribe = () => {
         unsubscribeProject();
         unsubscribeEditor();
         unsubscribeRuns();
         unsubscribeAppearance();
         unsubscribeModels();
+        unsubscribeProduction();
         words.stop();
       };
       push();

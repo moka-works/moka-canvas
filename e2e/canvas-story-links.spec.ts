@@ -57,6 +57,9 @@ test("duplicates become drafts and cutting a selection with a script deletes not
 
     const surface = page.getByTestId("canvas-surface");
     await expect(surface).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("production-sync")).toBeEnabled({
+      timeout: 30_000,
+    });
     const box = await surface.boundingBox();
     expect(box).not.toBeNull();
     await expect(async () => {

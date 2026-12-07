@@ -33,7 +33,7 @@ import {
   useStoryJobStore,
   useStoryRun,
 } from "../../story/stores/storyJobStore";
-import { execute } from "../commands/execute";
+import { executeCanvasStoryEdit } from "../interactions/canvasStoryCommands";
 import { useProjectStore } from "../stores/projectStore";
 import {
   acceptCanvasBoardProposal,
@@ -220,9 +220,11 @@ function itemProblem(item: StoryJobRecord["items"][number]): string | null {
 export function ScriptStoryboard({
   story,
   jobs,
+  canvasId,
 }: {
   story: StoryDocument;
   jobs: StoryJobRecord[];
+  canvasId: string;
 }) {
   const { t } = useTranslation();
   const run = useStoryRun();
@@ -307,7 +309,8 @@ export function ScriptStoryboard({
     acceptingRef.current = true;
     setAccepting(true);
     try {
-      if (await acceptCanvasBoardProposal(proposal)) setProposal(null);
+      if (await acceptCanvasBoardProposal(proposal, canvasId))
+        setProposal(null);
     } finally {
       acceptingRef.current = false;
       setAccepting(false);
@@ -330,11 +333,11 @@ export function ScriptStoryboard({
     if (chapter === undefined) return;
     const acts = [...chapter.acts];
     acts.splice(at, 0, createAct(t("story:storyboard.newAct", { at: at + 1 })));
-    writeActs(story, chapter.id, acts);
+    writeActs(story, chapter.id, acts, canvasId);
   };
 
   const writeGranularity = (shotGranularity: StoryShotGranularity) => {
-    execute(i18n.t("story:history.storyboard"), [
+    executeCanvasStoryEdit(canvasId, i18n.t("story:history.storyboard"), [
       { type: "updateStoryGranularity", storyId: story.id, shotGranularity },
     ]);
   };
@@ -550,7 +553,7 @@ export function ScriptStoryboard({
                             <button
                               data-testid={`script-board-act-merge-${index}`}
                               onClick={() =>
-                                mergeActsAt(story, chapter.id, index)
+                                mergeActsAt(story, chapter.id, index, canvasId)
                               }
                               type="button"
                             >
@@ -559,7 +562,12 @@ export function ScriptStoryboard({
                             <button
                               data-testid={`script-board-act-transition-${index}`}
                               onClick={() =>
-                                addTransitionAt(story, chapter.id, index)
+                                addTransitionAt(
+                                  story,
+                                  chapter.id,
+                                  index,
+                                  canvasId,
+                                )
                               }
                               type="button"
                             >
@@ -574,6 +582,7 @@ export function ScriptStoryboard({
                       act={act}
                       chapter={chapter}
                       index={index}
+                      productionCanvasId={canvasId}
                       runs={actRuns(jobs, chapter.id, act.id)}
                       story={story}
                       videoBusy={busy.video}
@@ -599,6 +608,7 @@ export function ScriptStoryboard({
                       onPlan={() => void planActs(act.id)}
                       planDisabled={proposal !== null || boarding !== null}
                       planScope={t("editor:scriptPanel.actPlanOneScope")}
+                      productionCanvasId={canvasId}
                       runs={actRuns(jobs, chapter.id, act.id)}
                       story={story}
                       videoBusy={busy.video}

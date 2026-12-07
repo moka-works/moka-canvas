@@ -52,6 +52,7 @@ const TRANSITION_PREVIEW_WIDTH = 1024;
  */
 export function TransitionCard({
   story,
+  productionCanvasId,
   chapter,
   act,
   index,
@@ -59,6 +60,7 @@ export function TransitionCard({
   runs,
 }: {
   story: StoryDocument;
+  productionCanvasId?: string;
   chapter: StoryChapter;
   act: StoryAct;
   /** Which act of the chapter this is, counted from zero as the room counts. */
@@ -102,6 +104,7 @@ export function TransitionCard({
           ? { ...each, transition: { ...current, ...patch } }
           : each,
       ),
+      productionCanvasId,
     );
   };
 
@@ -119,6 +122,7 @@ export function TransitionCard({
         else next.videoModel = model;
         return next;
       }),
+      productionCanvasId,
     );
   };
 
@@ -193,6 +197,7 @@ export function TransitionCard({
       story,
       chapter.id,
       chapter.acts.filter((held) => held.id !== act.id),
+      productionCanvasId,
     );
 
   return (

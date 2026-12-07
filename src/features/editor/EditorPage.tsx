@@ -28,6 +28,7 @@ import { NodeMenu } from "./panels/NodeMenu";
 import { RightPanel } from "./panels/RightPanel";
 import { SidePanel } from "./panels/SidePanel";
 import { TopBar } from "./panels/TopBar";
+import { StoryStageBar } from "./panels/StoryStageBar";
 import { AssetDeleteDialog } from "./components/AssetDeleteDialog";
 import { AssetPickerModal } from "./components/AssetPickerModal";
 import { AssetPreviewDialog } from "./components/AssetPreviewDialog";
@@ -94,7 +95,10 @@ export function EditorPage() {
   const inFlight = useRunsInFlight();
   useEditorKeyboard();
   useExclusiveNarrowPanels();
-  useProductionStoryJobs(activeCanvas?.storyId ?? null);
+  useProductionStoryJobs(
+    activeCanvas?.id ?? null,
+    activeCanvas?.storyId ?? null,
+  );
 
   useEffect(() => {
     void useRunStore.getState().load();
@@ -257,6 +261,7 @@ export function EditorPage() {
         {announcement}
       </div>
       <TopBar onBack={requestClose} onExport={() => askAboutExport(false)} />
+      {activeCanvas && <StoryStageBar canvas={activeCanvas} />}
 
       <div
         className="editor-body"

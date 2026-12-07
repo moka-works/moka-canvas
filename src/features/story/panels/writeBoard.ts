@@ -1,5 +1,5 @@
 import { i18n } from "../../../shared/i18n";
-import { execute } from "../../editor/commands/execute";
+import { executeCanvasStoryEdit } from "../../editor/interactions/canvasStoryCommands";
 import {
   createAct,
   createTransitionAct,
@@ -24,8 +24,9 @@ export function writeActs(
   story: StoryDocument,
   chapterId: string,
   acts: StoryAct[],
+  canvasId?: string,
 ): void {
-  execute(i18n.t("story:history.storyboard"), [
+  executeCanvasStoryEdit(canvasId, i18n.t("story:history.storyboard"), [
     { type: "setStoryActs", storyId: story.id, chapterId, acts },
   ]);
 }
@@ -36,6 +37,7 @@ export function writeKeyframes(
   chapterId: string,
   act: StoryAct,
   keyframes: StoryKeyframe[],
+  canvasId?: string,
 ): void {
   const chapter = story.chapters.find((held) => held.id === chapterId);
   writeActs(
@@ -44,6 +46,7 @@ export function writeKeyframes(
     (chapter?.acts ?? []).map((held) =>
       held.id === act.id ? { ...held, keyframes } : held,
     ),
+    canvasId,
   );
 }
 
@@ -82,6 +85,7 @@ export function splitAct(
   chapterId: string,
   act: StoryAct,
   at: number,
+  canvasId?: string,
 ): void {
   const chapter = story.chapters.find((held) => held.id === chapterId);
   const index = chapter?.acts.indexOf(act) ?? -1;
@@ -118,7 +122,7 @@ export function splitAct(
   };
   const acts = [...chapter.acts];
   acts.splice(index, 1, head, tail);
-  writeActs(story, chapterId, acts);
+  writeActs(story, chapterId, acts, canvasId);
 }
 
 /**
@@ -136,6 +140,7 @@ export function mergeActsAt(
   story: StoryDocument,
   chapterId: string,
   at: number,
+  canvasId?: string,
 ): void {
   const chapter = story.chapters.find((held) => held.id === chapterId);
   const above = chapter?.acts[at - 1];
@@ -192,7 +197,7 @@ export function mergeActsAt(
   };
   const acts = [...chapter.acts];
   acts.splice(at - 1, 2, merged);
-  writeActs(story, chapterId, acts);
+  writeActs(story, chapterId, acts, canvasId);
 }
 
 /** A bridge added at the seam it was asked for. */
@@ -200,6 +205,7 @@ export function addTransitionAt(
   story: StoryDocument,
   chapterId: string,
   at: number,
+  canvasId?: string,
 ): void {
   const chapter = story.chapters.find((held) => held.id === chapterId);
   const above = chapter?.acts[at - 1];
@@ -216,5 +222,5 @@ export function addTransitionAt(
       i18n.t("story:storyboard.newTransition", { at: at + 1 }),
     ),
   );
-  writeActs(story, chapterId, acts);
+  writeActs(story, chapterId, acts, canvasId);
 }

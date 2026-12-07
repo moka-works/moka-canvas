@@ -81,6 +81,9 @@ pub async fn diff(
     let plan = current_plan(state, moka, args).await?;
     let changes = plan.create_nodes.len()
         + plan.create_edges.len()
+        + plan.create_groups.len()
+        + plan.update_groups.len()
+        + plan.delete_groups.len()
         + plan.update_nodes.len()
         + plan.mark_draft.len()
         + plan.delete_edges.len();

@@ -135,7 +135,13 @@ function messageOf(problem: unknown): string {
 }
 
 /** The complete C05 script flow, native to a production canvas. */
-export function ScriptPanel({ storyId }: { storyId: StoryId }) {
+export function ScriptPanel({
+  storyId,
+  canvasId,
+}: {
+  storyId: StoryId;
+  canvasId: string;
+}) {
   const { t } = useTranslation();
   const story = useProjectStore((state) =>
     state.moka?.stories?.find((held) => held.id === storyId),
@@ -273,7 +279,9 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
     if (proposal === null) return;
     setAccepting(true);
     try {
-      if (await acceptCanvasOutlineProposal(proposal)) setProposal(null);
+      if (await acceptCanvasOutlineProposal(proposal, canvasId)) {
+        setProposal(null);
+      }
     } finally {
       setAccepting(false);
     }
@@ -636,13 +644,13 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
         </div>
       </div>
       <div hidden={area !== "elements"} data-testid="script-elements-area-body">
-        <ScriptElements story={story} />
+        <ScriptElements canvasId={canvasId} story={story} />
       </div>
       <div
         hidden={area !== "storyboard"}
         data-testid="script-storyboard-area-body"
       >
-        <ScriptStoryboard jobs={jobs} story={story} />
+        <ScriptStoryboard canvasId={canvasId} jobs={jobs} story={story} />
       </div>
     </section>
   );

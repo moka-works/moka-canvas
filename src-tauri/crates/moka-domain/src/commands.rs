@@ -837,6 +837,35 @@ fn apply_one(
                     group_id: group_id.clone(),
                     child_node_ids: child_node_ids.clone(),
                 });
+                if previous.is_empty() {
+                    // There was a group card but no membership. `SetGroupMembership([])`
+                    // would dissolve that card instead of restoring it, and also
+                    // breaks the inverse of AddNode + SetGroupMembership. Remove
+                    // the new membership with the card, then put back the exact
+                    // original card (and any incident edges) instead.
+                    inverse.push(DocumentCommand::RemoveNodes {
+                        canvas_id: canvas_id.clone(),
+                        node_ids: vec![group_id.clone()],
+                    });
+                    inverse.push(DocumentCommand::AddNode {
+                        canvas_id: canvas_id.clone(),
+                        node: group_node.clone(),
+                    });
+                    for edge in &canvas.edges {
+                        if edge.source.node_id == *group_id || edge.target.node_id == *group_id {
+                            inverse.push(DocumentCommand::AddEdge {
+                                canvas_id: canvas_id.clone(),
+                                edge: edge.clone(),
+                            });
+                        }
+                    }
+                } else {
+                    inverse.push(DocumentCommand::SetGroupMembership {
+                        canvas_id: canvas_id.clone(),
+                        group_id: group_id.clone(),
+                        child_node_ids: previous,
+                    });
+                }
             } else {
                 // Dissolve: drop the group node and its incident edges.
                 inverse.push(DocumentCommand::AddNode {
@@ -855,12 +884,14 @@ fn apply_one(
                 canvas_mut.edges.retain(|edge| {
                     edge.source.node_id != *group_id && edge.target.node_id != *group_id
                 });
+                if !previous.is_empty() {
+                    inverse.push(DocumentCommand::SetGroupMembership {
+                        canvas_id: canvas_id.clone(),
+                        group_id: group_id.clone(),
+                        child_node_ids: previous,
+                    });
+                }
             }
-            inverse.push(DocumentCommand::SetGroupMembership {
-                canvas_id: canvas_id.clone(),
-                group_id: group_id.clone(),
-                child_node_ids: previous,
-            });
 
             sync_group_node_data(canvas_mut);
             Ok((next, inverse))

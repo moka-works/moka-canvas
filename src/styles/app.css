@@ -1814,6 +1814,131 @@ button.room-choice:hover .room-choice-arrow,
   color: var(--danger);
 }
 
+.production-bar {
+  background: var(--surface-glass);
+  border-bottom: 1px solid var(--stroke);
+  display: grid;
+  gap: 6px;
+  padding: 6px 12px;
+  position: relative;
+  z-index: 12;
+}
+
+.production-stage-row,
+.production-stages,
+.production-filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.production-stage-row {
+  justify-content: space-between;
+}
+
+.production-stages {
+  flex: 1;
+}
+
+.production-stage-item {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.production-stage-item > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.production-stage-item button {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 7px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+
+.production-stage-item small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.production-stage-item small.has-missing {
+  color: var(--coral);
+}
+
+.production-stage-item button.is-active small {
+  color: inherit;
+}
+
+.production-filters label {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.production-filters select {
+  min-height: 30px;
+  width: min(260px, 45vw);
+}
+
+.production-diff,
+.production-error {
+  border-top: 1px solid var(--stroke);
+  padding-top: 5px;
+}
+
+.production-diff-body {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 8px;
+  margin-top: 5px;
+  max-height: 45vh;
+  overflow: auto;
+  padding: 10px;
+}
+
+.production-diff-body p {
+  margin: 0;
+}
+
+.production-diff-list {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.production-diff-list pre,
+.production-diff-warnings pre,
+.production-error pre {
+  margin: 4px 0 0;
+  max-height: 180px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.production-error pre,
+.production-diff-warnings pre {
+  color: var(--coral);
+}
+
+.story-act.is-story-selected,
+.story-kf-row.is-story-selected {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.story-card-select {
+  font-size: 11px;
+  min-height: 26px;
+  white-space: nowrap;
+}
+
 .editor-body {
   display: flex;
   flex: 1;

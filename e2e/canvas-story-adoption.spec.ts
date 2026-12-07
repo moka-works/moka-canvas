@@ -67,6 +67,9 @@ test("a linked card adopts through the real menu and undoes in one step", async 
 
     const surface = page.getByTestId("canvas-surface");
     await expect(surface).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("production-sync")).toBeEnabled({
+      timeout: 30_000,
+    });
     const box = await surface.boundingBox();
     expect(box).not.toBeNull();
     await expect(async () => {

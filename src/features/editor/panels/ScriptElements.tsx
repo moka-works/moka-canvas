@@ -31,6 +31,10 @@ import {
   useStoryWavesAsk,
 } from "../../story/stores/storyJobStore";
 import { usePromptRewrite } from "../../story/steps/usePromptRewrite";
+import {
+  trackElementExtractionForProjection,
+  trackStoryJobsForProjection,
+} from "../interactions/storyProjection";
 import { execute } from "../commands/execute";
 import { useProjectStore } from "../stores/projectStore";
 import {
@@ -43,7 +47,13 @@ import {
 const KINDS: StoryElementKind[] = ["character", "scene", "prop"];
 
 /** The canvas's native element and asset preparation area. */
-export function ScriptElements({ story }: { story: StoryDocument }) {
+export function ScriptElements({
+  story,
+  canvasId,
+}: {
+  story: StoryDocument;
+  canvasId: string;
+}) {
   const { t } = useTranslation();
   const jobs = useStoryJobs(story.id);
   const extraction = useStoryJobStore((state) => state.elementRun);
@@ -116,6 +126,7 @@ export function ScriptElements({ story }: { story: StoryDocument }) {
 
   const begin = () => {
     setAsking(false);
+    trackElementExtractionForProjection(canvasId, story.id);
     void useStoryJobStore.getState().extractElements(story);
   };
   const confirmArt = async () => {
@@ -126,7 +137,8 @@ export function ScriptElements({ story }: { story: StoryDocument }) {
       ? await preparePrompts(story, "elementArt", confirmed.waves)
       : confirmed.waves;
     if (prepared.length === 0) return;
-    await run(story.id, "elementArt", prepared);
+    const jobIds = await run(story.id, "elementArt", prepared);
+    trackStoryJobsForProjection(canvasId, story.id, jobIds);
   };
 
   return (

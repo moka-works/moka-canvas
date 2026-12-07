@@ -28,7 +28,11 @@ import {
   SHOT_SIZE_LABELS,
 } from "../../../shared/domain/constants";
 import { i18n } from "../../../shared/i18n";
-import { execute } from "../../editor/commands/execute";
+import {
+  executeCanvasStoryEdit,
+  selectStoryboardCards,
+} from "../../editor/interactions/canvasStoryCommands";
+import { useEditorStore } from "../../editor/stores/editorStore";
 import { useProjectStore } from "../../editor/stores/projectStore";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MoreMenu } from "../components/MoreMenu";
@@ -127,6 +131,7 @@ const ASK_PLACE_LABELS: Record<StoryAskPlace, string> = {
  */
 export function ActCard({
   story,
+  productionCanvasId,
   chapterId,
   act,
   index,
@@ -146,6 +151,8 @@ export function ActCard({
   planDisabled = false,
 }: {
   story: StoryDocument;
+  /** Set only by the native canvas board; StoryPage leaves external diffs alone. */
+  productionCanvasId?: string;
   chapterId: string;
   act: StoryAct;
   /** Which act of the chapter this is, counted from zero as the room counts. */
@@ -179,10 +186,23 @@ export function ActCard({
   runs: ActRun[];
 }) {
   const { t } = useTranslation();
+  const canvasSelection = useEditorStore((state) => state.selection.nodeIds);
   const run = useStoryRun();
   const runWaves = useStoryWavesRun();
   const runArt = useStoryWavesAsk();
   const moka = useProjectStore((state) => state.moka);
+  const actSelected =
+    productionCanvasId !== undefined &&
+    (moka?.canvas
+      .find((canvas) => canvas.id === productionCanvasId)
+      ?.nodes.some(
+        (node) =>
+          canvasSelection.includes(node.id) &&
+          node.story?.storyId === story.id &&
+          "actId" in node.story.target &&
+          node.story.target.actId === act.id,
+      ) ??
+      false);
   const models = useModelStore((state) => state.view);
   // Whether this act is folded down to its head, which is how a long board is
   // read act by act without the height of every table. A place on the page,
@@ -339,7 +359,7 @@ export function ActCard({
   );
 
   const write = (patch: StoryActPatch) =>
-    writeAct(story, chapterId, act, patch);
+    writeAct(story, chapterId, act, patch, productionCanvasId);
   // An act found to be in the wrong place is moved, and everything it is made
   // of — its shots, its frames, its clip — travels with it, since the write
   // says where the acts stand rather than what they hold.
@@ -348,7 +368,7 @@ export function ActCard({
     const acts = chapter?.acts ?? [];
     const to = index + by;
     if (to < 0 || to >= acts.length) return;
-    writeActs(story, chapterId, moved(acts, index, to));
+    writeActs(story, chapterId, moved(acts, index, to), productionCanvasId);
   };
   const removeAct = () => {
     const chapter = story.chapters.find((held) => held.id === chapterId);
@@ -356,6 +376,7 @@ export function ActCard({
       story,
       chapterId,
       (chapter?.acts ?? []).filter((held) => held.id !== act.id),
+      productionCanvasId,
     );
   };
 
@@ -467,15 +488,19 @@ export function ActCard({
 
   /** Records this act's own way of filming, which the other acts do not share. */
   const writeGranularity = (next: StoryShotGranularity) => {
-    execute(i18n.t("story:history.storyboard"), [
-      {
-        type: "updateActGranularity",
-        storyId: story.id,
-        chapterId,
-        actId: act.id,
-        shotGranularity: next,
-      },
-    ]);
+    executeCanvasStoryEdit(
+      productionCanvasId,
+      i18n.t("story:history.storyboard"),
+      [
+        {
+          type: "updateActGranularity",
+          storyId: story.id,
+          chapterId,
+          actId: act.id,
+          shotGranularity: next,
+        },
+      ],
+    );
   };
 
   const chooseGranularity = (next: StoryShotGranularity) => {
@@ -507,20 +532,24 @@ export function ActCard({
         : element.kind === "scene"
           ? { sceneId: element.id }
           : { propIds: [...act.propIds, element.id] };
-    const done = execute(i18n.t("story:history.newReference"), [
-      {
-        type: "setStoryElements",
-        storyId: story.id,
-        elements: [...story.elements, element],
-      },
-      {
-        type: "updateStoryAct",
-        storyId: story.id,
-        chapterId,
-        actId: act.id,
-        patch: cast,
-      },
-    ]);
+    const done = executeCanvasStoryEdit(
+      productionCanvasId,
+      i18n.t("story:history.newReference"),
+      [
+        {
+          type: "setStoryElements",
+          storyId: story.id,
+          elements: [...story.elements, element],
+        },
+        {
+          type: "updateStoryAct",
+          storyId: story.id,
+          chapterId,
+          actId: act.id,
+          patch: cast,
+        },
+      ],
+    );
     if (done === null) return;
     setInspectingId(element.id);
     // The ask is planned from the document the element was just written into.
@@ -572,7 +601,10 @@ export function ActCard({
   };
 
   return (
-    <li className="story-act" data-testid={`story-act-${index}`}>
+    <li
+      className={`story-act${actSelected ? " is-story-selected" : ""}`}
+      data-testid={`story-act-${index}`}
+    >
       <div className="story-act-head">
         <button
           aria-expanded={!folded}
@@ -597,6 +629,16 @@ export function ActCard({
         <span className="story-act-index">
           {t("story:storyboard.actIndex", { index: index + 1 })}
         </span>
+        {productionCanvasId !== undefined && (
+          <button
+            className="link story-card-select"
+            data-testid={`story-act-select-${index}`}
+            onClick={() => selectStoryboardCards(productionCanvasId, act.id)}
+            type="button"
+          >
+            {t("editor:production.selectActCards")}
+          </button>
+        )}
         <input
           aria-label={t("story:storyboard.actTitle")}
           className="story-act-title"
@@ -897,6 +939,7 @@ export function ActCard({
             chapterId={chapterId}
             driftedFrames={driftedFrames}
             guesses={guesses}
+            productionCanvasId={productionCanvasId}
             story={story}
           />
 
@@ -1510,8 +1553,9 @@ function writeAct(
   chapterId: string,
   act: StoryAct,
   patch: StoryActPatch,
+  canvasId?: string,
 ): void {
-  execute(i18n.t("story:history.storyboard"), [
+  executeCanvasStoryEdit(canvasId, i18n.t("story:history.storyboard"), [
     {
       type: "updateStoryAct",
       storyId: story.id,
