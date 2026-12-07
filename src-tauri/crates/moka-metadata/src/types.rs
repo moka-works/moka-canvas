@@ -365,12 +365,24 @@ impl Default for MusicPreferences {
 #[serde(rename_all = "camelCase", default)]
 pub struct StoryPreferences {
     pub split_chars: u32,
+    /// Defaults copied into a story's brief when a production canvas is created.
+    /// The container-level serde default keeps older configurations readable.
+    pub total_duration_ms: u32,
+    pub chapter_ms: u32,
+    pub aspect: String,
+    pub genre: String,
+    pub style: String,
 }
 
 impl Default for StoryPreferences {
     fn default() -> Self {
         Self {
             split_chars: 500_000,
+            total_duration_ms: 120_000,
+            chapter_ms: 60_000,
+            aspect: "16:9".to_string(),
+            genre: String::new(),
+            style: String::new(),
         }
     }
 }
@@ -1071,6 +1083,11 @@ mod tests {
         assert!(!preferences.music.watermark);
         assert_eq!(preferences.reasoning_effort, "auto");
         assert_eq!(preferences.story.split_chars, 500_000);
+        assert_eq!(preferences.story.total_duration_ms, 120_000);
+        assert_eq!(preferences.story.chapter_ms, 60_000);
+        assert_eq!(preferences.story.aspect, "16:9");
+        assert_eq!(preferences.story.genre, "");
+        assert_eq!(preferences.story.style, "");
     }
 
     #[test]

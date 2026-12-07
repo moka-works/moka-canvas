@@ -197,6 +197,8 @@
     "menu": "Canvas tree menu",
     "newHere": "New here",
     "newCanvas": "New canvas",
+    "newShortDrama": "New short drama",
+    "shortDramaName": "Short drama {{n}}",
     "newFolder": "New folder",
     "thisFolder": "This folder",
     "deleteMovesOne": "Delete (moves 1 canvas up)",
@@ -208,6 +210,7 @@
     "thisFile": "This file",
     "selectCardsUsingIt": "Select the cards using it",
     "newCanvasTopLevel": "New canvas at the top level",
+    "newShortDramaTopLevel": "New short drama at the top level",
     "newFolderTopLevel": "New folder at the top level",
     "addCanvas": "+ Canvas",
     "addFolder": "+ Folder",
@@ -567,6 +570,26 @@
       "close": "Close shortcuts"
     }
   },
+  "shortDrama": {
+    "title": "New short drama",
+    "name": "Name",
+    "idea": "Idea / premise",
+    "ideaPlaceholder": "What is this short drama about?",
+    "defaultsHint": "Creates a linked canvas and script without calling a model. Duration, aspect, genre and style start from your story preferences; you can edit them in the script panel.",
+    "create": "Create short drama"
+  },
+  "scriptPanel": {
+    "title": "Script",
+    "empty": "No episodes yet. Write the idea and brief here; nothing is generated automatically.",
+    "name": "Story name",
+    "idea": "Idea / premise",
+    "totalDuration": "Total duration (minutes)",
+    "chapterDuration": "Episode duration (minutes)",
+    "aspect": "Aspect ratio",
+    "genre": "Genre",
+    "style": "Visual style",
+    "missing": "This script points at a story that is not in the project."
+  },
   "promptPanel": {
     "aria": "Generation panel for {{name}}",
     "sections": "Panel sections",
@@ -870,6 +893,7 @@
   "history": {
     "editProject": "Edit project details",
     "addCanvas": "Add canvas",
+    "createShortDrama": "New short drama",
     "addFolder": "Add folder",
     "renameCanvas": "Rename canvas",
     "renameFolder": "Rename folder",

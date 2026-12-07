@@ -79,6 +79,7 @@ import {
 } from "../interactions/actions";
 import { canvasNodesUsing } from "./canvasAssets";
 import { ExtensionSection } from "./ExtensionSection";
+import { ScriptPanel } from "./ScriptPanel";
 import {
   AssetFileSection,
   AssetNoteSection,
@@ -926,6 +927,12 @@ function NodeInspector({
           {Math.round(node.bounds.width)}×{Math.round(node.bounds.height)}
         </span>
       </div>
+      {node.kind === "script" && (
+        <ScriptPanel
+          key={node.id}
+          storyId={(node.data as { storyId?: string }).storyId ?? ""}
+        />
+      )}
       <PortsSection canvas={canvas} node={node} />
       {node.kind === "text" && <TextSection node={node} />}
       {node.kind === "operation" && <OperationSection node={node} />}
@@ -944,7 +951,7 @@ function NodeInspector({
       <GenerationSection node={node} />
       <MediaAssetSection node={node} />
       <ShelfSection canvas={canvas} node={node} />
-      <RunSection canvas={canvas} node={node} />
+      {node.kind !== "script" && <RunSection canvas={canvas} node={node} />}
       <JsonSection node={node} />
     </>
   );

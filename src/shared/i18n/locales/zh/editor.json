@@ -197,6 +197,8 @@
     "menu": "画布树菜单",
     "newHere": "在此新建",
     "newCanvas": "新建画布",
+    "newShortDrama": "新建短剧",
+    "shortDramaName": "短剧 {{n}}",
     "newFolder": "新建文件夹",
     "thisFolder": "此文件夹",
     "deleteMovesOne": "删除（将 1 个画布上移）",
@@ -208,6 +210,7 @@
     "thisFile": "此文件",
     "selectCardsUsingIt": "选中使用它的卡片",
     "newCanvasTopLevel": "在顶层新建画布",
+    "newShortDramaTopLevel": "在顶层新建短剧",
     "newFolderTopLevel": "在顶层新建文件夹",
     "addCanvas": "+ 画布",
     "addFolder": "+ 文件夹",
@@ -567,6 +570,26 @@
       "close": "关闭快捷键"
     }
   },
+  "shortDrama": {
+    "title": "新建短剧",
+    "name": "名称",
+    "idea": "创意 / 原稿",
+    "ideaPlaceholder": "这部短剧想讲什么？",
+    "defaultsHint": "创建关联画布与剧本，不调用模型。时长、画幅、类型与风格沿用故事偏好，之后可在剧本面板修改。",
+    "create": "创建短剧"
+  },
+  "scriptPanel": {
+    "title": "剧本",
+    "empty": "还没有分集。可直接编写创意与 brief；这里不会自动生成内容。",
+    "name": "故事名称",
+    "idea": "创意 / 原稿",
+    "totalDuration": "总时长（分钟）",
+    "chapterDuration": "单集时长（分钟）",
+    "aspect": "画幅",
+    "genre": "类型",
+    "style": "视觉风格",
+    "missing": "此剧本指向的故事已不在项目中。"
+  },
   "promptPanel": {
     "aria": "{{name}} 的生成面板",
     "sections": "面板分区",
@@ -870,6 +893,7 @@
   "history": {
     "editProject": "编辑项目信息",
     "addCanvas": "新建画布",
+    "createShortDrama": "新建短剧",
     "addFolder": "新建文件夹",
     "renameCanvas": "重命名画布",
     "renameFolder": "重命名文件夹",

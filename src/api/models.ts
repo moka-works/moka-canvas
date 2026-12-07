@@ -1,4 +1,4 @@
-import type { Capability, ModelScene } from "../shared/domain";
+import type { Capability, ModelScene, StoryAspect } from "../shared/domain";
 import { http } from "./client";
 
 /**
@@ -129,6 +129,12 @@ export interface MusicPreferences {
  */
 export interface StoryPreferences {
   splitChars: number;
+  /** Optional while reading a configuration written before story defaults existed. */
+  totalDurationMs?: number;
+  chapterMs?: number;
+  aspect?: StoryAspect;
+  genre?: string;
+  style?: string;
 }
 
 /** Global generation defaults; a node's own parameters override these. */

@@ -18,6 +18,7 @@ import {
   resolveInputPick,
   selectNodeWithMembers,
 } from "../interactions/actions";
+import { openScriptNode } from "../interactions/script";
 import { useAppearance } from "../stores/appearance";
 import { useEditorStore, type ContextMenuTarget } from "../stores/editorStore";
 import { openDirector } from "../../director/stores/directorStore";
@@ -70,6 +71,8 @@ function createCallbacks(host: () => HTMLElement | null): ControllerCallbacks {
       const editor = useEditorStore.getState();
       if (node?.kind === "text") {
         editor.startEditingText(nodeId);
+      } else if (node?.kind === "script") {
+        openScriptNode(nodeId);
       } else if (node?.kind === "director") {
         openDirector(nodeId);
       } else {

@@ -1435,6 +1435,7 @@ mod tests {
         let whole_manuscript_in_one_ask = Preferences {
             story: StoryPreferences {
                 split_chars: 500_000,
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -1443,6 +1444,7 @@ mod tests {
         let split_finer_than_a_line = Preferences {
             story: StoryPreferences {
                 split_chars: MIN_STORY_CHARS - 1,
+                ..Default::default()
             },
             ..Default::default()
         };

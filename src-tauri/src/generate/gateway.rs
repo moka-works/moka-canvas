@@ -1001,7 +1001,10 @@ mod tests {
                 format: "wav".into(),
                 watermark: true,
             },
-            story: crate::metadata::StoryPreferences { split_chars: 6_000 },
+            story: crate::metadata::StoryPreferences {
+                split_chars: 6_000,
+                ..Default::default()
+            },
         }
     }
 

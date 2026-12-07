@@ -5,6 +5,7 @@ import {
   buildGoldenMokaFile,
   goldenNodeIds,
 } from "../../../shared/domain/fixtures";
+import { createScriptNode, createStory } from "../../../shared/domain";
 import { useHistoryStore } from "../stores/historyStore";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
@@ -109,6 +110,39 @@ describe("useEditorKeyboard temporary tool", () => {
     press(" ", "keyup");
     expect(useEditorStore.getState().temporaryTool).toBeNull();
     useEditorStore.getState().setTool("select");
+  });
+});
+
+describe("useEditorKeyboard script", () => {
+  it("opens the selected script in the inspector with Enter", () => {
+    const moka = buildGoldenMokaFile();
+    const story = createStory("Night Train");
+    const script = createScriptNode(story.id, { x: 0, y: 0 });
+    moka.stories = [story];
+    moka.canvas[0] = {
+      ...moka.canvas[0],
+      storyId: story.id,
+      nodes: [script],
+    };
+    useProjectStore.getState().hydrate({
+      root: "/tmp/moka-test",
+      moka,
+      selfCheck: { ok: true, issues: [] },
+      selfCheckVerified: true,
+    });
+    useEditorStore.getState().setSelection({
+      nodeIds: [script.id],
+      edgeIds: [],
+    });
+    useEditorStore.getState().setSidePanelTab("assistant");
+    renderHook(() => useEditorKeyboard());
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+
+    expect(useEditorStore.getState().sidePanelTab).toBe("inspector");
+    expect(useEditorStore.getState().selection.nodeIds).toEqual([script.id]);
+    expect(useEditorStore.getState().renaming).toBeNull();
+    expect(useEditorStore.getState().promptPanel).toBeNull();
   });
 });
 

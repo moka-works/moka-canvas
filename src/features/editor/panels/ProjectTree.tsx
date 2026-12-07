@@ -43,6 +43,7 @@ import {
   type DragKind,
   type DropEdge,
 } from "../interactions/canvasTree";
+import { NewShortDramaDialog } from "../components/NewShortDramaDialog";
 import { FormatDropsDialog } from "../launcher/FormatDropsDialog";
 import { useAppStore } from "../stores/appStore";
 import { useEditorStore } from "../stores/editorStore";
@@ -650,6 +651,9 @@ export function ProjectTree() {
   const activeCanvasId = useProjectStore((state) => state.activeCanvasId);
   const formatReport = useProjectStore((state) => state.formatReport);
   const [showFormatReport, setShowFormatReport] = useState(false);
+  const [newShortDrama, setNewShortDrama] = useState<{
+    folderId: FolderId | null;
+  } | null>(null);
   // Watched rather than read when asked, so the tree stops offering a board at
   // the moment a deployment's ceiling says it has enough.
   const ceiling = useAppStore(
@@ -819,11 +823,17 @@ export function ProjectTree() {
   const newHere = (parentId: FolderId | null): MenuItem[] => {
     const offers: MenuItem[] = [];
     if (moka && !atCanvasLimit(moka, ceiling)) {
-      offers.push({
-        title: t("editor:tree.newHere"),
-        label: t("editor:tree.newCanvas"),
-        action: () => createCanvas(parentId),
-      });
+      offers.push(
+        {
+          title: t("editor:tree.newHere"),
+          label: t("editor:tree.newCanvas"),
+          action: () => createCanvas(parentId),
+        },
+        {
+          label: t("editor:tree.newShortDrama"),
+          action: () => setNewShortDrama({ folderId: parentId }),
+        },
+      );
     }
     offers.push({
       title: offers.length === 0 ? t("editor:tree.newHere") : undefined,
@@ -986,6 +996,19 @@ export function ProjectTree() {
             {t("editor:tree.addCanvas")}
           </button>
           <button
+            aria-label={t("editor:tree.newShortDrama")}
+            disabled={atCanvasLimit(moka, ceiling)}
+            onClick={() => setNewShortDrama({ folderId: null })}
+            title={
+              atCanvasLimit(moka, ceiling)
+                ? t("editor:tree.canvasCeiling", { count: ceiling })
+                : t("editor:tree.newShortDramaTopLevel")
+            }
+            type="button"
+          >
+            {t("editor:tree.newShortDrama")}
+          </button>
+          <button
             aria-label={t("editor:tree.newFolderTopLevel")}
             onClick={() => createFolderIn(null)}
             type="button"
@@ -1026,6 +1049,12 @@ export function ProjectTree() {
           onDone={() => setMenu(null)}
           x={menu.x}
           y={menu.y}
+        />
+      )}
+      {newShortDrama && (
+        <NewShortDramaDialog
+          folderId={newShortDrama.folderId}
+          onClose={() => setNewShortDrama(null)}
         />
       )}
       {showFormatReport && (

@@ -37,7 +37,10 @@ import { i18n } from "../../../shared/i18n";
  * does not stop one; but its answer lands somewhere the reader has just stopped
  * looking, which is worth a word.
  */
-export function openCanvas(canvasId: CanvasId): void {
+export function openCanvas(
+  canvasId: CanvasId,
+  options?: { historyBoundary?: boolean },
+): void {
   const project = useProjectStore.getState();
   const moka = project.moka;
   if (!moka) return;
@@ -52,7 +55,9 @@ export function openCanvas(canvasId: CanvasId): void {
     (canvas) => canvas.id === project.activeCanvasId,
   );
   project.switchCanvas(canvasId);
-  historyBoundary(i18n.t("editor:history.switchTo", { name: target.name }));
+  if (options?.historyBoundary !== false) {
+    historyBoundary(i18n.t("editor:history.switchTo", { name: target.name }));
+  }
   if (going > 0 && left) {
     useAppStore.getState().pushToast(
       "info",

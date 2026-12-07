@@ -16,9 +16,11 @@ import {
 } from "../../../shared/domain/fixtures";
 import { resetUiPrefs } from "../../../shared/prefs/prefsData";
 import { SidePanel } from "./SidePanel";
+import { CanvasTabs } from "./CanvasTabs";
+import { InspectorPanel } from "./InspectorPanel";
 import { useAppStore } from "../stores/appStore";
 import { useEditorStore } from "../stores/editorStore";
-import { undo } from "../commands/execute";
+import { redo, undo } from "../commands/execute";
 import { useHistoryStore } from "../stores/historyStore";
 import { useOpenCanvases } from "../stores/openCanvases";
 import { useProjectStore } from "../stores/projectStore";
@@ -192,6 +194,77 @@ describe("the canvas tree", () => {
     expect(
       folders.some((f) => f.name === "Folder 2" && f.parentId === drafts?.id),
     ).toBe(true);
+  });
+
+  it("creates a short drama through the tree and undoes both documents once", () => {
+    const moka = buildGoldenMokaFile();
+    const storiesBefore = moka.stories?.length ?? 0;
+    useProjectStore.getState().hydrate({
+      moka,
+      root: "/tmp/moka-short-drama-tree-test",
+      selfCheck: { ok: true, issues: [] },
+      selfCheckVerified: true,
+    });
+    render(
+      <>
+        <SidePanel />
+        <CanvasTabs />
+        <InspectorPanel />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New short drama" }));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Night Train" },
+    });
+    fireEvent.change(screen.getByLabelText("Idea / premise"), {
+      target: { value: "A missing passenger" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create short drama" }));
+
+    const created = useProjectStore
+      .getState()
+      .moka?.canvas.find((canvas) => canvas.name === "Night Train");
+    const script = created?.nodes[0];
+    expect(created?.storyId).toBeTruthy();
+    expect(script?.kind).toBe("script");
+    expect(useProjectStore.getState().activeCanvasId).toBe(created?.id);
+    expect(useEditorStore.getState().selection.nodeIds).toEqual([script?.id]);
+    expect(screen.getByTestId("script-empty")).toBeTruthy();
+    expect(screen.getByLabelText("Idea / premise")).toHaveProperty(
+      "value",
+      "A missing passenger",
+    );
+
+    act(() => {
+      expect(undo()).toBe(true);
+    });
+    expect(
+      useProjectStore
+        .getState()
+        .moka?.canvas.some((canvas) => canvas.id === created?.id),
+    ).toBe(false);
+    expect(useProjectStore.getState().moka?.stories?.length ?? 0).toBe(
+      storiesBefore,
+    );
+    // CanvasTabs is mounted, so the real undo also prunes the vanished tab and
+    // moves back to a canvas that still exists rather than only editing arrays.
+    expect(useOpenCanvases.getState().ids).not.toContain(created?.id);
+    expect(useProjectStore.getState().activeCanvasId).not.toBe(created?.id);
+
+    expect(useHistoryStore.getState().redoStack).toHaveLength(1);
+    act(() => {
+      // Exercise the same redo command path as the toolbar.
+      expect(redo()).toBe(true);
+    });
+    expect(
+      useProjectStore
+        .getState()
+        .moka?.canvas.find((canvas) => canvas.id === created?.id)?.nodes[0].id,
+    ).toBe(script?.id);
+    expect(useProjectStore.getState().moka?.stories?.length ?? 0).toBe(
+      storiesBefore + 1,
+    );
   });
 
   it("files a board where it is let go", () => {

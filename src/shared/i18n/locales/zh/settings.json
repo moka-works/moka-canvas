@@ -216,6 +216,12 @@
     "story": "故事",
     "splitChars": "单批次字数上限",
     "splitCharsTip": "一次送给模型的分章或元素识别文本上限，按字计；超出后分批送入，每批向前对齐到完整段落，不会超过上限",
+    "totalDuration": "默认总时长（分钟）",
+    "chapterDuration": "默认单集时长（分钟）",
+    "aspect": "默认画幅",
+    "genre": "默认类型",
+    "style": "默认视觉风格",
+    "storyBriefTip": "新建短剧会沿用这些 brief 默认值；之后可在各故事自己的剧本面板中修改。",
     "save": "保存偏好设置"
   },
   "pictureTools": {

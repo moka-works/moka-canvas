@@ -19,6 +19,7 @@ import {
   selectAll,
   ungroupSelection,
 } from "./actions";
+import { openScriptNode } from "./script";
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -134,7 +135,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
 ];
 
 /** What Enter does to the one selected node. */
-export type EnterIntent = "edit" | "ask" | "configure" | "rename";
+export type EnterIntent = "edit" | "ask" | "configure" | "script" | "rename";
 
 /**
  * Enter edits a text node that already has words in it, configures a node
@@ -153,6 +154,7 @@ export function enterIntent(node: WorkflowNode | undefined): EnterIntent {
     return content.trim() === "" ? "ask" : "edit";
   }
   if (node.kind === "extension") return "configure";
+  if (node.kind === "script") return "script";
   return generationCapabilityFor(node.kind) === null ? "rename" : "ask";
 }
 
@@ -289,6 +291,7 @@ export function useEditorKeyboard() {
           else if (intent === "ask") editor.openPromptPanel(nodeId, true);
           else if (intent === "configure")
             editor.openExtensionPanel(nodeId, true);
+          else if (intent === "script") openScriptNode(nodeId);
           else editor.startRenaming(nodeId);
         }
         return;

@@ -10,12 +10,20 @@ import type {
   VideoPreferences,
 } from "../../api";
 import {
+  ASPECT_LABELS,
   MAX_AUDIO_SPEED,
+  MAX_CHAPTER_MS,
   MAX_IMAGES_PER_RUN,
+  MAX_TOTAL_DURATION_MS,
   MAX_VIDEO_SECONDS,
   MIN_AUDIO_SPEED,
+  MIN_CHAPTER_MS,
+  MIN_TOTAL_DURATION_MS,
+  STORY_ASPECTS,
   STORY_CHARS_MAX,
   STORY_CHARS_MIN,
+  createStoryBrief,
+  type StoryAspect,
 } from "../../shared/domain";
 import { useModelStore } from "./modelStore";
 import {
@@ -73,6 +81,7 @@ function GenerationDefaults() {
   }
 
   const stored = view.preferences;
+  const storyDefaults = createStoryBrief();
   const patch: PreferencesPatch = {};
   if (draft.systemPrompt !== stored.systemPrompt) {
     patch.systemPrompt = draft.systemPrompt;
@@ -393,9 +402,90 @@ function GenerationDefaults() {
               value={draft.story.splitChars}
             />
           </label>
+          <label className="dialog-field">
+            <span>{t("settings:generation.totalDuration")}</span>
+            <input
+              max={MAX_TOTAL_DURATION_MS / 60_000}
+              min={MIN_TOTAL_DURATION_MS / 60_000}
+              onChange={(event) =>
+                editStory({
+                  totalDurationMs: Math.round(
+                    toNumber(
+                      event.target.value,
+                      (draft.story.totalDurationMs ??
+                        storyDefaults.totalDurationMs) / 60_000,
+                    ) * 60_000,
+                  ),
+                })
+              }
+              step={0.5}
+              type="number"
+              value={
+                (draft.story.totalDurationMs ?? storyDefaults.totalDurationMs) /
+                60_000
+              }
+            />
+          </label>
+          <label className="dialog-field">
+            <span>{t("settings:generation.chapterDuration")}</span>
+            <input
+              max={MAX_CHAPTER_MS / 60_000}
+              min={MIN_CHAPTER_MS / 60_000}
+              onChange={(event) =>
+                editStory({
+                  chapterMs: Math.round(
+                    toNumber(
+                      event.target.value,
+                      (draft.story.chapterMs ?? storyDefaults.chapterMs) /
+                        60_000,
+                    ) * 60_000,
+                  ),
+                })
+              }
+              step={0.5}
+              type="number"
+              value={
+                (draft.story.chapterMs ?? storyDefaults.chapterMs) / 60_000
+              }
+            />
+          </label>
+          <label className="dialog-field">
+            <span>{t("settings:generation.aspect")}</span>
+            <select
+              onChange={(event) =>
+                editStory({ aspect: event.target.value as StoryAspect })
+              }
+              value={draft.story.aspect ?? storyDefaults.aspect}
+            >
+              {STORY_ASPECTS.map((aspect) => (
+                <option key={aspect} value={aspect}>
+                  {t(ASPECT_LABELS[aspect])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dialog-field">
+            <span>{t("settings:generation.genre")}</span>
+            <input
+              maxLength={40}
+              onChange={(event) => editStory({ genre: event.target.value })}
+              value={draft.story.genre ?? storyDefaults.genre}
+            />
+          </label>
+          <label className="dialog-field">
+            <span>{t("settings:generation.style")}</span>
+            <input
+              maxLength={60}
+              onChange={(event) => editStory({ style: event.target.value })}
+              value={draft.story.style ?? storyDefaults.style}
+            />
+          </label>
         </div>
         <p className="settings-hint">
           {t("settings:generation.splitCharsTip")}
+        </p>
+        <p className="settings-hint">
+          {t("settings:generation.storyBriefTip")}
         </p>
       </section>
 

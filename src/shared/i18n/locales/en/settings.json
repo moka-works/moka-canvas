@@ -216,6 +216,12 @@
     "story": "Story",
     "splitChars": "Batch size",
     "splitCharsTip": "The most text one split or element-reading ask carries, in characters; longer text is sent in batches cut back to whole paragraphs, never past the ceiling",
+    "totalDuration": "Default total duration (minutes)",
+    "chapterDuration": "Default episode duration (minutes)",
+    "aspect": "Default aspect ratio",
+    "genre": "Default genre",
+    "style": "Default visual style",
+    "storyBriefTip": "New short dramas copy these brief defaults; each story can then be edited on its own script panel.",
     "save": "Save preferences"
   },
   "pictureTools": {

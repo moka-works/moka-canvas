@@ -1396,6 +1396,50 @@ describe("model settings", () => {
     });
   });
 
+  it("edits the brief defaults copied into new short dramas", async () => {
+    await openSettings();
+    fireEvent.click(await screen.findByRole("tab", { name: "Preferences" }));
+
+    // The old fixture has only splitChars; the other fields show the story
+    // factory's defaults rather than blank or zero until they are edited.
+    expect(
+      screen.getByLabelText("Default total duration (minutes)"),
+    ).toHaveProperty("value", "2");
+    fireEvent.change(
+      screen.getByLabelText("Default total duration (minutes)"),
+      { target: { value: "4" } },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Default episode duration (minutes)"),
+      { target: { value: "1.5" } },
+    );
+    fireEvent.change(screen.getByLabelText("Default aspect ratio"), {
+      target: { value: "9:16" },
+    });
+    fireEvent.change(screen.getByLabelText("Default genre"), {
+      target: { value: "Mystery" },
+    });
+    fireEvent.change(screen.getByLabelText("Default visual style"), {
+      target: { value: "Watercolour" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    await waitFor(() =>
+      expect(writesTo("/api/v1/models/preferences")).toHaveLength(1),
+    );
+    expect(writesTo("/api/v1/models/preferences")[0].body).toEqual({
+      story: {
+        splitChars: 12_000,
+        totalDurationMs: 240_000,
+        chapterMs: 90_000,
+        aspect: "9:16",
+        genre: "Mystery",
+        style: "Watercolour",
+      },
+      expectedRevision: 1,
+    });
+  });
+
   it("reports a refused write and shows the state that refused it", async () => {
     refuseNextWrite = {
       status: 409,
