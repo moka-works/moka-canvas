@@ -15,6 +15,8 @@ export class MinimapView {
   private blocks: Rect[] = [];
   private viewport: Rect;
   private worldBounds = { x: 0, y: 0, width: 1, height: 1 };
+  /** The nodes the blocks were laid out for; a camera move redraws none. */
+  private laidOutFor: WorkflowNode[] | null = null;
 
   constructor() {
     this.group = new Group({ data: { role: "minimap" } });
@@ -73,6 +75,14 @@ export class MinimapView {
     );
   }
 
+  /**
+   * Forgets the laid-out blocks: the palette changed under them, so the same
+   * nodes have to be painted again in the new colours.
+   */
+  invalidate() {
+    this.laidOutFor = null;
+  }
+
   update(
     nodes: WorkflowNode[],
     camera: Camera,
@@ -94,56 +104,63 @@ export class MinimapView {
       stroke: canvasTheme.selection,
     });
 
-    if (nodes.length === 0) {
-      this.worldBounds = {
-        x: camera.x - 500,
-        y: camera.y - 300,
-        width: 1000,
-        height: 600,
-      };
-    } else {
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      for (const node of nodes) {
-        minX = Math.min(minX, node.bounds.x);
-        minY = Math.min(minY, node.bounds.y);
-        maxX = Math.max(maxX, node.bounds.x + node.bounds.width);
-        maxY = Math.max(maxY, node.bounds.y + node.bounds.height);
+    // The blocks say where the cards are, which a camera move does not change:
+    // only the window over them does. Laying several hundred blocks out again
+    // for every wheel tick is what this skips.
+    if (nodes !== this.laidOutFor) {
+      this.laidOutFor = nodes;
+      if (nodes.length === 0) {
+        this.worldBounds = {
+          x: camera.x - 500,
+          y: camera.y - 300,
+          width: 1000,
+          height: 600,
+        };
+      } else {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const node of nodes) {
+          minX = Math.min(minX, node.bounds.x);
+          minY = Math.min(minY, node.bounds.y);
+          maxX = Math.max(maxX, node.bounds.x + node.bounds.width);
+          maxY = Math.max(maxY, node.bounds.y + node.bounds.height);
+        }
+        const pad = 80;
+        this.worldBounds = {
+          x: minX - pad,
+          y: minY - pad,
+          width: maxX - minX + pad * 2,
+          height: maxY - minY + pad * 2,
+        };
       }
-      const pad = 80;
-      this.worldBounds = {
-        x: minX - pad,
-        y: minY - pad,
-        width: maxX - minX + pad * 2,
-        height: maxY - minY + pad * 2,
-      };
+
+      const scale = this.scale();
+      while (this.blocks.length > nodes.length) {
+        this.blocks.pop()!.remove();
+      }
+      nodes.forEach((node, index) => {
+        let block = this.blocks[index];
+        if (!block) {
+          block = new Rect({ cornerRadius: 2, hittable: false });
+          this.blocks.push(block);
+          this.group.add(block);
+          // Keep the camera window above the blocks.
+          this.viewport.remove();
+          this.group.add(this.viewport);
+        }
+        block.set({
+          x: MAP_PADDING + (node.bounds.x - this.worldBounds.x) * scale,
+          y: MAP_PADDING + (node.bounds.y - this.worldBounds.y) * scale,
+          width: Math.max(2, node.bounds.width * scale),
+          height: Math.max(2, node.bounds.height * scale),
+          fill: accentOf(node),
+        });
+      });
     }
 
     const scale = this.scale();
-    while (this.blocks.length > nodes.length) {
-      this.blocks.pop()!.remove();
-    }
-    nodes.forEach((node, index) => {
-      let block = this.blocks[index];
-      if (!block) {
-        block = new Rect({ cornerRadius: 2, hittable: false });
-        this.blocks.push(block);
-        this.group.add(block);
-        // Keep the camera window above the blocks.
-        this.viewport.remove();
-        this.group.add(this.viewport);
-      }
-      block.set({
-        x: MAP_PADDING + (node.bounds.x - this.worldBounds.x) * scale,
-        y: MAP_PADDING + (node.bounds.y - this.worldBounds.y) * scale,
-        width: Math.max(2, node.bounds.width * scale),
-        height: Math.max(2, node.bounds.height * scale),
-        fill: accentOf(node),
-      });
-    });
-
     const viewW = size.width / camera.zoom;
     const viewH = size.height / camera.zoom;
     this.viewport.set({

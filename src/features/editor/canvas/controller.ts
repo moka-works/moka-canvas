@@ -530,6 +530,18 @@ export class LeaferEditorController {
     return { x: this.camera.x, y: this.camera.y };
   }
 
+  /** The part of the world the mounted canvas is showing. */
+  visibleWorldBounds(): WorldRect {
+    const width = this.size.width / this.camera.zoom;
+    const height = this.size.height / this.camera.zoom;
+    return {
+      x: this.camera.x - width / 2,
+      y: this.camera.y - height / 2,
+      width,
+      height,
+    };
+  }
+
   zoomByAtCenter(factor: number) {
     this.zoomToAtCenter(this.camera.zoom * factor);
   }
@@ -706,6 +718,8 @@ export class LeaferEditorController {
     this.interactionLayer.removeAll();
     this.guides = [];
     this.selectionSignature = "";
+    // The map's blocks were painted in the palette being left behind.
+    this.minimap.invalidate();
   }
 
   private applyCamera() {

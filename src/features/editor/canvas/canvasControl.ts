@@ -30,6 +30,14 @@ export function viewCenterWorld(): Point | null {
   return active?.viewCenterWorld() ?? null;
 }
 
+/**
+ * The part of the world the mounted canvas is showing, or null when nothing
+ * answers — a caller then has nothing to cull against and keeps everything.
+ */
+export function visibleWorldBounds(): Rect | null {
+  return active?.visibleWorldBounds?.() ?? null;
+}
+
 export function cancelGesture() {
   active?.cancelGesture();
 }

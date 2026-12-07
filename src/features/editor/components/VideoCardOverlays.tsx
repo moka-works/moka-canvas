@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LOW_DETAIL_ZOOM, type WorkflowNode } from "../../../shared/domain";
-import { worldToClient } from "../canvas/canvasControl";
+import { visibleWorldBounds, worldToClient } from "../canvas/canvasControl";
 import {
   buildIssueIndex,
   buildResourceIndex,
@@ -16,6 +16,19 @@ import { useProjectStore } from "../stores/projectStore";
 /** How far the face is set in from the card, matching the drawn media box. */
 const MEDIA_INSET = 8;
 const MEDIA_TOP = NODE_HEADER_HEIGHT + MEDIA_INSET;
+
+/**
+ * How much of the world beyond the screen still gets a face.
+ *
+ * A film element costs a request for its header and a decoder of its own, and
+ * a board projected from a long story has hundreds of them. One card's width of
+ * slack means a card arriving at the edge is already there when it is scrolled
+ * into view.
+ */
+const OFFSCREEN_SLACK = 320;
+
+/** The faces whose film is playing; those stay mounted wherever they are. */
+const playingFaces = new Set<WorkflowNode["id"]>();
 
 /**
  * The mark on the play button: a solid triangle, drawn rather than typed.
@@ -85,7 +98,13 @@ function VideoFace({
   const face = useRef<HTMLVideoElement>(null);
   // A face taken off the card has shown nothing, so the card holds no current
   // frame rather than the last one this face happened to be on.
-  useEffect(() => () => useVideoPlayheads.getState().forget(nodeId), [nodeId]);
+  useEffect(
+    () => () => {
+      playingFaces.delete(nodeId);
+      useVideoPlayheads.getState().forget(nodeId);
+    },
+    [nodeId],
+  );
   return (
     <div
       className={playing ? "video-card is-playing" : "video-card"}
@@ -94,9 +113,18 @@ function VideoFace({
     >
       <video
         controls={playing}
-        onEnded={() => setPlaying(false)}
-        onPause={() => setPlaying(false)}
-        onPlay={() => setPlaying(true)}
+        onEnded={() => {
+          playingFaces.delete(nodeId);
+          setPlaying(false);
+        }}
+        onPause={() => {
+          playingFaces.delete(nodeId);
+          setPlaying(false);
+        }}
+        onPlay={() => {
+          playingFaces.add(nodeId);
+          setPlaying(true);
+        }}
         playsInline
         poster={media.posterUrl}
         preload="metadata"
@@ -157,10 +185,23 @@ export function VideoCardOverlays() {
   if (zoom < LOW_DETAIL_ZOOM) return null;
 
   const faces: { node: WorkflowNode; media: MediaCardInfo }[] = [];
+  const shown = visibleWorldBounds();
   for (const node of canvas.nodes) {
     if (node.kind !== "video") continue;
     const media = mediaInfoForNode(node, indexes.assets, indexes.issues);
     if (media?.state !== "ready" || !media.playable) continue;
+    // A film nobody can see is not given an element; one that is playing
+    // keeps its element wherever the camera goes.
+    if (
+      shown !== null &&
+      !playingFaces.has(node.id) &&
+      (node.bounds.x + node.bounds.width < shown.x - OFFSCREEN_SLACK ||
+        node.bounds.x > shown.x + shown.width + OFFSCREEN_SLACK ||
+        node.bounds.y + node.bounds.height < shown.y - OFFSCREEN_SLACK ||
+        node.bounds.y > shown.y + shown.height + OFFSCREEN_SLACK)
+    ) {
+      continue;
+    }
     faces.push({ node, media });
   }
   if (faces.length === 0) return null;
