@@ -46,8 +46,9 @@ test("a story imports as a linked production canvas through the real planner", a
         linked: canvas.storyId === body.moka.stories[0].id,
         script: canvas.nodes.some((node) => node.kind === "script"),
         media: canvas.nodes.filter((node) => node.kind !== "script").length,
+        // Act groups are the canvas's own structure, not story targets.
         production: canvas.nodes
-          .filter((node) => node.kind !== "script")
+          .filter((node) => node.kind !== "script" && node.kind !== "group")
           .every(
             (node) =>
               node.story?.mode === "production" &&

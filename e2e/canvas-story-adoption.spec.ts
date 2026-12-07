@@ -45,7 +45,12 @@ test("a linked card adopts through the real menu and undoes in one step", async 
         viewport: { x: number; y: number; zoom: number };
         nodes: {
           story?: { target: { kind: string } };
-          data: { assetId?: string };
+          data: {
+            assetId?: string;
+            resultSlots?: { assetId?: string; digest?: string }[];
+          };
+          run?: unknown;
+          runDismissed?: string;
         }[];
       }[];
     };
@@ -53,6 +58,18 @@ test("a linked card adopts through the real menu and undoes in one step", async 
       (node) => node.story?.target.kind === "element",
     )!;
     image.data.assetId = "asset-hero-sheet";
+    // The card shows a result, and what gets adopted is the result the card
+    // shows rather than a picture swapped in beside it.
+    for (const slot of image.data.resultSlots ?? [])
+      slot.assetId = "asset-hero-sheet";
+    // This card stands for a document written before runs were stamped: its
+    // picture predates input digests, so the freshness check has nothing to
+    // compare and the menu adopts it as the plain card it is. Freshness rules
+    // of stamped cards have their own specs; this one is about the menu and
+    // its one-step undo.
+    for (const slot of image.data.resultSlots ?? []) delete slot.digest;
+    delete image.run;
+    delete image.runDismissed;
     // Centre the linked image so the test presses the card itself, not a
     // coordinate that happens to work at one window size.
     document.canvas[0].viewport = { x: -180, y: 270, zoom: 0.5 };
