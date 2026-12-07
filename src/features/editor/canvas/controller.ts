@@ -59,6 +59,7 @@ import {
   type NodeView,
 } from "./nodeRenderers";
 import { sameStory, type NodeStoryVisual } from "./storyVisual";
+import { sameFreshness, type NodeFreshnessVisual } from "./freshnessVisual";
 import { mediaInfoForNode, mediaSignature } from "./mediaCards";
 import { applyCanvasTheme, canvasTheme, type CanvasThemeName } from "./theme";
 
@@ -149,6 +150,8 @@ export interface SceneState {
   maskBlocked: ReadonlySet<NodeId>;
   /** Effective draft/target-invalid presentation derived from the live story. */
   storyLinks: ReadonlyMap<NodeId, NodeStoryVisual>;
+  /** Story projection, input-result, and archive freshness, kept distinct. */
+  freshness: ReadonlyMap<NodeId, NodeFreshnessVisual>;
   /** Inspector input-replace pick mode; candidates are the allowed sources. */
   pick: {
     nodeId: NodeId;
@@ -416,6 +419,7 @@ export class LeaferEditorController {
           (scene.pick === null && relatedDimmed(relatedNodes, node.id)),
         run,
         story: scene.storyLinks.get(node.id) ?? null,
+        freshness: scene.freshness.get(node.id) ?? null,
       };
       let view = this.nodeViews.get(node.id);
       const media = mediaInfoForNode(node, scene.resources, scene.issues);
@@ -435,7 +439,8 @@ export class LeaferEditorController {
         view.visual.lowDetail !== visual.lowDetail ||
         view.visual.dimmed !== visual.dimmed ||
         !sameRun(view.visual.run, visual.run) ||
-        !sameStory(view.visual.story, visual.story)
+        !sameStory(view.visual.story, visual.story) ||
+        !sameFreshness(view.visual.freshness, visual.freshness)
       ) {
         updateNodeView(view, node, visual, media, hideMask);
         this.stats.nodeUpdates += 1;

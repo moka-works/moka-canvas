@@ -1948,6 +1948,7 @@ mod tests {
                 error: None,
                 error_code: None,
                 error_details: None,
+                input_digest: None,
                 output_asset_ids: None,
                 output_text: None,
                 outputs: None,

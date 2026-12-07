@@ -42,7 +42,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path as FsPath;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1434,6 +1434,41 @@ fn start_run_problem(error: crate::workflow::runner::StartRunError) -> Problem {
         )
         .with_details(serde_json::json!({ "issues": issues })),
         StartRunError::Store(error) => Problem::from(error),
+        // The graph was sound and the step could still not be resolved into a
+        // request: a model that is not configured, an input nothing feeds. It
+        // is refused before anything is paid for, and says which node.
+        StartRunError::Execution(error) => {
+            let problem = Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                error.code,
+                error.message.clone(),
+            );
+            match error.details {
+                Some(details) => problem.with_details(details),
+                None => problem,
+            }
+        }
+        // The node is already being run with another input identity. This is
+        // not a busy lock: the caller is told which run holds it and what it is
+        // running, so it can open that run rather than ask again.
+        StartRunError::NodeInProgress {
+            run_id,
+            canvas_id,
+            node_id,
+            current_digest,
+            requested_digest,
+        } => Problem::new(
+            StatusCode::CONFLICT,
+            "NODE_RUN_IN_PROGRESS",
+            "That node is already being run with different inputs",
+        )
+        .with_details(serde_json::json!({
+            "currentRunId": run_id,
+            "canvasId": canvas_id,
+            "nodeId": node_id,
+            "currentDigest": current_digest,
+            "requestedDigest": requested_digest,
+        })),
     }
 }
 
@@ -1736,6 +1771,62 @@ pub async fn preview_generation(
         truncated_chars: resolved.truncated_chars,
         unresolved: resolved.unresolved,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasDigestRequest {
+    pub canvas_id: String,
+}
+
+/// The current input identity of every executable node on one canvas.
+///
+/// Beside the preview rather than under the generation routes: nothing is
+/// asked of anybody and nothing is started, so a reader whose picture is stale
+/// has no channel to go and configure and no bill to look at. Both revisions
+/// travel with the answer, because a digest computed from an older document or
+/// an older model configuration is not an answer about what is on screen.
+pub async fn canvas_run_digest(
+    State(state): State<ApiState>,
+    session: ProjectSession,
+    json: Result<Json<CanvasDigestRequest>, JsonRejection>,
+) -> Result<Json<CanvasRunDigestResponse>, Problem> {
+    let Json(request) = json_or_problem(json)?;
+    let opened = session.0.current().await?.ok_or_else(project_not_open)?;
+    let answer = state
+        .runs
+        .canvas_input_digests(&opened.moka, &request.canvas_id)
+        .await
+        .map_err(start_run_problem)?;
+    // A canvas whose nodes never reach a model still answers with the model
+    // configuration's revision, so a caller can tell an answer computed before
+    // a settings change from one computed after it.
+    let models_revision = match answer.models_revision {
+        Some(revision) => revision,
+        None => {
+            state
+                .models
+                .snapshot()
+                .await
+                .map_err(Problem::from)?
+                .revision
+        }
+    };
+    Ok(Json(CanvasRunDigestResponse {
+        canvas_id: answer.canvas_id,
+        document_revision: answer.document_revision,
+        models_revision,
+        digests: answer.digests,
+    }))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasRunDigestResponse {
+    pub canvas_id: String,
+    pub document_revision: i32,
+    pub models_revision: u64,
+    pub digests: std::collections::BTreeMap<String, String>,
 }
 
 /// One reference, described from what the project recorded about its asset.

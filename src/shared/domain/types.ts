@@ -1827,6 +1827,19 @@ export type DocumentCommand =
       patch: ProjectionPatch;
     }
   | {
+      /**
+       * The dedicated write that hides one card's stale warning, and its own
+       * inverse. Its field names and nullability are the server's: a dismissal
+       * names the digest it hides, and `null` restores a card that carried no
+       * dismissal at all.
+       */
+      type: "dismissNodeStale";
+      canvasId: CanvasId;
+      nodeId: NodeId;
+      /** The current input digest whose warning this hides, or null to clear. */
+      currentDigest: string | null;
+    }
+  | {
       type: "moveNodes";
       canvasId: CanvasId;
       positions: Record<NodeId, Point>;

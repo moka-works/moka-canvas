@@ -118,6 +118,7 @@ pub fn status_for(code: &str) -> u16 {
         | "PROJECT_NOT_OPEN"
         | "REVISION_CONFLICT"
         | "CANVAS_PROJECTION_CONFLICT"
+        | "NODE_RUN_IN_PROGRESS"
         | "AGENT_RISK_UNACKNOWLEDGED"
         | "CHANGE_STALE"
         | "NOT_UNDOABLE"

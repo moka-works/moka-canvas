@@ -6,6 +6,7 @@
 //! run reaches the gateway. [`events`] is what a run says while it is going, to
 //! anybody watching.
 
+pub mod digest;
 pub mod events;
 pub mod executor;
 pub mod provider;
@@ -149,6 +150,11 @@ pub struct ExecutionRequest {
     /// read in one place and an executor never needs a canvas to do its job.
     /// `None` for every other step.
     pub generation: Option<GenerateRequest>,
+    /// The Gateway-prepared form of `generation`: merged parameters and the
+    /// actual routed model/scene. The provider executor fills this before the
+    /// digest is taken and sends this exact request rather than preparing a
+    /// second, potentially different one.
+    pub prepared_generation: Option<crate::generate::PreparedGeneration>,
     /// What an extension step needs, and `None` for every other step.
     pub extension: Option<ExtensionInvocation>,
     /// True when the run record says this step was already under way in a
@@ -211,6 +217,8 @@ pub struct PlacedJob {
     pub run_id: RunId,
     pub task_id: String,
     pub created_at: IsoTimestamp,
+    /// The actual request identity persisted beside the handle for recovery.
+    pub input_digest: Option<String>,
 }
 
 /// What a step produced.
@@ -311,6 +319,12 @@ pub trait WorkflowExecutor: Send + Sync {
     fn key(&self) -> &str;
     fn supports(&self, operation_type: &str) -> bool;
     async fn validate(&self, request: &ExecutionRequest) -> Result<(), ExecutionValidationError>;
+    /// Resolves executor-owned defaults into the exact request that will run.
+    /// Deterministic and extension executors already receive their full request;
+    /// the provider overrides this to share the Gateway's merge/routing pass.
+    async fn prepare(&self, request: ExecutionRequest) -> Result<ExecutionRequest, ExecutionError> {
+        Ok(request)
+    }
     /// Runs one step. `session` is the project the run belongs to, which is
     /// where an answer's bytes are filed and where a job's note is written.
     async fn execute(

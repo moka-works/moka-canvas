@@ -200,6 +200,7 @@ pub async fn command(
         "canvas.group_nodes" => group_nodes(moka, &args),
         "canvas.ungroup" => ungroup(moka, &args),
         "canvas.duplicate_nodes" => duplicate_nodes(moka, &args),
+        "canvas.dismiss_node_stale" => dismiss_node_stale(moka, &args),
         "canvas.story_diff" => crate::story::tool::diff(state, moka, &args).await,
         "canvas.project_story" => crate::story::tool::project(state, moka, &args).await,
         "canvas.adopt_story" => {
@@ -282,6 +283,29 @@ fn parse_kind(value: &str) -> Result<NodeKind, ToolError> {
             "kind '{other}' is not a card this tool can add"
         ))),
     }
+}
+
+/// Hides the stale warning one card is showing, for exactly the input identity
+/// the reader is looking at.
+///
+/// It writes one field and nothing else: a dismissal is not a run, so it never
+/// stamps a result and never makes a fresh input look answered. Naming the
+/// digest is what keeps it honest — an input that changes again has another
+/// digest, and the old dismissal says nothing about it.
+fn dismiss_node_stale(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
+    let canvas = super::canvas_of(moka, args.req_str("canvasId")?)?;
+    let node_id = args.req_str("nodeId")?;
+    let node = node_of(canvas, node_id)?;
+    let current_digest = args.req_str("currentDigest")?.to_string();
+    Ok(ToolOutcome::write(
+        format!("Dismissed the stale warning on {}", node.title),
+        json!({"canvasId": canvas.id, "nodeId": node.id, "currentDigest": current_digest}),
+        vec![DocumentCommand::DismissNodeStale {
+            canvas_id: canvas.id.clone(),
+            node_id: node.id.clone(),
+            current_digest: Some(current_digest),
+        }],
+    ))
 }
 
 fn add_node(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
@@ -803,16 +827,7 @@ pub async fn effect(
         .runs
         .start(&session.0, &canvas_id, node_ids.clone(), None, asked_by)
         .await
-        .map_err(|error| match error {
-            crate::workflow::runner::StartRunError::Validation(issues) => {
-                let first = issues
-                    .first()
-                    .map(|issue| issue.message.clone())
-                    .unwrap_or_else(|| "the run was refused".into());
-                ToolError::validation(first).details(json!({"issues": issues}))
-            }
-            crate::workflow::runner::StartRunError::Store(error) => error.into(),
-        })?;
+        .map_err(start_run_error)?;
     Ok(ToolOutcome {
         summary: format!("Started a run for {} nodes", node_ids.len()),
         data: json!({"runId": run.id, "canvasId": canvas_id, "nodeIds": node_ids}),
@@ -822,6 +837,47 @@ pub async fn effect(
         }),
         ..ToolOutcome::default()
     })
+}
+
+/// What a refused start says to a caller that is not the interface's own
+/// request path. The codes are the ones the HTTP route answers with, so a
+/// model and a window are told the same thing about the same refusal.
+fn start_run_error(error: crate::workflow::runner::StartRunError) -> ToolError {
+    use crate::workflow::runner::StartRunError;
+    match error {
+        StartRunError::Validation(issues) => {
+            let first = issues
+                .first()
+                .map(|issue| issue.message.clone())
+                .unwrap_or_else(|| "the run was refused".into());
+            ToolError::validation(first).details(json!({"issues": issues}))
+        }
+        StartRunError::Store(error) => error.into(),
+        StartRunError::Execution(error) => {
+            let refusal = ToolError::new(error.code, error.message.clone());
+            match error.details {
+                Some(details) => refusal.details(details),
+                None => refusal,
+            }
+        }
+        StartRunError::NodeInProgress {
+            run_id,
+            canvas_id,
+            node_id,
+            current_digest,
+            requested_digest,
+        } => ToolError::new(
+            "NODE_RUN_IN_PROGRESS",
+            format!("node {node_id} is already being run by run {run_id}"),
+        )
+        .details(json!({
+            "currentRunId": run_id,
+            "canvasId": canvas_id,
+            "nodeId": node_id,
+            "currentDigest": current_digest,
+            "requestedDigest": requested_digest,
+        })),
+    }
 }
 
 #[cfg(test)]

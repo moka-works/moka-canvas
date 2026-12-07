@@ -1,0 +1,128 @@
+{
+  "fnv1a64": {
+    "offsetBasis": "cbf29ce484222325",
+    "prime": "100000001b3",
+    "vectors": [
+      {
+        "utf8": "",
+        "digest": "fnv1a64:cbf29ce484222325"
+      },
+      {
+        "utf8": "a",
+        "digest": "fnv1a64:af63dc4c8601ec8c"
+      },
+      {
+        "utf8": "foobar",
+        "digest": "fnv1a64:85944171f73967e8"
+      },
+      {
+        "utf8": "canvas-run-digest:v1",
+        "digest": "fnv1a64:f1ce1939a97720f7"
+      },
+      {
+        "utf8": "灯火\n\"quoted\"\\",
+        "digest": "fnv1a64:c4b6c5c6cbb2fc21"
+      },
+      {
+        "utf8": "🎬 canvas",
+        "digest": "fnv1a64:4366e4bbd0c6f1fa"
+      },
+      {
+        "utf8": "{\"a\":1,\"b\":[2,3]}",
+        "digest": "fnv1a64:55bed68470220de4"
+      }
+    ]
+  },
+  "canonicalJson": [
+    {
+      "value": {},
+      "expected": "{}"
+    },
+    {
+      "value": [],
+      "expected": "[]"
+    },
+    {
+      "value": null,
+      "expected": "null"
+    },
+    {
+      "value": true,
+      "expected": "true"
+    },
+    {
+      "value": -12,
+      "expected": "-12"
+    },
+    {
+      "value": "灯火\n\"q\"",
+      "expected": "\"灯火\\n\\\"q\\\"\""
+    },
+    {
+      "value": {
+        "b": 1,
+        "a": {
+          "d": [
+            3,
+            2,
+            1
+          ],
+          "c": null
+        }
+      },
+      "expected": "{\"a\":{\"c\":null,\"d\":[3,2,1]},\"b\":1}"
+    },
+    {
+      "value": [
+        {
+          "z": 1,
+          "y": 2
+        },
+        {
+          "a": "b"
+        }
+      ],
+      "expected": "[{\"y\":2,\"z\":1},{\"a\":\"b\"}]"
+    },
+    {
+      "value": {
+        "é": 1,
+        "e": 2,
+        "Z": 3,
+        "a": 4
+      },
+      "expected": "{\"Z\":3,\"a\":4,\"e\":2,\"é\":1}"
+    }
+  ],
+  "cases": [
+    {
+      "lines": [],
+      "digest": "fnv1a64:cbf29ce484222325"
+    },
+    {
+      "lines": [
+        ""
+      ],
+      "digest": "fnv1a64:cbf29ce484222325"
+    },
+    {
+      "lines": [
+        "one",
+        "two"
+      ],
+      "digest": "fnv1a64:fbc855385da633a7"
+    },
+    {
+      "lines": [
+        "canvas-run-digest:v1",
+        "kind:image",
+        "contract:",
+        "generation:{\"capability\":\"image\"}",
+        "param:seed=7",
+        "reference:reference=asset-1",
+        "edge:text<-node-a:out:{\"kind\":\"text\",\"text\":\"灯火\"}"
+      ],
+      "digest": "fnv1a64:3a1e2fad62957ad9"
+    }
+  ]
+}

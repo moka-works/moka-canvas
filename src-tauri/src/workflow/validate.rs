@@ -439,6 +439,25 @@ fn kind_label(kind: NodeKind) -> &'static str {
     }
 }
 
+/// A read-only snapshot for digest/staleness queries. Unlike `validate_run`,
+/// this does not require the old result's model or assets to remain valid: a
+/// reader still needs to learn that its inputs changed when configuration is
+/// broken. Execution always goes through `validate_run` above.
+pub fn snapshot_for_node(moka: &MokaFile, canvas_id: &str, node_id: &str) -> Option<RunSnapshot> {
+    let canvas = moka.canvas(canvas_id)?;
+    canvas.node(node_id)?;
+    let requested = vec![node_id.to_string()];
+    let closure = upstream_closure(canvas, &requested);
+    let scoped = scoped_canvas(canvas, &closure);
+    let mut edges: Vec<WorkflowEdge> = scoped.edges.clone();
+    edges.sort_by(|a, b| {
+        a.created_at
+            .cmp(&b.created_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    Some(build_snapshot(canvas_id, canvas, &scoped, &closure, edges))
+}
+
 /// All nodes reachable upstream from the requested set, requested included.
 fn upstream_closure(canvas: &CanvasDocument, requested: &[NodeId]) -> HashSet<NodeId> {
     let mut incoming: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -585,6 +604,7 @@ async fn validate_step(
             .unwrap_or(serde_json::Value::Null),
         inputs: snapshot.resolved_inputs(&node.id),
         generation: snapshot.generation_request(&node.id),
+        prepared_generation: None,
         extension: node
             .data
             .extension

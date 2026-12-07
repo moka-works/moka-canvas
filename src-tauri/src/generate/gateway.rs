@@ -48,6 +48,17 @@ struct Placement {
     inputs: Vec<MediaInput>,
 }
 
+/// The exact semantic request and routing selected from one models snapshot.
+/// No credential or media bytes are held here, so the workflow runner can use
+/// it for a read-only input digest before passing the same preparation back to
+/// the Gateway for the actual provider call.
+#[derive(Debug, Clone)]
+pub struct PreparedGeneration {
+    pub request: GenerateRequest,
+    pub model: ResolvedModel,
+    pub models_revision: u64,
+}
+
 /// Places generations with the models the user configured.
 pub struct Gateway {
     models: Arc<ModelRepo>,
@@ -213,10 +224,12 @@ impl Gateway {
     /// before anything is started, so a caller that keeps the handle knows
     /// whether there will be one.
     pub async fn takes_job(&self, request: &GenerateRequest) -> Result<bool, ProviderError> {
-        let snapshot = self.models.snapshot().await?;
-        let scene = scene_of(request);
-        let resolved = resolve_within(&snapshot, &request.model, request.capability, scene)?;
-        Ok(converter_features(&resolved.protocol).job)
+        let prepared = self.prepare(request.clone()).await?;
+        Ok(self.takes_prepared_job(&prepared))
+    }
+
+    pub fn takes_prepared_job(&self, prepared: &PreparedGeneration) -> bool {
+        converter_features(&prepared.model.protocol).job
     }
 
     /// One job started, whichever capability asked for it.
@@ -226,7 +239,18 @@ impl Gateway {
         request: GenerateRequest,
         cancel: &Cancel,
     ) -> Result<AsyncTask, ProviderError> {
-        let placement = self.place(session, request, cancel).await?;
+        let prepared = self.prepare(request).await?;
+        self.start_prepared_job(session, prepared, cancel).await
+    }
+
+    /// Starts a job from the exact preparation the runner stamped.
+    pub async fn start_prepared_job(
+        &self,
+        session: &Arc<FsProjectStore>,
+        prepared: PreparedGeneration,
+        cancel: &Cancel,
+    ) -> Result<AsyncTask, ProviderError> {
+        let placement = self.place_prepared(session, prepared, cancel).await?;
         let adapter = for_protocol(placement.call.protocol.clone());
         let started = Instant::now();
         let task = self
@@ -438,7 +462,19 @@ impl Gateway {
         sink: &DeltaSink,
         cancel: &Cancel,
     ) -> Result<GenerateResult, ProviderError> {
-        let placement = self.place(session, request, cancel).await?;
+        let prepared = self.prepare(request).await?;
+        self.answer_prepared(session, prepared, sink, cancel).await
+    }
+
+    /// Answers from the exact preparation the runner stamped.
+    pub async fn answer_prepared(
+        &self,
+        session: &Arc<FsProjectStore>,
+        prepared: PreparedGeneration,
+        sink: &DeltaSink,
+        cancel: &Cancel,
+    ) -> Result<GenerateResult, ProviderError> {
+        let placement = self.place_prepared(session, prepared, cancel).await?;
         let (forwarded, watching) = counting(sink);
         let streaming = watching.is_streaming();
         let adapter = for_protocol(placement.call.protocol.clone());
@@ -489,13 +525,13 @@ impl Gateway {
     /// The configuration comes from a single in-memory snapshot and the
     /// credential from the store's own cache, so the only disk access on the
     /// way to a provider is the reference media itself.
-    async fn place(
+    /// Merges preferences/model parameters and resolves the actual model and
+    /// scene without loading media or disclosing a credential. Both the digest
+    /// path and the provider path below use this one normalization pass.
+    pub async fn prepare(
         &self,
-        session: &Arc<FsProjectStore>,
         request: GenerateRequest,
-        cancel: &Cancel,
-    ) -> Result<Placement, ProviderError> {
-        cancel.check()?;
+    ) -> Result<PreparedGeneration, ProviderError> {
         let snapshot = self.models.snapshot().await?;
         let capability = request.capability;
         // What the ask said itself, which the model's own settings may not
@@ -509,6 +545,21 @@ impl Gateway {
         let request = with_model_params(request, &snapshot, &resolved, &explicit);
         speakable(&resolved, &request)?;
         audible(&resolved, &request)?;
+        Ok(PreparedGeneration {
+            request,
+            model: resolved,
+            models_revision: snapshot.revision,
+        })
+    }
+
+    async fn place_prepared(
+        &self,
+        session: &Arc<FsProjectStore>,
+        prepared: PreparedGeneration,
+        cancel: &Cancel,
+    ) -> Result<Placement, ProviderError> {
+        cancel.check()?;
+        let PreparedGeneration { request, model, .. } = prepared;
         let inputs = load_inputs(
             session.as_ref(),
             &request,
@@ -517,7 +568,7 @@ impl Gateway {
             self.frames.as_deref(),
         )
         .await?;
-        let call = self.address(&resolved).await?;
+        let call = self.address(&model).await?;
         Ok(Placement {
             call,
             request,

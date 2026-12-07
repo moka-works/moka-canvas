@@ -233,6 +233,7 @@ pub async fn run_command(
         | "canvas.group_nodes"
         | "canvas.ungroup"
         | "canvas.duplicate_nodes"
+        | "canvas.dismiss_node_stale"
         | "canvas.adopt_story"
         | "canvas.story_diff"
         | "canvas.project_story" => canvas::command(state, root, moka, name, input).await,

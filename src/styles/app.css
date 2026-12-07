@@ -2997,6 +2997,30 @@ body.is-dragging-panel {
   margin: 0;
 }
 
+/* The three freshness notices, each with its own accent so a reader can tell
+   which question a line is answering without reading it. */
+.inspector-freshness {
+  border-left: 2px solid var(--accent);
+  display: grid;
+  gap: 8px;
+  padding-left: 10px;
+}
+
+.inspector-freshness p {
+  color: var(--ink);
+  font-size: 13px;
+  margin: 0;
+}
+
+.inspector-freshness[data-testid="freshness-result"] {
+  border-left-color: var(--danger);
+}
+
+.inspector-error pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .inspector-list li {
   display: grid;
   gap: 2px;

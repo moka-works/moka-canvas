@@ -23,10 +23,12 @@ import {
   activeShotOf,
   assetHolders,
   createDirectorScene,
+  currentTake,
   directorSceneOf,
   effectiveStoryLink,
   executorKeyForNode,
   generationSpecFromSnapshot,
+  slotAt,
 } from "../../../shared/domain";
 import { assetThumbUrl, assetUrl } from "../../../api";
 import { i18n } from "../../../shared/i18n";
@@ -43,6 +45,12 @@ import {
 import { useEditorStore } from "../stores/editorStore";
 import { useExtensionStore } from "../stores/extensionStore";
 import { useActiveCanvas, useProjectStore } from "../stores/projectStore";
+import {
+  useCurrentRunDigest,
+  useDigestUnanswered,
+  useRunDigestStore,
+} from "../stores/runDigestStore";
+import { useStoryProductionStore } from "../stores/storyProductionStore";
 import {
   RUN_STATUS_LABEL,
   isActive,
@@ -79,6 +87,18 @@ import {
   setNodeGeneration,
 } from "../interactions/actions";
 import { canvasNodesUsing } from "./canvasAssets";
+import {
+  nodeFreshness,
+  nodeHasResult,
+  projectionDriftIds,
+} from "../runFreshness";
+import {
+  dismissNodeStale,
+  rerunNode,
+  viewCurrentNodeTask,
+} from "../interactions/runFreshness";
+import { requestStoryProjection } from "../interactions/storyProjection";
+import { adoptStoryNodes } from "../interactions/storyAdoption";
 import { ExtensionSection } from "./ExtensionSection";
 import { ScriptPanel } from "./ScriptPanel";
 import {
@@ -630,6 +650,153 @@ function LastGeneration({
   );
 }
 
+/** The three freshness questions, each with its own meaning and action. */
+function FreshnessSection({
+  canvas,
+  node,
+}: {
+  canvas: CanvasDocument;
+  node: WorkflowNode;
+}) {
+  const { t } = useTranslation();
+  const moka = useProjectStore((state) => state.moka);
+  const preview = useStoryProductionStore(
+    (state) => state.views[canvas.id]?.preview,
+  );
+  const currentDigest = useCurrentRunDigest(canvas.id, node.id);
+  const unanswered = useDigestUnanswered(canvas.id, node.id);
+  const digestError = useRunDigestStore((state) => state.errors[canvas.id]);
+  const starting = useRunStore((state) => state.starting);
+  const latest = useLatestRunForNode(node.id);
+  const [dismissing, setDismissing] = useState(false);
+  if (moka === null) return null;
+
+  const drift = preview ? projectionDriftIds(preview.plan) : new Set<string>();
+  const freshness = nodeFreshness({
+    moka,
+    canvas,
+    node,
+    currentDigest,
+    storyDrift: drift.has(node.id),
+  });
+  const step = latest?.steps.find((entry) => entry.nodeId === node.id);
+  const active = step !== undefined && isActive(step.status);
+  const executable = executorKeyForNode(node) !== null;
+  // A card whose answer exists cannot say whether it is stale while the digest
+  // is missing, so the reason the digest is missing is shown rather than a
+  // quiet card that looks fresh.
+  const answered = executable && nodeHasResult(node);
+  const showDigestError =
+    answered && digestError !== undefined && digestError !== null;
+  // The canvas answered, but not about this card: its request could not be
+  // prepared, which is not the same as its input being unchanged.
+  const showDigestGap = answered && !showDigestError && unanswered;
+  if (
+    !freshness.storyDrift &&
+    !freshness.resultStaleVisible &&
+    !freshness.archiveDrift &&
+    !active &&
+    !showDigestError &&
+    !showDigestGap
+  ) {
+    return null;
+  }
+
+  const sync = () => {
+    const storyId = node.story?.storyId ?? canvas.storyId;
+    if (storyId === undefined) return;
+    void requestStoryProjection(
+      canvas.id,
+      storyId,
+      preview ? "applyPreview" : "apply",
+      preview?.plan.chapterId,
+    );
+  };
+  const dismiss = async () => {
+    setDismissing(true);
+    try {
+      await dismissNodeStale(canvas.id, node.id);
+    } finally {
+      setDismissing(false);
+    }
+  };
+  const storyTakeAsset = () => {
+    const link = effectiveStoryLink(moka, node.story);
+    const story = moka.stories?.find((held) => held.id === link?.storyId);
+    const slot = story && link ? slotAt(story, link.target) : undefined;
+    const assetId = slot ? currentTake(slot)?.assetIds[0] : undefined;
+    if (assetId) useEditorStore.getState().openPreview(assetId);
+  };
+
+  return (
+    <section className="inspector-section" data-testid="freshness-section">
+      <h3>{t("editor:freshness.title")}</h3>
+      {freshness.storyDrift && (
+        <div className="inspector-freshness" data-testid="freshness-story">
+          <p>{t("editor:freshness.storyDrift")}</p>
+          <button onClick={sync} type="button">
+            {t("editor:freshness.syncStory")}
+          </button>
+        </div>
+      )}
+      {freshness.resultStaleVisible && (
+        <div className="inspector-freshness" data-testid="freshness-result">
+          <p>{t("editor:freshness.resultStale")}</p>
+          <div className="inspector-actions">
+            <button
+              disabled={starting || active}
+              onClick={() => void rerunNode(canvas.id, node.id)}
+              type="button"
+            >
+              {t("editor:freshness.rerun")}
+            </button>
+            <button
+              disabled={dismissing}
+              onClick={() => void dismiss()}
+              title={t("editor:freshness.dismissHint")}
+              type="button"
+            >
+              {t("editor:freshness.dismiss")}
+            </button>
+          </div>
+        </div>
+      )}
+      {freshness.archiveDrift && (
+        <div className="inspector-freshness" data-testid="freshness-archive">
+          <p>{t("editor:freshness.archiveDrift")}</p>
+          <div className="inspector-actions">
+            <button onClick={storyTakeAsset} type="button">
+              {t("editor:freshness.viewStoryTake")}
+            </button>
+            <button
+              onClick={() => void adoptStoryNodes(canvas.id, [node.id])}
+              type="button"
+            >
+              {t("editor:freshness.useThisTake")}
+            </button>
+          </div>
+        </div>
+      )}
+      {active && latest && (
+        <button onClick={() => viewCurrentNodeTask(latest.id)} type="button">
+          {t("editor:freshness.viewTask")}
+        </button>
+      )}
+      {showDigestError && (
+        <details className="inspector-error" open>
+          <summary>{t("editor:freshness.digestFailed")}</summary>
+          <pre>{digestError}</pre>
+        </details>
+      )}
+      {showDigestGap && (
+        <div className="inspector-freshness" data-testid="freshness-digest-gap">
+          <p>{t("editor:freshness.digestUnavailable")}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Run controls, latest run state, and result slots for the selected node. */
 function RunSection({
   canvas,
@@ -982,7 +1149,12 @@ function NodeInspector({
       <GenerationSection node={node} />
       <MediaAssetSection node={node} />
       <ShelfSection canvas={canvas} node={node} />
-      {node.kind !== "script" && <RunSection canvas={canvas} node={node} />}
+      {node.kind !== "script" && (
+        <>
+          <FreshnessSection canvas={canvas} node={node} />
+          <RunSection canvas={canvas} node={node} />
+        </>
+      )}
       <JsonSection node={node} />
     </>
   );

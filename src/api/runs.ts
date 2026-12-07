@@ -39,6 +39,14 @@ export interface PreviewInput {
  * would be two answers to what a node feeds the model — the one on screen and
  * the one sent. So the walking happens on the server and this only renders it.
  */
+export interface CanvasRunDigest {
+  canvasId: CanvasId;
+  documentRevision: number;
+  modelsRevision: number;
+  /** Current normalized input digest by node id. */
+  digests: Record<NodeId, string>;
+}
+
 export interface GenerationPreview {
   /** The prompt as a run will send it, upstream text folded in behind labels. */
   prompt: string;
@@ -167,6 +175,18 @@ export const runsApi = {
     return http.request<RunRecord>(
       `/api/v1/projects/current/runs/${id}/retry`,
       { method: "POST" },
+    );
+  },
+
+  /**
+   * Current input digests, resolved by the server from the same document and
+   * model configuration a run would use. Revisions let the caller reject an
+   * answer computed before a newer edit or model change.
+   */
+  digest(canvasId: CanvasId, signal?: AbortSignal): Promise<CanvasRunDigest> {
+    return http.request<CanvasRunDigest>(
+      "/api/v1/projects/current/generate/digest",
+      { method: "POST", body: { canvasId }, signal },
     );
   },
 

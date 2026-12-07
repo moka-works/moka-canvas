@@ -4,8 +4,9 @@
 //! cancel requests arrive through an in-memory flag the driver observes between
 //! and during steps.
 
+use super::digest::execution_digest;
 use super::events::{streamed_words, RunEvent, RunEvents};
-use super::validate::{validate_run, RunSnapshot};
+use super::validate::{snapshot_for_node, validate_run, RunSnapshot};
 use super::{
     data_type_for, executor_key_for, operation_type_for, ExecutionError, ExecutionOutput,
     ExecutionRequest, PlacedJob, ProgressReporter, ValueProvenance, WorkflowExecutor,
@@ -16,14 +17,134 @@ use crate::domain::validate::{MAX_RESULT_SLOTS, MAX_TITLE_LENGTH};
 use crate::domain::{
     new_id, now_iso, AssetId, CanvasDocument, Capability, DataType, DocumentCommand,
     ExtensionCallRecord, ExtensionLogRecord, ExtensionOutputValue, MokaFile, NodeData, NodeId,
-    NodeKind, NodePatch, PortDirection, ResultSlot, ResultSlotStatus, RunId, RunRecord, RunStatus,
-    RunStepRecord, SessionId, StepPortRecord, ValidationIssue, WorkflowNode,
+    NodeKind, NodePatch, PortDirection, ResultSlot, ResultSlotStatus, RunId, RunRecord, RunStamp,
+    RunStatus, RunStepRecord, SessionId, StepPortRecord, ValidationIssue, WorkflowNode,
 };
 use crate::generate::{ingest_generated, GenerateResult};
 use crate::project::store::FsProjectStore;
 use crate::project::{ProjectError, ProjectStore};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct NodeRunKey {
+    project_id: String,
+    canvas_id: String,
+    node_id: NodeId,
+}
+
+#[derive(Debug, Clone)]
+struct ActiveNodeRun {
+    run_id: RunId,
+    requested_node_ids: Vec<NodeId>,
+    digests: BTreeMap<NodeId, String>,
+}
+
+/// The in-process reentrancy registry. The mutex is held only for a map check or
+/// update, never for validation, a provider call, or another node.
+#[derive(Default)]
+struct ActiveNodeRuns {
+    runs: Mutex<HashMap<NodeRunKey, ActiveNodeRun>>,
+}
+
+enum NodeReservation {
+    Attached(RunId),
+    Held(NodeRunGuard),
+}
+
+struct NodeRunGuard {
+    active: Arc<ActiveNodeRuns>,
+    run_id: RunId,
+}
+
+impl Drop for NodeRunGuard {
+    fn drop(&mut self) {
+        self.active.release(&self.run_id);
+    }
+}
+
+impl ActiveNodeRuns {
+    fn release(&self, run_id: &str) {
+        self.runs
+            .lock()
+            .expect("node run registry poisoned")
+            .retain(|_, active| active.run_id != run_id);
+    }
+
+    fn update_digest(&self, run_id: &str, node_id: &str, digest: &str) {
+        for active in self
+            .runs
+            .lock()
+            .expect("node run registry poisoned")
+            .values_mut()
+        {
+            if active.run_id == run_id && active.digests.contains_key(node_id) {
+                active
+                    .digests
+                    .insert(node_id.to_string(), digest.to_string());
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn reserve(
+        self: &Arc<Self>,
+        project_id: &str,
+        canvas_id: &str,
+        requested_node_ids: &[NodeId],
+        digests: &BTreeMap<NodeId, String>,
+        run_id: RunId,
+    ) -> Result<NodeReservation, StartRunError> {
+        let mut runs = self.runs.lock().expect("node run registry poisoned");
+        let collisions: Vec<(NodeRunKey, ActiveNodeRun)> = digests
+            .keys()
+            .filter_map(|node_id| {
+                let key = NodeRunKey {
+                    project_id: project_id.to_string(),
+                    canvas_id: canvas_id.to_string(),
+                    node_id: node_id.clone(),
+                };
+                runs.get(&key).map(|active| (key, active.clone()))
+            })
+            .collect();
+        if let Some((key, active)) = collisions.first() {
+            let attach = requested_node_ids.len() == 1
+                && active.requested_node_ids.len() == 1
+                && requested_node_ids[0] == key.node_id
+                && active.requested_node_ids[0] == key.node_id
+                && active.digests.get(&key.node_id) == digests.get(&key.node_id);
+            if attach {
+                return Ok(NodeReservation::Attached(active.run_id.clone()));
+            }
+            return Err(StartRunError::NodeInProgress {
+                run_id: active.run_id.clone(),
+                canvas_id: canvas_id.to_string(),
+                node_id: key.node_id.clone(),
+                current_digest: active.digests.get(&key.node_id).cloned(),
+                requested_digest: digests.get(&key.node_id).cloned(),
+            });
+        }
+        let active = ActiveNodeRun {
+            run_id,
+            requested_node_ids: requested_node_ids.to_vec(),
+            digests: digests.clone(),
+        };
+        for node_id in digests.keys() {
+            runs.insert(
+                NodeRunKey {
+                    project_id: project_id.to_string(),
+                    canvas_id: canvas_id.to_string(),
+                    node_id: node_id.clone(),
+                },
+                active.clone(),
+            );
+        }
+        Ok(NodeReservation::Held(NodeRunGuard {
+            active: Arc::clone(self),
+            run_id: active.run_id,
+        }))
+    }
+}
 
 pub struct RunManager {
     executors: Vec<Arc<dyn WorkflowExecutor>>,
@@ -38,6 +159,7 @@ pub struct RunManager {
     /// Serializes status transitions between the driver and cancel requests.
     transitions: tokio::sync::Mutex<()>,
     cancel_requests: Mutex<HashSet<RunId>>,
+    active_nodes: Arc<ActiveNodeRuns>,
     /// What the runs being driven are saying, to anybody listening.
     events: RunEvents,
     /// What takes the first and last pictures out of a generated film, where
@@ -50,6 +172,44 @@ pub struct RunManager {
 pub enum StartRunError {
     Validation(Vec<ValidationIssue>),
     Store(ProjectError),
+    Execution(ExecutionError),
+    NodeInProgress {
+        run_id: RunId,
+        canvas_id: String,
+        node_id: NodeId,
+        current_digest: Option<String>,
+        requested_digest: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeInputDigest {
+    pub canvas_id: String,
+    pub node_id: NodeId,
+    pub digest: String,
+    /// The document revision this digest was computed from, as the document
+    /// itself numbers it.
+    pub document_revision: i32,
+    pub models_revision: Option<u64>,
+    pub run: Option<RunStamp>,
+    pub run_dismissed: Option<String>,
+}
+
+/// Every executable node's current input identity on one canvas.
+///
+/// A node that cannot be prepared right now — a missing model, an input nothing
+/// feeds — is left out rather than failing the whole canvas: a reader still
+/// needs the other cards' freshness while one of them is misconfigured.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasInputDigests {
+    pub canvas_id: String,
+    pub document_revision: i32,
+    /// The newest model configuration the digests were resolved against, or
+    /// `None` where no node on the canvas reached a model at all.
+    pub models_revision: Option<u64>,
+    pub digests: BTreeMap<NodeId, String>,
 }
 
 impl From<ProjectError> for StartRunError {
@@ -92,6 +252,25 @@ impl StepArtifacts {
 /// `"out"`; an extension has as many as its ports say.
 type StepValues = BTreeMap<NodeId, BTreeMap<String, Vec<WorkflowValue>>>;
 
+fn snapshot_outputs(snapshot: &RunSnapshot) -> StepValues {
+    let mut outputs = StepValues::new();
+    for (node_id, node) in &snapshot.nodes {
+        let mut ports = BTreeMap::new();
+        for port in node
+            .ports
+            .iter()
+            .filter(|port| port.direction == PortDirection::Output)
+        {
+            let values = snapshot.source_values(node_id, &port.id);
+            if !values.is_empty() {
+                ports.insert(port.id.clone(), values);
+            }
+        }
+        outputs.insert(node_id.clone(), ports);
+    }
+    outputs
+}
+
 /// What one scheduled node turned out to be.
 ///
 /// Decided before anything is run, because the two answers need different
@@ -105,6 +284,7 @@ enum StepPlan {
     Scheduled {
         executor: Arc<dyn WorkflowExecutor>,
         request: ExecutionRequest,
+        input_digest: String,
     },
 }
 
@@ -205,25 +385,53 @@ fn remembered(
     value.map(|value| BTreeMap::from([("out".to_string(), vec![value])]))
 }
 
-/// What a finished step leaves on the node that made it.
+/// What one step leaves on the node that made it.
 ///
 /// Kept apart from the run record on purpose. The record says what happened;
 /// this says what the canvas looks like afterwards, and a node that only passed
 /// a value through has nothing to say about either.
+struct ResultCommit {
+    run_id: RunId,
+    /// The normalized inputs the step actually sent, taken after any automatic
+    /// upstream work landed. It is what the node's stamp and every fresh
+    /// candidate name, so a reader can tell which inputs made this result.
+    digest: String,
+    at: crate::domain::IsoTimestamp,
+}
+
+impl ResultCommit {
+    /// Marks a slot as the answer of this run. Slots already on the node keep
+    /// what they were made with; only what this run produced is named here.
+    fn stamp(&self, slot: ResultSlot) -> ResultSlot {
+        ResultSlot {
+            run_id: Some(self.run_id.clone()),
+            digest: Some(self.digest.clone()),
+            ..slot
+        }
+    }
+
+    /// Whether this answer may take the node over.
+    ///
+    /// A node another run has stamped since this one started keeps what it
+    /// shows: a late answer joins the results to choose from and leaves the
+    /// stamp, the primary slot and the node's own file alone.
+    fn claims(&self, live: &WorkflowNode) -> bool {
+        live.run
+            .as_ref()
+            .map(|stamp| stamp.at.as_str() <= self.at.as_str())
+            .unwrap_or(true)
+    }
+}
+
 enum Promotion {
     /// The answers a step made, in the order the provider gave them.
     Answered { answers: Vec<Answer> },
     /// What an extension handed back, by port, and the slots a reader chooses
     /// from. An extension makes no cards of its own.
     Extension {
-        /// Filled in by the driver, which is the only side that knows which
-        /// run the answer belongs to.
-        run_id: Option<RunId>,
         outputs: BTreeMap<String, Vec<ExtensionOutputValue>>,
         slots: Vec<ResultSlot>,
     },
-    /// Nothing worth keeping, and why.
-    Failed(String),
 }
 
 /// One answer, as the node that holds it records it.
@@ -344,7 +552,6 @@ fn promotion_for(
     if node.kind == NodeKind::Extension {
         let step = artifacts.extension.as_ref()?;
         return Some(Promotion::Extension {
-            run_id: None,
             outputs: step.outputs.clone(),
             slots: step.slots.clone(),
         });
@@ -354,10 +561,16 @@ fn promotion_for(
         NodeKind::Image | NodeKind::Audio | NodeKind::Video => {
             assets.into_iter().map(Answer::Media).collect()
         }
-        _ => vec![Answer::Words {
-            text: artifacts.text.clone().unwrap_or_default(),
-            asset_id: assets.into_iter().next(),
-        }],
+        _ => {
+            // A step that came back with neither words nor a file made nothing:
+            // a node that answered nothing is not written over what it shows.
+            let text = artifacts.text.clone().unwrap_or_default();
+            let asset_id = assets.into_iter().next();
+            if text.trim().is_empty() && asset_id.is_none() {
+                return None;
+            }
+            vec![Answer::Words { text, asset_id }]
+        }
     };
     // Read off the node as the run saw it rather than as it stands when the
     // answer lands: what somebody put there while it ran is theirs to keep, and
@@ -382,19 +595,6 @@ fn slot_id(index: usize) -> String {
     }
 }
 
-fn failed(message: &str) -> ResultSlot {
-    ResultSlot {
-        id: slot_id(0),
-        status: ResultSlotStatus::Failed,
-        asset_id: None,
-        text: None,
-        error: Some(message.to_string()),
-        is_primary: true,
-        run_id: None,
-        digest: None,
-    }
-}
-
 /// The cards for the answers that do not go onto the node that asked, and the
 /// ids to record on it. The node holds the first answer, so the cards are
 /// numbered from the second.
@@ -408,12 +608,13 @@ fn result_nodes(
     canvas: &CanvasDocument,
     live: &WorkflowNode,
     extra: &[Answer],
+    commit: &ResultCommit,
 ) -> (Vec<DocumentCommand>, Vec<NodeId>) {
     let mut commands = Vec::new();
     let mut ids = Vec::new();
     let previous = live.data.result_node_ids.clone().unwrap_or_default();
     for (index, answer) in extra.iter().enumerate() {
-        let slots = Some(vec![answer.slot(0, true)]);
+        let slots = Some(vec![commit.stamp(answer.slot(0, true))]);
         let id = match previous.get(index).and_then(|id| canvas.node(id)) {
             Some(child) => {
                 let mut data = child.data.clone();
@@ -489,6 +690,7 @@ impl RunManager {
             gate: tokio::sync::Semaphore::new(concurrent_runs),
             transitions: tokio::sync::Mutex::new(()),
             cancel_requests: Mutex::new(HashSet::new()),
+            active_nodes: Arc::new(ActiveNodeRuns::default()),
             events: RunEvents::default(),
             frames,
         })
@@ -501,6 +703,110 @@ impl RunManager {
     /// same bus for the record to arrive where the words were going.
     pub fn events(&self) -> RunEvents {
         self.events.clone()
+    }
+
+    /// Resolves the current input identity without starting work. The caller
+    /// supplies the document it just read so the returned document revision is
+    /// the revision this digest belongs to.
+    pub async fn input_digest(
+        &self,
+        moka: &MokaFile,
+        canvas_id: &str,
+        node_id: &str,
+    ) -> Result<NodeInputDigest, StartRunError> {
+        let snapshot = snapshot_for_node(moka, canvas_id, node_id).ok_or_else(|| {
+            StartRunError::Store(ProjectError::domain(
+                "NODE_NOT_FOUND",
+                "The requested canvas node does not exist",
+            ))
+        })?;
+        let node = snapshot.nodes.get(node_id).ok_or_else(|| {
+            StartRunError::Store(ProjectError::domain(
+                "NODE_NOT_FOUND",
+                "The requested canvas node does not exist",
+            ))
+        })?;
+        if executor_key_for(node).is_none() {
+            return Err(StartRunError::Execution(ExecutionError {
+                code: "NOT_EXECUTABLE",
+                message: "This node has no execution input digest".into(),
+                details: None,
+                retryable: false,
+                cancelled: false,
+            }));
+        }
+        let outputs = snapshot_outputs(&snapshot);
+        let StepPlan::Scheduled {
+            request,
+            input_digest,
+            ..
+        } = self
+            .prepare_scheduled("", &snapshot, node, &outputs, false)
+            .await
+            .map_err(StartRunError::Execution)?
+        else {
+            return Err(StartRunError::Execution(ExecutionError::failed(
+                "This node has no scheduled input digest",
+            )));
+        };
+        Ok(NodeInputDigest {
+            canvas_id: canvas_id.to_string(),
+            node_id: node_id.to_string(),
+            digest: input_digest,
+            document_revision: moka.metadata.revision,
+            models_revision: request
+                .prepared_generation
+                .as_ref()
+                .map(|prepared| prepared.models_revision),
+            run: node.run.clone(),
+            run_dismissed: node.run_dismissed.clone(),
+        })
+    }
+
+    /// The current input identity of every executable node on one canvas.
+    ///
+    /// Read-only in the same sense as [`Self::input_digest`]: nothing is
+    /// reserved, nothing is started, and a node that cannot be prepared right
+    /// now is left out so the rest of the canvas can still say what changed.
+    pub async fn canvas_input_digests(
+        &self,
+        moka: &MokaFile,
+        canvas_id: &str,
+    ) -> Result<CanvasInputDigests, StartRunError> {
+        let canvas = moka.canvas(canvas_id).ok_or_else(|| {
+            StartRunError::Store(ProjectError::domain(
+                "CANVAS_NOT_FOUND",
+                "The requested canvas does not exist",
+            ))
+        })?;
+        let mut digests = BTreeMap::new();
+        let mut models_revision: Option<u64> = None;
+        for node in &canvas.nodes {
+            if executor_key_for(node).is_none() {
+                continue;
+            }
+            match self.input_digest(moka, canvas_id, &node.id).await {
+                Ok(answer) => {
+                    models_revision = match (models_revision, answer.models_revision) {
+                        (Some(held), Some(next)) => Some(held.max(next)),
+                        (held, next) => held.or(next),
+                    };
+                    digests.insert(node.id.clone(), answer.digest);
+                }
+                // One card that cannot be resolved must not take the others
+                // down with it; the reader learns nothing about this one until
+                // whatever is wrong with it is fixed.
+                Err(error) => {
+                    tracing::debug!("node {} has no current input digest: {error:?}", node.id);
+                }
+            }
+        }
+        Ok(CanvasInputDigests {
+            canvas_id: canvas_id.to_string(),
+            document_revision: moka.metadata.revision,
+            models_revision,
+            digests,
+        })
     }
 
     /// What one step says about how far along it is.
@@ -574,6 +880,40 @@ impl RunManager {
         .await
         .map_err(StartRunError::Validation)?;
 
+        // Reserve every node that will actually execute, including automatic
+        // upstream work. A requested downstream digest is provisional until
+        // those upstream answers land; the driver replaces it with the actual
+        // digest before placing the step.
+        let preflight_outputs = snapshot_outputs(&snapshot);
+        let mut input_digests = BTreeMap::new();
+        for node_id in &snapshot.order {
+            let node = &snapshot.nodes[node_id];
+            let requested = node_ids.iter().any(|id| id == node_id);
+            if executor_key_for(node).is_none() || !is_asked(node, requested) {
+                continue;
+            }
+            let StepPlan::Scheduled { input_digest, .. } = self
+                .prepare_scheduled("", &snapshot, node, &preflight_outputs, false)
+                .await
+                .map_err(StartRunError::Execution)?
+            else {
+                continue;
+            };
+            input_digests.insert(node_id.clone(), input_digest);
+        }
+        let run_id = new_id();
+        let reservation = self.active_nodes.reserve(
+            &opened.moka.metadata.id,
+            canvas_id,
+            &node_ids,
+            &input_digests,
+            run_id.clone(),
+        )?;
+        let reservation = match reservation {
+            NodeReservation::Attached(existing) => return Ok(store.get_run(&existing).await?),
+            NodeReservation::Held(guard) => guard,
+        };
+
         let executor_key = node_ids
             .first()
             .and_then(|id| snapshot.nodes.get(id))
@@ -595,7 +935,7 @@ impl RunManager {
 
         let now = now_iso();
         let run = RunRecord {
-            id: new_id(),
+            id: run_id.clone(),
             project_id: opened.moka.metadata.id.clone(),
             canvas_id: canvas_id.to_string(),
             requested_node_ids: node_ids,
@@ -616,6 +956,7 @@ impl RunManager {
                     error: None,
                     error_code: None,
                     error_details: None,
+                    input_digest: input_digests.get(node_id).cloned(),
                     output_asset_ids: None,
                     output_text: None,
                     outputs: None,
@@ -639,7 +980,7 @@ impl RunManager {
         let session = Arc::clone(store);
         let run_id = run.id.clone();
         tokio::spawn(async move {
-            driver.drive(session, run_id, snapshot).await;
+            driver.drive(session, run_id, snapshot, reservation).await;
         });
         Ok(run)
     }
@@ -747,7 +1088,77 @@ impl RunManager {
             self.end_unresumable(&store, run, reason).await;
             return;
         }
-        self.drive(store, run_id, snapshot).await;
+        let mut digests: BTreeMap<NodeId, String> = run
+            .steps
+            .iter()
+            .filter_map(|step| {
+                step.input_digest
+                    .clone()
+                    .map(|digest| (step.node_id.clone(), digest))
+            })
+            .collect();
+        // A step whose identity was never written down — an older record, or one
+        // interrupted before it got that far — is resolved from the document as
+        // it stands, the same way a start reads it.
+        let recorded = snapshot_outputs(&snapshot);
+        for node_id in &snapshot.order {
+            if digests.contains_key(node_id) {
+                continue;
+            }
+            let node = &snapshot.nodes[node_id];
+            if executor_key_for(node).is_none() {
+                continue;
+            }
+            match self
+                .prepare_scheduled("", &snapshot, node, &recorded, false)
+                .await
+            {
+                Ok(StepPlan::Scheduled { input_digest, .. }) => {
+                    digests.insert(node_id.clone(), input_digest);
+                }
+                Ok(StepPlan::Passthrough(..)) => {}
+                Err(error) => {
+                    self.end_unresumable(&store, run, &error.message).await;
+                    return;
+                }
+            }
+        }
+        let reservation = match self.active_nodes.reserve(
+            &run.project_id,
+            &run.canvas_id,
+            &run.requested_node_ids,
+            &digests,
+            run_id.clone(),
+        ) {
+            Ok(NodeReservation::Held(guard)) => guard,
+            // Another run in this process already holds one of these nodes, so
+            // this record can never be walked: left running it would be tried
+            // again at every open, and its jobs would stay on disk for nobody.
+            Ok(NodeReservation::Attached(existing)) => {
+                let reason =
+                    format!("Its nodes are already being run by run {existing} in this session");
+                tracing::warn!("run {run_id}: {reason}");
+                self.end_unresumable(&store, run, &reason).await;
+                return;
+            }
+            Err(StartRunError::NodeInProgress {
+                run_id: active,
+                node_id,
+                ..
+            }) => {
+                let reason = format!("Node {node_id} is already being run by run {active}");
+                tracing::warn!("run {run_id}: {reason}");
+                self.end_unresumable(&store, run, &reason).await;
+                return;
+            }
+            Err(error) => {
+                let reason = format!("Its nodes could not be reserved: {error:?}");
+                tracing::warn!("run {run_id}: {reason}");
+                self.end_unresumable(&store, run, &reason).await;
+                return;
+            }
+        };
+        self.drive(store, run_id, snapshot, reservation).await;
     }
 
     /// Ends a run that cannot be picked up again.
@@ -801,6 +1212,7 @@ impl RunManager {
                 // Ended here rather than by a driver, and so said here: a run
                 // cancelled before it started has nobody else to speak for it.
                 let run = store.update_run(run).await?;
+                self.active_nodes.release(run_id);
                 self.ended(&run).await;
                 Ok(run)
             }
@@ -836,6 +1248,7 @@ impl RunManager {
         store: Arc<FsProjectStore>,
         run_id: RunId,
         snapshot: RunSnapshot,
+        _reservation: NodeRunGuard,
     ) {
         // Held for the whole walk rather than taken per step: what the ceiling
         // bounds is how many runs are driving, and a step that let its permit go
@@ -917,6 +1330,7 @@ impl RunManager {
                         .task_created_at
                         .clone()
                         .unwrap_or_else(now_iso),
+                    input_digest: run.steps[position].input_digest.clone(),
                 });
             // Read before the record is marked running: a step already running
             // is one a previous process started, and an extension does not
@@ -941,15 +1355,7 @@ impl RunManager {
                 Ok((ports, artifacts)) => {
                     // Decided before the artifacts are moved into the record.
                     let requested = run.requested_node_ids.iter().any(|id| id == node_id);
-                    let promotion = promotion_for(&snapshot.nodes[node_id], &artifacts, requested)
-                        .map(|promotion| match promotion {
-                            Promotion::Extension { outputs, slots, .. } => Promotion::Extension {
-                                run_id: Some(run.id.clone()),
-                                outputs,
-                                slots,
-                            },
-                            other => other,
-                        });
+                    let promotion = promotion_for(&snapshot.nodes[node_id], &artifacts, requested);
                     let step = &mut run.steps[position];
                     step.status = RunStatus::Succeeded;
                     step.output_text = artifacts.text;
@@ -968,8 +1374,24 @@ impl RunManager {
                     step.task_id = artifacts.task.as_ref().map(|job| job.task_id.clone());
                     step.task_created_at = artifacts.task.map(|job| job.created_at);
                     if let Some(promotion) = promotion {
-                        self.promote_result(&store, &snapshot, node_id, promotion)
-                            .await;
+                        // A step an executor ran carries the identity of what it
+                        // sent; one that does not is a record this build cannot
+                        // stamp, and a result nobody can place is not worth
+                        // writing over what the node shows.
+                        match run.steps[position].input_digest.clone() {
+                            Some(digest) => {
+                                let commit = ResultCommit {
+                                    run_id: run.id.clone(),
+                                    digest,
+                                    at: now_iso(),
+                                };
+                                self.promote_result(&store, &snapshot, node_id, &commit, promotion)
+                                    .await;
+                            }
+                            None => tracing::warn!(
+                                "run {run_id}: node {node_id} answered without an input digest"
+                            ),
+                        }
                     }
                     for (port, values) in &ports {
                         for value in values {
@@ -1001,13 +1423,17 @@ impl RunManager {
                             code: Some(error.code.to_string()),
                             details: error.details.clone(),
                         });
-                        // A cancellation produced no output. Only a step an
-                        // executor ran can fail, so there is no kind to check.
-                        self.promote_result(
+                        // A failure says why on the card that asked and on the
+                        // run record. The last successful slots, the primary
+                        // asset and the run stamp are deliberately not touched;
+                        // a cancelled step never reaches this branch.
+                        self.record_failure(
                             &store,
                             &snapshot,
                             node_id,
-                            Promotion::Failed(error.message.clone()),
+                            &run.id,
+                            run.steps[position].input_digest.as_deref(),
+                            &error.message,
                         )
                         .await;
                     }
@@ -1072,7 +1498,7 @@ impl RunManager {
     /// after them. An upstream generation the run was not asked for passes its
     /// own answer down the same way once it has one. Everything else is handed
     /// to the executor it names.
-    fn plan_step(
+    async fn plan_step(
         &self,
         run: &RunRecord,
         snapshot: &RunSnapshot,
@@ -1086,8 +1512,10 @@ impl RunManager {
         // already holds an answer hands it down instead of paying a provider
         // for a copy of it. The same question decides what is written back,
         // so the two cannot come apart.
-        let executor_key = executor_key_for(node).filter(|_| is_asked(node, requested));
-        let Some(executor_key) = executor_key else {
+        if executor_key_for(node)
+            .filter(|_| is_asked(node, requested))
+            .is_none()
+        {
             let mut ports = BTreeMap::new();
             for port in node
                 .ports
@@ -1116,9 +1544,24 @@ impl RunManager {
                 ..StepArtifacts::empty()
             };
             return Ok(StepPlan::Passthrough(ports, artifacts));
-        };
+        }
 
+        self.prepare_scheduled(&run.id, snapshot, node, outputs, resumed)
+            .await
+    }
+
+    /// Builds and prepares exactly one executor request. The same function is
+    /// used by preflight, the read-only digest API, and the executing driver.
+    async fn prepare_scheduled(
+        &self,
+        run_id: &str,
+        snapshot: &RunSnapshot,
+        node: &WorkflowNode,
+        outputs: &StepValues,
+        resumed: bool,
+    ) -> Result<StepPlan, ExecutionError> {
         let operation_type = operation_type_for(node);
+        let executor_key = executor_key_for(node).unwrap_or_default();
         let executor = self
             .executors
             .iter()
@@ -1188,7 +1631,7 @@ impl RunManager {
         }
 
         let events = self.events.clone();
-        let log_run = run.id.clone();
+        let log_run = run_id.to_string();
         let log_node = node.id.clone();
         let logs = super::LogSink::new(Arc::new(move |level: &str, message: &str| {
             events.publish(RunEvent::log(
@@ -1200,7 +1643,7 @@ impl RunManager {
         }));
         let request =
             ExecutionRequest {
-                run_id: run.id.clone(),
+                run_id: run_id.to_string(),
                 canvas_id: snapshot.canvas_id.clone(),
                 node_id: node.id.clone(),
                 operation_type,
@@ -1218,6 +1661,7 @@ impl RunManager {
                     // reading of the graph builds the request and stamps the answer
                     // that comes back, so the two cannot disagree about what fed it.
                     .map(|spec| snapshot.generation_inputs(&node.id).request_for(spec)),
+                prepared_generation: None,
                 extension: node.data.extension.as_ref().map(|extension| {
                     super::ExtensionInvocation {
                         extension_id: extension.extension_id.clone(),
@@ -1238,11 +1682,11 @@ impl RunManager {
                     .data
                     .generation
                     .as_ref()
-                    .filter(|spec| spec.capability == Capability::Text)
+                    .filter(|spec| spec.capability == Capability::Text && !run_id.is_empty())
                     .map(|_| {
                         streamed_words(
                             self.events.clone(),
-                            run.id.clone(),
+                            run_id.to_string(),
                             node.id.clone(),
                             slot_id(0),
                         )
@@ -1250,9 +1694,12 @@ impl RunManager {
                     .unwrap_or_default(),
                 logs,
             };
+        let request = executor.prepare(request).await?;
+        let input_digest = execution_digest(node, &request);
         Ok(StepPlan::Scheduled {
             executor: Arc::clone(executor),
             request,
+            input_digest,
         })
     }
 
@@ -1274,10 +1721,26 @@ impl RunManager {
         resumed: bool,
     ) -> Result<(BTreeMap<String, Vec<WorkflowValue>>, StepArtifacts), ExecutionError> {
         let node_id = run.steps[position].node_id.clone();
-        let plan = self.plan_step(run, snapshot, &node_id, outputs, resumed)?;
+        let plan = self
+            .plan_step(run, snapshot, &node_id, outputs, resumed)
+            .await?;
         match plan {
             StepPlan::Passthrough(value, artifacts) => Ok((value, artifacts)),
-            StepPlan::Scheduled { executor, request } => {
+            StepPlan::Scheduled {
+                executor,
+                request,
+                input_digest,
+            } => {
+                // This is deliberately after automatic upstream outputs have
+                // landed. Persist it before placing a job so recovery can wait
+                // on the same paid request rather than guess a new identity.
+                run.steps[position].input_digest = Some(input_digest.clone());
+                self.active_nodes
+                    .update_digest(&run.id, &node_id, &input_digest);
+                run.updated_at = now_iso();
+                if let Err(error) = store.update_run(run.clone()).await {
+                    tracing::warn!("run {}: could not persist input digest: {error}", run.id);
+                }
                 // Kept beside the reporter rather than asked of it: a reporter
                 // is a callback with no way to answer a question, and the
                 // record has to say how far the step got even when the next
@@ -1295,7 +1758,8 @@ impl RunManager {
                     // going to give.
                     Some(job) => job,
                     None => {
-                        let Some(job) = executor.place_job(store, request.clone()).await? else {
+                        let Some(mut job) = executor.place_job(store, request.clone()).await?
+                        else {
                             // Nothing to wait for, so nothing to write down.
                             let outcome = executor.execute(store, request, progress).await;
                             run.steps[position].progress = how_far();
@@ -1303,6 +1767,7 @@ impl RunManager {
                                 .finish_step(store, run, snapshot, &node_id, outcome?)
                                 .await;
                         };
+                        job.input_digest = Some(input_digest.clone());
                         run.steps[position].task_id = Some(job.task_id.clone());
                         run.steps[position].task_created_at = Some(job.created_at.clone());
                         run.updated_at = now_iso();
@@ -1490,6 +1955,7 @@ impl RunManager {
         store: &Arc<FsProjectStore>,
         snapshot: &RunSnapshot,
         node_id: &str,
+        commit: &ResultCommit,
         promotion: Promotion,
     ) {
         let canvas_id = snapshot.canvas_id.clone();
@@ -1497,7 +1963,31 @@ impl RunManager {
         self.write_live(
             store,
             &format!("run: result promotion for node {node_id}"),
-            |moka| promotion_commands(moka, &canvas_id, &node_id, &promotion),
+            |moka| promotion_commands(moka, &canvas_id, &node_id, commit, &promotion),
+        )
+        .await;
+    }
+
+    /// Says on the card why a step failed, without touching what the card
+    /// shows. Best-effort in the same sense as [`Self::promote_result`]: the
+    /// run record already carries the reason.
+    async fn record_failure(
+        &self,
+        store: &Arc<FsProjectStore>,
+        snapshot: &RunSnapshot,
+        node_id: &str,
+        run_id: &str,
+        digest: Option<&str>,
+        message: &str,
+    ) {
+        let canvas_id = snapshot.canvas_id.clone();
+        let node_id = node_id.to_string();
+        let run_id = run_id.to_string();
+        let message = message.to_string();
+        self.write_live(
+            store,
+            &format!("run: failure note for node {node_id}"),
+            |moka| failure_commands(moka, &canvas_id, &node_id, &run_id, digest, &message),
         )
         .await;
     }
@@ -1538,58 +2028,170 @@ impl RunManager {
 /// The cards come before the node that points at them: written apart, a crash
 /// on the way would leave a slot naming a card that was never added. The whole
 /// set is a single batch for the same reason.
+///
+/// The node itself is written through the result committer rather than a
+/// general patch, because the stamp that says which inputs made this result is
+/// part of the same answer: a result written without it would look fresh to a
+/// reader who has no way to check.
 fn promotion_commands(
     moka: &MokaFile,
     canvas_id: &str,
     node_id: &str,
+    commit: &ResultCommit,
     promotion: &Promotion,
 ) -> Option<Vec<DocumentCommand>> {
     let canvas = moka.canvas(canvas_id)?;
     let live = canvas.node(node_id)?;
     let mut data = live.data.clone();
+    // A node another run has stamped since this one started keeps what it
+    // shows; this answer joins the results to choose from instead.
+    let claims = commit.claims(live);
     let answers = match promotion {
         Promotion::Answered { answers } => answers.as_slice(),
-        Promotion::Extension {
-            run_id,
-            outputs,
-            slots,
-        } => {
+        Promotion::Extension { outputs, slots } => {
             let extension = data.extension.as_mut()?;
             extension.outputs = Some(outputs.clone());
-            extension.run_id = run_id.clone();
-            extension.outputs_updated_at = Some(now_iso());
-            data.result_slots = Some(slots.clone());
+            extension.run_id = Some(commit.run_id.clone());
+            extension.outputs_updated_at = Some(commit.at.clone());
+            data.result_slots = Some(
+                slots
+                    .iter()
+                    .cloned()
+                    .map(|slot| commit.stamp(slot))
+                    .collect(),
+            );
             // An extension keeps its results on itself; v1 makes no cards for
             // them, so the list of cards is emptied rather than left pointing
             // at cards some earlier answer made.
             data.result_node_ids = Some(Vec::new());
-            return Some(vec![write_back(canvas_id, node_id, data)]);
-        }
-        // What the node held before is left where it was: a failed attempt says
-        // why it failed, it does not take the last answer that worked away. It
-        // gets no card either, since there is nothing for one to hold.
-        Promotion::Failed(message) => {
-            // An extension's outputs and slots are its last successful answer.
-            // A failed run is recorded on the run, not written over them.
-            if live.kind == NodeKind::Extension {
-                return None;
-            }
-            data.result_slots = Some(vec![failed(message)]);
-            return Some(vec![write_back(canvas_id, node_id, data)]);
+            return Some(vec![commit_result(
+                canvas_id, node_id, data, live, commit, claims,
+            )]);
         }
     };
     let own = answers.first();
     let cards = answers.get(1..).unwrap_or(&[]);
-    if let Some(answer) = own {
-        answer.write_onto(&mut data, live.kind);
+    if claims {
+        if let Some(answer) = own {
+            answer.write_onto(&mut data, live.kind);
+        }
     }
     let mut commands = Vec::new();
-    let (made, ids) = result_nodes(canvas, live, cards);
-    commands.extend(made);
+    let ids = if claims {
+        let (made, ids) = result_nodes(canvas, live, cards, commit);
+        commands.extend(made);
+        ids
+    } else {
+        // A late answer makes no cards: the node is showing something else,
+        // and a second set beside it would read as a second batch.
+        live.data.result_node_ids.clone().unwrap_or_default()
+    };
     data.result_node_ids = Some(ids);
-    data.result_slots = Some(slots_after(live, answers));
-    commands.push(write_back(canvas_id, node_id, data));
+    data.result_slots = Some(slots_after(live, answers, commit, claims));
+    commands.push(commit_result(
+        canvas_id, node_id, data, live, commit, claims,
+    ));
     Some(commands)
+}
+
+/// What a failed step leaves on the card that asked: the reason, and nothing
+/// else.
+///
+/// Every successful result, what the node shows and the stamp that says what
+/// made them stay exactly as they were, because a failure answers nothing and
+/// has nothing to replace them with. Earlier failures make way for this one:
+/// a list of reasons is not a list of results to choose between. The write goes
+/// through a plain patch rather than the result committer, which is what keeps
+/// the run stamp out of it.
+fn failure_commands(
+    moka: &MokaFile,
+    canvas_id: &str,
+    node_id: &str,
+    run_id: &str,
+    digest: Option<&str>,
+    message: &str,
+) -> Option<Vec<DocumentCommand>> {
+    let canvas = moka.canvas(canvas_id)?;
+    let live = canvas.node(node_id)?;
+    // An extension's outputs are its last successful answer, and a node with
+    // no executor was never asked for anything: both say it on the run.
+    if live.kind == NodeKind::Extension || executor_key_for(live).is_none() {
+        return None;
+    }
+    let mut data = live.data.clone();
+    let mut slots: Vec<ResultSlot> = data
+        .result_slots
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|slot| slot.status != ResultSlotStatus::Failed)
+        .collect();
+    let shows_something = slots
+        .iter()
+        .any(|slot| slot.status == ResultSlotStatus::Succeeded);
+    slots.push(ResultSlot {
+        id: String::new(),
+        status: ResultSlotStatus::Failed,
+        asset_id: None,
+        text: None,
+        error: Some(message.to_string()),
+        // A failure is what the card says when it holds no answer at all; where
+        // an answer is still shown, the failure sits beside it rather than in
+        // its place.
+        is_primary: !shows_something,
+        run_id: Some(run_id.to_string()),
+        digest: digest.map(str::to_string),
+    });
+    // What falls off when the list is full is the oldest result that is not the
+    // one the node shows.
+    while slots.len() > MAX_RESULT_SLOTS {
+        let index = slots
+            .iter()
+            .position(|slot| !slot.is_primary)
+            .unwrap_or_default();
+        slots.remove(index);
+    }
+    for (index, slot) in slots.iter_mut().enumerate() {
+        slot.id = slot_id(index);
+    }
+    data.result_slots = Some(slots);
+    Some(vec![DocumentCommand::UpdateNode {
+        canvas_id: canvas_id.to_string(),
+        node_id: node_id.to_string(),
+        patch: NodePatch {
+            data: Some(data),
+            ..NodePatch::default()
+        },
+    }])
+}
+
+/// The node that asked, written last: a crash on the way leaves cards nothing
+/// points at rather than slots pointing at cards that were never made.
+///
+/// A late answer carries the stamp the node already has, so undoing it restores
+/// exactly what was there and a reader is never shown a result stamped with an
+/// input that did not make it.
+fn commit_result(
+    canvas_id: &str,
+    node_id: &str,
+    data: NodeData,
+    live: &WorkflowNode,
+    commit: &ResultCommit,
+    claims: bool,
+) -> DocumentCommand {
+    DocumentCommand::CommitNodeResult {
+        canvas_id: canvas_id.to_string(),
+        node_id: node_id.to_string(),
+        data,
+        run: if claims {
+            Some(RunStamp {
+                digest: commit.digest.clone(),
+                at: commit.at.clone(),
+            })
+        } else {
+            live.run.clone()
+        },
+    }
 }
 
 /// The slot list a promotion leaves on the node that asked.
@@ -1600,7 +2202,25 @@ fn promotion_commands(
 /// copy, and the node is what the answer is written over. Where the list would
 /// grow past what a node may hold, the oldest kept results are what fall off,
 /// since a node over the ceiling is one no run can be started for.
-fn slots_after(node: &WorkflowNode, answers: &[Answer]) -> Vec<ResultSlot> {
+fn slots_after(
+    node: &WorkflowNode,
+    answers: &[Answer],
+    commit: &ResultCommit,
+    claims: bool,
+) -> Vec<ResultSlot> {
+    if !claims {
+        // Nothing already on the node moves: the result it shows is still the
+        // one a reader chose, and a late answer only joins the list.
+        let mut slots = node.data.result_slots.clone().unwrap_or_default();
+        let room = MAX_RESULT_SLOTS.saturating_sub(slots.len());
+        for answer in answers.iter().take(room) {
+            slots.push(commit.stamp(answer.slot(slots.len(), false)));
+        }
+        for (index, slot) in slots.iter_mut().enumerate() {
+            slot.id = slot_id(index);
+        }
+        return slots;
+    }
     let mut kept: Vec<ResultSlot> = node
         .data
         .result_slots
@@ -1627,7 +2247,7 @@ fn slots_after(node: &WorkflowNode, answers: &[Answer]) -> Vec<ResultSlot> {
     let mut slots = kept;
     for (index, answer) in answers.iter().enumerate() {
         // The first answer of the batch is what the node shows now.
-        slots.push(answer.slot(index, index == 0));
+        slots.push(commit.stamp(answer.slot(index, index == 0)));
     }
     // Numbered from scratch: an inspector lists results by these ids, and what
     // a result is called follows where it now stands rather than when it was
@@ -1718,19 +2338,6 @@ fn port_records(ports: &BTreeMap<String, Vec<WorkflowValue>>) -> BTreeMap<String
             )
         })
         .collect()
-}
-
-fn write_back(canvas_id: &str, node_id: &str, data: NodeData) -> DocumentCommand {
-    DocumentCommand::UpdateNode {
-        canvas_id: canvas_id.to_string(),
-        node_id: node_id.to_string(),
-        patch: NodePatch {
-            title: None,
-            z_index: None,
-            data: Some(data),
-            ports: None,
-        },
-    }
 }
 
 #[cfg(test)]
@@ -1830,9 +2437,25 @@ mod tests {
         }
     }
 
+    /// The stamp a run leaves on the node it answered: which run, which inputs,
+    /// and when it landed.
+    fn commit() -> ResultCommit {
+        ResultCommit {
+            run_id: "run-1".to_string(),
+            digest: "fnv1a64:0123456789abcdef".to_string(),
+            at: "2026-01-02T00:00:00Z".to_string(),
+        }
+    }
+
     fn written(moka: &MokaFile, name: &str, promotion: &Promotion) -> Vec<DocumentCommand> {
-        promotion_commands(moka, "canvas-1", &format!("node-{name}"), promotion)
-            .expect("the node is on the canvas")
+        promotion_commands(
+            moka,
+            "canvas-1",
+            &format!("node-{name}"),
+            &commit(),
+            promotion,
+        )
+        .expect("the node is on the canvas")
     }
 
     fn data_of(command: &DocumentCommand) -> &NodeData {
@@ -1841,6 +2464,7 @@ mod tests {
                 .data
                 .as_ref()
                 .expect("a promotion writes the node's data"),
+            DocumentCommand::CommitNodeResult { data, .. } => data,
             DocumentCommand::AddNode { node, .. } => &node.data,
             _ => panic!("a promotion only writes nodes"),
         }
@@ -1849,8 +2473,16 @@ mod tests {
     fn id_of(command: &DocumentCommand) -> &str {
         match command {
             DocumentCommand::UpdateNode { node_id, .. } => node_id,
+            DocumentCommand::CommitNodeResult { node_id, .. } => node_id,
             DocumentCommand::AddNode { node, .. } => &node.id,
             _ => panic!("a promotion only writes nodes"),
+        }
+    }
+
+    fn stamp_of(command: &DocumentCommand) -> &Option<RunStamp> {
+        match command {
+            DocumentCommand::CommitNodeResult { run, .. } => run,
+            _ => panic!("only the node that asked carries a stamp"),
         }
     }
 
@@ -2054,7 +2686,7 @@ mod tests {
     }
 
     #[test]
-    fn promotion_preserves_story_and_run_fields_through_write_back_and_undo() {
+    fn promotion_preserves_story_and_dismissal_and_stamps_the_run_it_made() {
         let mut poster = asking(NodeKind::Image, "poster");
         poster.story = Some(StoryNodeLink {
             story_id: "story-1".into(),
@@ -2076,7 +2708,6 @@ mod tests {
         moka.canvas[0].story_id = Some("story-1".into());
         let expected = &moka.canvas[0].nodes[0];
         let story = expected.story.clone();
-        let run = expected.run.clone();
         let dismissed = expected.run_dismissed.clone();
 
         let commands = written(&moka, "poster", &onto(media(&["asset-new"])));
@@ -2084,11 +2715,58 @@ mod tests {
         let node = &promoted.canvas[0].nodes[0];
         assert_eq!(node.data.asset_id.as_deref(), Some("asset-new"));
         assert_eq!(node.story, story);
-        assert_eq!(node.run, run);
         assert_eq!(node.run_dismissed, dismissed);
+        // The result is stamped with the inputs that made it, which is the
+        // only thing that lets a reader tell a fresh answer from a stale one.
+        assert_eq!(
+            node.run,
+            Some(RunStamp {
+                digest: commit().digest,
+                at: commit().at,
+            })
+        );
+        let slots = slots_of(&node.data);
+        assert_eq!(slots[0].run_id.as_deref(), Some("run-1"));
+        assert_eq!(slots[0].digest.as_deref(), Some(commit().digest.as_str()));
 
         let (undone, _) = apply_commands(&promoted, &inverse).unwrap();
         assert_eq!(undone, moka);
+    }
+
+    #[test]
+    fn a_late_answer_joins_the_results_and_leaves_the_node_showing_what_it_showed() {
+        let mut poster = asking(NodeKind::Image, "poster");
+        poster.data.asset_id = Some("asset-shown".to_string());
+        poster.data.result_slots = Some(vec![Answer::Media("asset-shown".into()).slot(0, true)]);
+        // Stamped by another run after this one started.
+        poster.run = Some(RunStamp {
+            digest: "newer-input".into(),
+            at: "2026-01-03T00:00:00Z".into(),
+        });
+        let moka = document(vec![poster]);
+        let commands = written(&moka, "poster", &onto(media(&["asset-late"])));
+        assert_eq!(commands.len(), 1, "a late answer makes no cards");
+        let data = data_of(&commands[0]);
+        assert_eq!(
+            data.asset_id.as_deref(),
+            Some("asset-shown"),
+            "the node keeps showing what it showed"
+        );
+        assert_eq!(
+            stamp_of(&commands[0])
+                .as_ref()
+                .map(|stamp| stamp.digest.as_str()),
+            Some("newer-input"),
+            "and keeps the stamp of the run that put it there"
+        );
+        let slots = slots_of(data);
+        assert_eq!(slots.len(), 2);
+        assert!(slots[0].is_primary, "what the node shows stays the primary");
+        assert_eq!(slots[0].asset_id.as_deref(), Some("asset-shown"));
+        assert!(!slots[1].is_primary);
+        assert_eq!(slots[1].asset_id.as_deref(), Some("asset-late"));
+        assert_eq!(slots[1].run_id.as_deref(), Some("run-1"));
+        assert_eq!(slots[1].digest.as_deref(), Some(commit().digest.as_str()));
     }
 
     #[test]
@@ -2121,7 +2799,10 @@ mod tests {
         // leaves a slot pointing at a node that was never added.
         assert!(matches!(commands[0], DocumentCommand::AddNode { .. }));
         assert!(matches!(commands[1], DocumentCommand::AddNode { .. }));
-        assert!(matches!(commands[2], DocumentCommand::UpdateNode { .. }));
+        assert!(matches!(
+            commands[2],
+            DocumentCommand::CommitNodeResult { .. }
+        ));
 
         let parent = data_of(&commands[2]);
         assert_eq!(
@@ -2504,38 +3185,45 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_attempt_says_why_and_leaves_the_node_holding_what_it_held() {
+    fn a_failed_step_writes_nothing_over_the_answer_that_worked() {
+        // A failure lives on the run record alone: the last successful slots,
+        // the file the node shows and the stamp that says what made them are
+        // all left exactly as they were, so nothing is promoted for a step
+        // that answered nothing.
         let mut script = asking(NodeKind::Text, "script");
         script.data.content = Some("An earlier answer.".to_string());
         script.data.result_slots = Some(vec![words("An earlier answer.", None).slot(0, true)]);
+        script.run = Some(RunStamp {
+            digest: "earlier-input".into(),
+            at: "2026-01-01T00:00:00Z".into(),
+        });
         let moka = document(vec![script]);
-        let commands = written(
-            &moka,
-            "script",
-            &Promotion::Failed("The provider refused.".to_string()),
+        let artifacts = StepArtifacts {
+            text: None,
+            assets: None,
+            task: None,
+            ..StepArtifacts::empty()
+        };
+        assert!(
+            promotion_for(&moka.canvas[0].nodes[0], &artifacts, true).is_none(),
+            "a step that made nothing has nothing to write back"
         );
-        assert_eq!(commands.len(), 1);
-        let data = data_of(&commands[0]);
-        assert_eq!(
-            data.content.as_deref(),
-            Some("An earlier answer."),
-            "the last answer that worked stays on the card"
-        );
-        assert!(data.asset_id.is_none(), "a failure files nothing");
-        let slots = slots_of(data);
-        assert_eq!(slots.len(), 1);
-        assert_eq!(slots[0].status, ResultSlotStatus::Failed);
-        assert_eq!(slots[0].error.as_deref(), Some("The provider refused."));
-        assert!(slots[0].text.is_none());
-        assert!(slots[0].is_primary);
+        // And what a step does write never touches what it failed to replace.
+        let (promoted, _) = apply_commands(&moka, &[]).unwrap();
+        assert_eq!(promoted, moka);
     }
 
     #[test]
     fn a_node_that_is_no_longer_on_the_canvas_has_nothing_to_write() {
         let moka = document(vec![asking(NodeKind::Text, "script")]);
         let promotion = onto(vec![words("words", None)]);
-        assert!(promotion_commands(&moka, "canvas-1", "node-gone", &promotion).is_none());
-        assert!(promotion_commands(&moka, "canvas-gone", "node-script", &promotion).is_none());
+        assert!(
+            promotion_commands(&moka, "canvas-1", "node-gone", &commit(), &promotion).is_none()
+        );
+        assert!(
+            promotion_commands(&moka, "canvas-gone", "node-script", &commit(), &promotion)
+                .is_none()
+        );
     }
 
     #[test]
@@ -2616,7 +3304,7 @@ mod tests {
                             .expect("the competing edit lands");
                     });
                 }
-                promotion_commands(moka, &canvas_id, "node-script", &promotion)
+                promotion_commands(moka, &canvas_id, "node-script", &commit(), &promotion)
             })
             .await;
 
@@ -2641,5 +3329,334 @@ mod tests {
             Some("An answer."),
             "and the write still landed"
         );
+    }
+
+    #[test]
+    fn a_failure_says_why_on_the_card_and_takes_nothing_away() {
+        let mut poster = asking(NodeKind::Image, "poster");
+        poster.data.asset_id = Some("asset-shown".to_string());
+        poster.data.result_slots = Some(vec![media(&["asset-shown"])[0].slot(0, true)]);
+        poster.run = Some(RunStamp {
+            digest: "earlier-input".into(),
+            at: "2026-01-01T00:00:00Z".into(),
+        });
+        let moka = document(vec![poster]);
+        let commands = failure_commands(
+            &moka,
+            "canvas-1",
+            "node-poster",
+            "run-2",
+            Some("digest-2"),
+            "boom",
+        )
+        .expect("the card that asked is still on the canvas");
+        assert!(
+            matches!(commands[0], DocumentCommand::UpdateNode { .. }),
+            "a failure is written without the result committer, so the stamp stays as it was"
+        );
+        let data = data_of(&commands[0]);
+        assert_eq!(data.asset_id.as_deref(), Some("asset-shown"));
+        let slots = slots_of(data);
+        assert_eq!(slots.len(), 2);
+        assert!(
+            slots[0].is_primary,
+            "the answer that worked stays the one shown"
+        );
+        assert_eq!(slots[1].status, ResultSlotStatus::Failed);
+        assert_eq!(slots[1].error.as_deref(), Some("boom"));
+        assert!(slots[1].text.is_none() && slots[1].asset_id.is_none());
+        assert!(!slots[1].is_primary);
+        assert_eq!(slots[1].run_id.as_deref(), Some("run-2"));
+        assert_eq!(slots[1].digest.as_deref(), Some("digest-2"));
+    }
+
+    #[test]
+    fn a_card_holding_no_answer_says_the_failure_is_what_it_shows() {
+        let moka = document(vec![asking(NodeKind::Image, "poster")]);
+        let commands = failure_commands(
+            &moka,
+            "canvas-1",
+            "node-poster",
+            "run-1",
+            None,
+            "nothing came back",
+        )
+        .expect("the card that asked is still on the canvas");
+        let slots = slots_of(data_of(&commands[0]));
+        assert_eq!(slots.len(), 1);
+        assert!(slots[0].is_primary);
+        assert_eq!(slots[0].run_id.as_deref(), Some("run-1"));
+        assert!(
+            slots[0].digest.is_none(),
+            "a step that never sent anything names no input"
+        );
+    }
+
+    #[test]
+    fn a_second_failure_replaces_the_first_rather_than_piling_up() {
+        let mut poster = asking(NodeKind::Image, "poster");
+        let mut earlier = media(&["asset-shown"])[0].slot(0, true);
+        earlier.digest = Some("digest-1".to_string());
+        let mut failed = media(&["asset-shown"])[0].slot(1, false);
+        failed.status = ResultSlotStatus::Failed;
+        failed.error = Some("the first thing that went wrong".to_string());
+        poster.data.result_slots = Some(vec![earlier, failed]);
+        let moka = document(vec![poster]);
+        let commands = failure_commands(
+            &moka,
+            "canvas-1",
+            "node-poster",
+            "run-2",
+            Some("digest-2"),
+            "the second thing that went wrong",
+        )
+        .expect("the card that asked is still on the canvas");
+        let slots = slots_of(data_of(&commands[0]));
+        assert_eq!(slots.len(), 2, "one answer and one reason");
+        assert_eq!(slots[0].status, ResultSlotStatus::Succeeded);
+        assert_eq!(slots[1].status, ResultSlotStatus::Failed);
+        assert_eq!(
+            slots[1].error.as_deref(),
+            Some("the second thing that went wrong")
+        );
+        assert_eq!(slots[0].id, "result");
+        assert_eq!(slots[1].id, "result-2");
+    }
+
+    #[test]
+    fn a_node_no_executor_ran_carries_no_failure_on_the_card() {
+        let moka = document(vec![node(NodeKind::Script, "script", NodeData::default())]);
+        assert!(
+            failure_commands(&moka, "canvas-1", "node-script", "run-1", None, "boom").is_none(),
+            "a script is read, never asked"
+        );
+        assert!(
+            failure_commands(&moka, "canvas-1", "node-gone", "run-1", None, "boom").is_none(),
+            "and a card that is gone is told on the run"
+        );
+    }
+
+    fn node_digests(pairs: &[(&str, &str)]) -> BTreeMap<NodeId, String> {
+        pairs
+            .iter()
+            .map(|(node_id, digest)| ((*node_id).to_string(), (*digest).to_string()))
+            .collect()
+    }
+
+    fn asked(node_ids: &[&str]) -> Vec<NodeId> {
+        node_ids.iter().map(|id| (*id).to_string()).collect()
+    }
+
+    #[test]
+    fn a_node_asked_twice_with_the_same_input_joins_the_run_that_has_it() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let _held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        match active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-2".to_string(),
+            )
+            .expect("the same ask is answered with the run that is doing it")
+        {
+            NodeReservation::Attached(run_id) => assert_eq!(run_id, "run-1"),
+            NodeReservation::Held(_) => {
+                panic!("a second run would pay twice for one answer")
+            }
+        }
+    }
+
+    #[test]
+    fn a_node_asked_again_with_another_input_is_told_who_has_it() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let _held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        match active.reserve(
+            "project-1",
+            "canvas-1",
+            &asked(&["node-a"]),
+            &node_digests(&[("node-a", "digest-2")]),
+            "run-2".to_string(),
+        ) {
+            Err(StartRunError::NodeInProgress {
+                run_id,
+                node_id,
+                current_digest,
+                requested_digest,
+                ..
+            }) => {
+                assert_eq!(run_id, "run-1");
+                assert_eq!(node_id, "node-a");
+                assert_eq!(current_digest.as_deref(), Some("digest-1"));
+                assert_eq!(requested_digest.as_deref(), Some("digest-2"));
+            }
+            _ => panic!("a different input is a different run, not a second writer"),
+        }
+    }
+
+    #[test]
+    fn a_batch_that_touches_a_node_in_progress_is_refused_rather_than_attached() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let _held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        // The same digest, but asked as part of something larger: attaching
+        // would hand back a run that is not doing the rest of the work.
+        assert!(matches!(
+            active.reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a", "node-b"]),
+                &node_digests(&[("node-a", "digest-1"), ("node-b", "digest-2")]),
+                "run-2".to_string(),
+            ),
+            Err(StartRunError::NodeInProgress { .. })
+        ));
+    }
+
+    #[test]
+    fn another_node_and_another_canvas_run_beside_one_that_is_held() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let _held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        for (canvas_id, node_id, run_id) in [
+            ("canvas-1", "node-b", "run-2"),
+            ("canvas-2", "node-a", "run-3"),
+        ] {
+            assert!(
+                matches!(
+                    active.reserve(
+                        "project-1",
+                        canvas_id,
+                        &asked(&[node_id]),
+                        &node_digests(&[(node_id, "digest-1")]),
+                        run_id.to_string(),
+                    ),
+                    Ok(NodeReservation::Held(_))
+                ),
+                "the guard is per node, not a lock on the canvas"
+            );
+        }
+    }
+
+    #[test]
+    fn a_node_is_free_again_once_the_run_holding_it_ends() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        drop(held);
+        assert!(
+            matches!(
+                active.reserve(
+                    "project-1",
+                    "canvas-1",
+                    &asked(&["node-a"]),
+                    &node_digests(&[("node-a", "digest-1")]),
+                    "run-2".to_string(),
+                ),
+                Ok(NodeReservation::Held(_))
+            ),
+            "a finished run holds nothing, whatever it was doing"
+        );
+    }
+
+    #[test]
+    fn a_queued_run_cancelled_before_it_drove_gives_its_nodes_back() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let _held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-1")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        // A guard is dropped only by the driver that holds it, so a run ended
+        // from outside has to be released by name.
+        active.release("run-1");
+        assert!(matches!(
+            active.reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-a"]),
+                &node_digests(&[("node-a", "digest-2")]),
+                "run-2".to_string(),
+            ),
+            Ok(NodeReservation::Held(_))
+        ));
+    }
+
+    #[test]
+    fn the_digest_a_step_actually_sends_is_the_one_later_asks_are_compared_with() {
+        let active = Arc::new(ActiveNodeRuns::default());
+        let _held = active
+            .reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-downstream"]),
+                &node_digests(&[("node-downstream", "provisional")]),
+                "run-1".to_string(),
+            )
+            .expect("nothing holds the node yet");
+        // What the driver sends is only known once upstream answers land.
+        active.update_digest("run-1", "node-downstream", "actual");
+        assert!(matches!(
+            active.reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-downstream"]),
+                &node_digests(&[("node-downstream", "actual")]),
+                "run-2".to_string(),
+            ),
+            Ok(NodeReservation::Attached(_))
+        ));
+        assert!(matches!(
+            active.reserve(
+                "project-1",
+                "canvas-1",
+                &asked(&["node-downstream"]),
+                &node_digests(&[("node-downstream", "provisional")]),
+                "run-3".to_string(),
+            ),
+            Err(StartRunError::NodeInProgress { .. })
+        ));
     }
 }

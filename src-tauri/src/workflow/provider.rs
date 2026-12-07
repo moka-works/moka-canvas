@@ -14,8 +14,8 @@ use super::{
 };
 use crate::domain::{Capability, RunId, ValidationIssue};
 use crate::generate::{
-    AsyncTask, Cancel, DeltaSink, Gateway, GenerateRequest, GenerateResult, ProviderError,
-    TaskState,
+    AsyncTask, Cancel, DeltaSink, Gateway, GenerateRequest, GenerateResult, PreparedGeneration,
+    ProviderError, TaskState,
 };
 use crate::project::store::FsProjectStore;
 use std::collections::HashMap;
@@ -101,7 +101,8 @@ impl ProviderExecutor {
                 cancelled: false,
             });
         }
-        let result = answered(session, &self.gateway, &request, deltas, cancel)
+        let prepared = self.gateway.prepare(request).await.map_err(step_error)?;
+        let result = answered(session, &self.gateway, prepared, deltas, cancel)
             .await
             .map_err(step_error)?;
         cancel.check().map_err(step_error)?;
@@ -139,8 +140,22 @@ impl ProviderExecutor {
                 cancelled: false,
             });
         }
+        let prepared = self.gateway.prepare(request).await.map_err(step_error)?;
         self.gateway
-            .video(session, request, cancel)
+            .start_prepared_job(session, prepared, cancel)
+            .await
+            .map_err(step_error)
+    }
+
+    async fn prepared_for(
+        &self,
+        request: &ExecutionRequest,
+    ) -> Result<PreparedGeneration, ExecutionError> {
+        if let Some(prepared) = &request.prepared_generation {
+            return Ok(prepared.clone());
+        }
+        self.gateway
+            .prepare(asked_for(request)?)
             .await
             .map_err(step_error)
     }
@@ -237,18 +252,40 @@ fn asked_for(request: &ExecutionRequest) -> Result<GenerateRequest, ExecutionErr
 async fn answered(
     session: &Arc<FsProjectStore>,
     gateway: &Gateway,
-    request: &GenerateRequest,
+    prepared: PreparedGeneration,
     deltas: &DeltaSink,
     cancel: &Cancel,
 ) -> Result<GenerateResult, ProviderError> {
-    match request.capability {
+    let capability = prepared.request.capability;
+    match capability {
         // Words are the only answer that arrives a piece at a time. Whether a
         // provider is asked for a stream at all is the sink's business, so one
         // nobody is watching costs nothing here.
-        Capability::Text => gateway.text(session, request.clone(), deltas, cancel).await,
-        Capability::Image => gateway.image(session, request.clone(), cancel).await,
-        Capability::Speech => gateway.speech(session, request.clone(), cancel).await,
-        Capability::Music => gateway.music(session, request.clone(), cancel).await,
+        Capability::Text | Capability::Speech | Capability::Music => {
+            gateway
+                .answer_prepared(session, prepared, deltas, cancel)
+                .await
+        }
+        Capability::Image if gateway.takes_prepared_job(&prepared) => {
+            let task = gateway
+                .start_prepared_job(session, prepared, cancel)
+                .await?;
+            let result = waited(
+                session,
+                gateway,
+                &task.id,
+                cancel,
+                &ProgressReporter::default(),
+            )
+            .await;
+            gateway.settle_job(session, &task.id).await;
+            result
+        }
+        Capability::Image => {
+            gateway
+                .answer_prepared(session, prepared, deltas, cancel)
+                .await
+        }
         // A shot is started and then waited out, and starting one here would be
         // starting something nobody in this call is going to collect.
         Capability::Video => Err(ProviderError::invalid(
@@ -353,6 +390,16 @@ impl WorkflowExecutor for ProviderExecutor {
         check(request)
     }
 
+    async fn prepare(
+        &self,
+        mut request: ExecutionRequest,
+    ) -> Result<ExecutionRequest, ExecutionError> {
+        let prepared = self.prepared_for(&request).await?;
+        request.generation = Some(prepared.request.clone());
+        request.prepared_generation = Some(prepared);
+        Ok(request)
+    }
+
     async fn execute(
         &self,
         session: &Arc<FsProjectStore>,
@@ -366,17 +413,10 @@ impl WorkflowExecutor for ProviderExecutor {
             output.task = Some(job);
             return Ok(output);
         }
-        let generation = asked_for(&request)?;
+        let prepared = self.prepared_for(&request).await?;
         progress.report(0.0);
         let cancel = self.in_flight.flag(&request.run_id);
-        let outcome = answered(
-            session,
-            &self.gateway,
-            &generation,
-            &request.deltas,
-            &cancel,
-        )
-        .await;
+        let outcome = answered(session, &self.gateway, prepared, &request.deltas, &cancel).await;
         self.in_flight.release(&request.run_id);
         let result = outcome.map_err(step_error)?;
         // Checked on the way out as well as on the way in: a cancel that landed
@@ -397,28 +437,23 @@ impl WorkflowExecutor for ProviderExecutor {
         session: &Arc<FsProjectStore>,
         request: ExecutionRequest,
     ) -> Result<Option<PlacedJob>, ExecutionError> {
-        let generation = asked_for(&request)?;
+        let prepared = self.prepared_for(&request).await?;
         // Whether a capability is served by a job is the converter's
         // declaration rather than the capability's: a shot always is, and a
         // picture is only where the configured service queues one.
-        let job = match generation.capability {
+        let job = match prepared.request.capability {
             Capability::Video => true,
-            Capability::Image => self
-                .gateway
-                .takes_job(&generation)
-                .await
-                .map_err(step_error)?,
+            Capability::Image => self.gateway.takes_prepared_job(&prepared),
             _ => false,
         };
         if !job {
             return Ok(None);
         }
         let cancel = self.in_flight.flag(&request.run_id);
-        let started = if generation.capability == Capability::Video {
-            self.gateway.video(session, generation, &cancel).await
-        } else {
-            self.gateway.image_job(session, generation, &cancel).await
-        };
+        let started = self
+            .gateway
+            .start_prepared_job(session, prepared, &cancel)
+            .await;
         let task = match started {
             Ok(task) => task,
             Err(error) => {
@@ -432,6 +467,7 @@ impl WorkflowExecutor for ProviderExecutor {
             run_id: request.run_id,
             task_id: task.id,
             created_at: task.created_at,
+            input_digest: None,
         }))
     }
 
@@ -490,6 +526,7 @@ mod tests {
                 prompt: prompt.to_string(),
                 ..GenerateRequest::default()
             }),
+            prepared_generation: None,
         }
     }
 

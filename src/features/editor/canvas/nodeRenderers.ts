@@ -35,6 +35,7 @@ import {
 } from "./mediaCards";
 
 import type { NodeStoryVisual } from "./storyVisual";
+import type { NodeFreshnessVisual } from "./freshnessVisual";
 
 /** The strokes of a running card's ring, and how they are cut. */
 export interface HaloView {
@@ -75,6 +76,8 @@ export interface NodeVisualState {
   run: NodeRunView | null;
   /** Draft/invalid story state; null for an ordinary or healthy production card. */
   story: NodeStoryVisual | null;
+  /** Projection, result-input, and archive notices; null when all are clear. */
+  freshness: NodeFreshnessVisual | null;
 }
 
 export interface NodeView {
@@ -90,6 +93,8 @@ export interface NodeView {
   visual: NodeVisualState;
   /** Short draft/target-invalid notice; null for an ordinary production card. */
   storyBadge: Text | null;
+  /** Independent story/result/archive freshness notices. */
+  freshnessBadge: Text | null;
   /** Run-status dot in the header corner; null while no run covers the node. */
   statusDot: Ellipse | null;
   /** The mark standing in for the dot where a run gave up: circle and its "!". */
@@ -451,6 +456,7 @@ export function createNodeView(
     node,
     visual,
     storyBadge: null,
+    freshnessBadge: null,
     statusDot: null,
     failMark: null,
     progress: null,
@@ -994,6 +1000,32 @@ function syncStoryBadge(view: NodeView, visual: NodeVisualState) {
   });
 }
 
+function syncFreshnessBadge(view: NodeView, visual: NodeVisualState) {
+  const freshness = visual.freshness;
+  if (freshness === null) {
+    view.freshnessBadge?.remove();
+    view.freshnessBadge = null;
+    return;
+  }
+  if (view.freshnessBadge === null) {
+    view.freshnessBadge = new Text({
+      fontSize: 11,
+      fontFamily: canvasTheme.fontFamily,
+      textOverflow: "…",
+      hittable: false,
+    });
+    view.group.add(view.freshnessBadge);
+  }
+  view.freshnessBadge.set({
+    x: 14,
+    y: NODE_HEADER_HEIGHT + (visual.story === null ? 4 : 24),
+    width: view.node.bounds.width - 28,
+    text: freshness.label,
+    fill: freshness.stale ? canvasTheme.portRejected : canvasTheme.nodeMuted,
+    visible: !visual.lowDetail,
+  });
+}
+
 function applyVisual(view: NodeView, visual: NodeVisualState) {
   const { frame, title, summary, group } = view;
   frame.strokeWidth = visual.selected ? 2 : visual.hovered ? 1.5 : 1;
@@ -1004,12 +1036,19 @@ function applyVisual(view: NodeView, visual: NodeVisualState) {
       : canvasTheme.nodeStroke;
   const hasMedia = view.media.signature !== "";
   const storyOffset = visual.story === null ? 0 : 24;
+  const freshnessOffset = visual.freshness === null ? 0 : 24;
   summary.set({
-    y: NODE_HEADER_HEIGHT + 12 + storyOffset,
-    height: view.node.bounds.height - NODE_HEADER_HEIGHT - 20 - storyOffset,
+    y: NODE_HEADER_HEIGHT + 12 + storyOffset + freshnessOffset,
+    height:
+      view.node.bounds.height -
+      NODE_HEADER_HEIGHT -
+      20 -
+      storyOffset -
+      freshnessOffset,
   });
   summary.visible = !visual.lowDetail && !hasMedia;
   syncStoryBadge(view, visual);
+  syncFreshnessBadge(view, visual);
   title.width = view.node.bounds.width - 52;
   if (view.media.thumb) view.media.thumb.visible = !visual.lowDetail;
   if (view.media.badge) view.media.badge.visible = !visual.lowDetail;

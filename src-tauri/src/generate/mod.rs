@@ -52,7 +52,7 @@ use crate::metadata::{Protocol, Scene};
 
 pub use context::{collect_generation_inputs, context_node_ids, ResolvedInputs};
 pub use error::ProviderError;
-pub use gateway::Gateway;
+pub use gateway::{Gateway, PreparedGeneration};
 pub use ingest::{file_incoming, ingest_generated, Incoming};
 pub use jobs::TaskRegistry;
 pub use models::{ModelRepo, ResolvedModel};

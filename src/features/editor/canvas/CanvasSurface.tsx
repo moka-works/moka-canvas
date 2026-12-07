@@ -30,6 +30,9 @@ import { buildIssueIndex, buildResourceIndex } from "./mediaCards";
 import { storyLinkVisual, type NodeStoryVisual } from "./storyVisual";
 import { filterProductionCanvas } from "../panels/productionStages";
 import { useStoryProductionStore } from "../stores/storyProductionStore";
+import { currentRunDigests, useRunDigestStore } from "../stores/runDigestStore";
+import { nodeFreshness, projectionDriftIds } from "../runFreshness";
+import { freshnessVisual, type NodeFreshnessVisual } from "./freshnessVisual";
 
 /** How often words arriving from a run may redraw the scene, at the most. */
 const RUN_REDRAW_MS = 100;
@@ -203,12 +206,10 @@ export function CanvasSurface() {
         }
         const camera = editor.camera ?? canvas.viewport;
         const { moka, selfCheck } = useProjectStore.getState();
+        const productionView =
+          useStoryProductionStore.getState().views[canvas.id];
         const filtered = moka
-          ? filterProductionCanvas(
-              moka,
-              canvas,
-              useStoryProductionStore.getState().views[canvas.id],
-            )
+          ? filterProductionCanvas(moka, canvas, productionView)
           : null;
         const sceneNodes = filtered?.nodes ?? canvas.nodes;
         const sceneEdges = filtered?.edges ?? canvas.edges;
@@ -227,10 +228,26 @@ export function CanvasSurface() {
           if (!takes && !wornMasks.has(node.id)) maskHidden.add(node.id);
         }
         const storyLinks = new Map<NodeId, NodeStoryVisual>();
+        const freshness = new Map<NodeId, NodeFreshnessVisual>();
+        const drift = productionView?.preview
+          ? projectionDriftIds(productionView.preview.plan)
+          : new Set<NodeId>();
         if (moka) {
+          // One revision check for the whole canvas rather than one per card.
+          const digests = currentRunDigests(canvas.id);
           for (const node of sceneNodes) {
             const visual = storyLinkVisual(moka, node.story);
             if (visual) storyLinks.set(node.id, visual);
+            const current = freshnessVisual(
+              nodeFreshness({
+                moka,
+                canvas,
+                node,
+                currentDigest: digests?.[node.id],
+                storyDrift: drift.has(node.id),
+              }),
+            );
+            if (current) freshness.set(node.id, current);
           }
         }
         instance.render({
@@ -250,6 +267,7 @@ export function CanvasSurface() {
           maskHidden,
           maskBlocked,
           storyLinks,
+          freshness,
           pick: editor.inputPick
             ? {
                 ...editor.inputPick,
@@ -270,6 +288,7 @@ export function CanvasSurface() {
       const unsubscribeAppearance = useAppearance.subscribe(push);
       const unsubscribeModels = useModelStore.subscribe(push);
       const unsubscribeProduction = useStoryProductionStore.subscribe(push);
+      const unsubscribeDigests = useRunDigestStore.subscribe(push);
       unsubscribe = () => {
         unsubscribeProject();
         unsubscribeEditor();
@@ -277,6 +296,7 @@ export function CanvasSurface() {
         unsubscribeAppearance();
         unsubscribeModels();
         unsubscribeProduction();
+        unsubscribeDigests();
         words.stop();
       };
       push();

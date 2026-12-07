@@ -8,3 +8,4 @@ export * from "./factories";
 export * from "./folders";
 export * from "./director";
 export * from "./story";
+export * from "./runDigest";

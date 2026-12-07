@@ -407,6 +407,13 @@ pub fn router() -> axum::Router<ApiState> {
             "/api/v1/projects/current/generate/preview",
             post(routes::preview_generation),
         )
+        // What each executable node would send right now, as an identity a
+        // result can be compared with. Reads the same document and the same
+        // model configuration a run would, and starts nothing.
+        .route(
+            "/api/v1/projects/current/generate/digest",
+            post(routes::canvas_run_digest),
+        )
         .merge(model_router())
         .merge(settings_router())
         .merge(ui_router())

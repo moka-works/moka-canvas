@@ -1856,6 +1856,27 @@ pub enum DocumentCommand {
         node_id: NodeId,
         patch: NodePatch,
     },
+    /// The result committer's dedicated write. `run` is the complete desired
+    /// stamp (the old one for a late candidate), so its inverse can restore a
+    /// missing stamp as exactly as a present one. General node patches cannot
+    /// reach either field.
+    #[serde(rename_all = "camelCase")]
+    CommitNodeResult {
+        canvas_id: CanvasId,
+        node_id: NodeId,
+        data: NodeData,
+        run: Option<RunStamp>,
+    },
+    /// Dismisses one current input digest without forging a successful run.
+    /// `None` restores no dismissal, which is what the inverse of a first
+    /// dismissal carries; the reader's own command shape is the same for both
+    /// directions so an undo a window computed locally lands here unchanged.
+    #[serde(rename_all = "camelCase")]
+    DismissNodeStale {
+        canvas_id: CanvasId,
+        node_id: NodeId,
+        current_digest: Option<String>,
+    },
     /// A structural story projection's restricted write. Keeping this beside
     /// `UpdateNode` makes the whitelist executable rather than conventional.
     #[serde(rename_all = "camelCase")]
@@ -2479,6 +2500,10 @@ pub struct RunStepRecord {
     pub error_code: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_details: Option<serde_json::Value>,
+    /// The normalized inputs this step actually sent, resolved after any
+    /// automatic upstream steps had landed. Absent for a pass-through step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_asset_ids: Option<Vec<AssetId>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

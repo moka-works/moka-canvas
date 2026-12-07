@@ -659,6 +659,15 @@ fn canvas_tools() -> Vec<ToolSpec> {
             ("nodeIds", "array", "Nodes to copy"),
             ("offset", "object", "x and y offset"),
         ])),
+        {
+            let mut spec = command("canvas.dismiss_node_stale", "canvas", ToolRisk::Write, "Hide one card's stale-result warning for exactly the current input digest. Writes only runDismissed: it is not a run and never makes an input look answered.", schema(&["canvasId", "nodeId", "currentDigest"], &[
+                ("canvasId", "string", "Canvas id"),
+                ("nodeId", "string", "Node whose warning is dismissed"),
+                ("currentDigest", "string", "The current input digest shown on the card"),
+            ]));
+            spec.error_codes.extend(["NODE_NOT_FOUND".into()]);
+            spec
+        },
         command("canvas.story_diff", "canvas", ToolRisk::Read, "Compute the authoritative story-to-canvas projection diff without changing the document or generating media.", schema(&["canvasId", "storyId"], &[
             ("canvasId", "string", "Production canvas id"),
             ("storyId", "string", "Story id attached to the canvas"),

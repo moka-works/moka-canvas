@@ -21,6 +21,7 @@ import { useExclusiveNarrowPanels, usePanelFolds } from "./stores/panelFolds";
 import { usePanelWidths } from "./stores/panelWidths";
 import { useActiveCanvas, useProjectStore } from "./stores/projectStore";
 import { useRunStore, useRunsInFlight } from "./stores/runStore";
+import { useRunDigestLoader, useRunDigestStore } from "./stores/runDigestStore";
 import { useDescribeSessions } from "./stores/describeSessions";
 import { useProductionStoryJobs } from "./useProductionStoryJobs";
 import { ContextMenu } from "./panels/ContextMenu";
@@ -99,6 +100,7 @@ export function EditorPage() {
     activeCanvas?.id ?? null,
     activeCanvas?.storyId ?? null,
   );
+  useRunDigestLoader(activeCanvas?.id ?? null);
 
   useEffect(() => {
     void useRunStore.getState().load();
@@ -139,6 +141,7 @@ export function EditorPage() {
   const finishClose = () => {
     useProjectStore.getState().close();
     useRunStore.getState().reset();
+    useRunDigestStore.getState().reset();
     // Nothing a picture's description could still be filed into.
     useDescribeSessions.getState().reset();
     useAppStore.getState().setPhase("launcher");

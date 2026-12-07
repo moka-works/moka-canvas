@@ -438,6 +438,24 @@
     "didNotFinishOneWith": "运行未完成：{{reason}}",
     "didNotFinishManyWith": "{{count}} 次运行未完成：{{reason}}"
   },
+  "freshness": {
+    "title": "卡片新鲜度",
+    "storyDrift": "分镜已更新",
+    "resultStale": "结果需重算",
+    "archiveDrift": "故事使用另一 take",
+    "syncStory": "同步分镜",
+    "rerun": "重算结果",
+    "dismiss": "忽略",
+    "dismissHint": "只隐藏当前输入的警告；输入再次变化后会重新显示，批量计划仍会将此结果视为过期。",
+    "viewTask": "查看当前任务",
+    "viewStoryTake": "查看故事当前 take",
+    "useThisTake": "设为故事当前使用",
+    "alreadyRunning": "该镜头正在生成，请查看当前任务，不会重复发起扣费请求。",
+    "rerunFailed": "无法重算此结果",
+    "dismissFailed": "无法忽略此过期结果",
+    "digestUnavailable": "当前输入摘要不可用，暂时无法检查结果新鲜度。",
+    "digestFailed": "无法检查结果新鲜度"
+  },
   "storyLink": {
     "title": "故事链接",
     "target": "原目标",
@@ -1083,6 +1101,7 @@
     "addCanvas": "新建画布",
     "createShortDrama": "新建短剧",
     "adoptStory": "采纳到故事",
+    "dismissStale": "忽略过期结果",
     "projectStory": "将故事投影到画布",
     "addFolder": "新建文件夹",
     "renameCanvas": "重命名画布",

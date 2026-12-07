@@ -318,6 +318,8 @@ pub fn apply_commands_with_limits(
         .filter_map(|command| match command {
             DocumentCommand::AddNode { canvas_id, .. }
             | DocumentCommand::UpdateNode { canvas_id, .. }
+            | DocumentCommand::CommitNodeResult { canvas_id, .. }
+            | DocumentCommand::DismissNodeStale { canvas_id, .. }
             | DocumentCommand::ProjectionPatch { canvas_id, .. }
             | DocumentCommand::RemoveNodes { canvas_id, .. } => Some(canvas_id.as_str()),
             DocumentCommand::AddCanvas { canvas, .. } => Some(canvas.id.as_str()),
@@ -475,6 +477,64 @@ fn apply_one(
                     patch: inverse_patch,
                 }],
             ))
+        }
+
+        DocumentCommand::CommitNodeResult {
+            canvas_id,
+            node_id,
+            data,
+            run,
+        } => {
+            let node = canvas_of(moka, canvas_id)?
+                .node(node_id)
+                .ok_or_else(|| CommandError::new("NODE_NOT_FOUND", "Node not found"))?;
+            let inverse = DocumentCommand::CommitNodeResult {
+                canvas_id: canvas_id.clone(),
+                node_id: node_id.clone(),
+                data: node.data.clone(),
+                run: node.run.clone(),
+            };
+            let mut next = moka.clone();
+            let target = next
+                .canvas_mut(canvas_id)
+                .expect("canvas checked above")
+                .nodes
+                .iter_mut()
+                .find(|node| &node.id == node_id)
+                .expect("node checked above");
+            target.data = data.clone();
+            target.run = run.clone();
+            // `updatedAt` is left where it is, as every other node write leaves
+            // it: a window applies the same command to its own copy, and a
+            // clock read on the server would make the two documents differ.
+            Ok((next, vec![inverse]))
+        }
+
+        DocumentCommand::DismissNodeStale {
+            canvas_id,
+            node_id,
+            current_digest,
+        } => {
+            let node = canvas_of(moka, canvas_id)?
+                .node(node_id)
+                .ok_or_else(|| CommandError::new("NODE_NOT_FOUND", "Node not found"))?;
+            // The same command undoes it: what was there before is named in
+            // full, and a node that had never been dismissed names none.
+            let inverse = DocumentCommand::DismissNodeStale {
+                canvas_id: canvas_id.clone(),
+                node_id: node_id.clone(),
+                current_digest: node.run_dismissed.clone(),
+            };
+            let mut next = moka.clone();
+            let target = next
+                .canvas_mut(canvas_id)
+                .expect("canvas checked above")
+                .nodes
+                .iter_mut()
+                .find(|node| &node.id == node_id)
+                .expect("node checked above");
+            target.run_dismissed = current_digest.clone();
+            Ok((next, vec![inverse]))
         }
 
         DocumentCommand::ProjectionPatch {

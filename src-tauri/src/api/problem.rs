@@ -81,6 +81,7 @@ pub fn status_for_code(code: &str) -> StatusCode {
         | "CONFLICT"
         | "RUN_NOT_CANCELLABLE"
         | "RUN_NOT_RETRYABLE"
+        | "NODE_RUN_IN_PROGRESS"
         | "STORY_JOB_NOT_CANCELLABLE"
         | "STORY_JOB_BUSY" => StatusCode::CONFLICT,
         // The job existed and is gone for good; retrying the same handle

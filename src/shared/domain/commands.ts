@@ -1160,6 +1160,42 @@ function rangePlannedClips(
   return next;
 }
 
+/**
+ * The one writer of `runDismissed`, shared by the dismissal and by the command
+ * that undoes one.
+ *
+ * Nothing else on the node moves — in particular `run` and the result slots are
+ * left exactly as they were, because hiding a warning is not a run and must
+ * never read as one. The inverse is always the dedicated command, so a card
+ * that carried no dismissal is restored by saying so rather than by a second
+ * dismissal.
+ */
+function setNodeRunDismissal(
+  moka: MokaFile,
+  canvas: CanvasDocument,
+  node: WorkflowNode,
+  digest: string | null,
+): { next: MokaFile; inverse: DocumentCommand[] } {
+  const updated: WorkflowNode = {
+    ...node,
+    runDismissed: digest ?? undefined,
+  };
+  return {
+    next: replaceCanvas(moka, {
+      ...canvas,
+      nodes: canvas.nodes.map((held) => (held.id === node.id ? updated : held)),
+    }),
+    inverse: [
+      {
+        type: "dismissNodeStale",
+        canvasId: canvas.id,
+        nodeId: node.id,
+        currentDigest: node.runDismissed ?? null,
+      },
+    ],
+  };
+}
+
 function applyOne(
   moka: MokaFile,
   command: DocumentCommand,
@@ -1337,6 +1373,17 @@ function applyOne(
           },
         ],
       };
+    }
+
+    case "dismissNodeStale": {
+      const canvas = canvasOf(moka, command.canvasId);
+      const node = findNode(canvas, command.nodeId);
+      if (!node)
+        throw new CommandError(
+          "NODE_NOT_FOUND",
+          i18n.t("errors:command.nodeNotFound"),
+        );
+      return setNodeRunDismissal(moka, canvas, node, command.currentDigest);
     }
 
     case "moveNodes": {
@@ -5465,6 +5512,7 @@ export function applyCommands(
         case "addNode":
         case "updateNode":
         case "projectionPatch":
+        case "dismissNodeStale":
         case "removeNodes":
           return [command.canvasId];
         case "addCanvas":

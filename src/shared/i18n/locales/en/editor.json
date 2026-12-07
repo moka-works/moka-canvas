@@ -438,6 +438,24 @@
     "didNotFinishOneWith": "Run did not finish: {{reason}}",
     "didNotFinishManyWith": "{{count}} runs did not finish: {{reason}}"
   },
+  "freshness": {
+    "title": "Card freshness",
+    "storyDrift": "Storyboard updated",
+    "resultStale": "Result needs recalculation",
+    "archiveDrift": "Story uses another take",
+    "syncStory": "Sync storyboard",
+    "rerun": "Recalculate result",
+    "dismiss": "Ignore",
+    "dismissHint": "Hide this warning only for the current input. Editing the input brings it back; batch planning still treats the result as stale.",
+    "viewTask": "View current task",
+    "viewStoryTake": "View story take",
+    "useThisTake": "Set as current in story",
+    "alreadyRunning": "This shot is already generating. Open the current task instead of starting another.",
+    "rerunFailed": "Could not recalculate this result",
+    "dismissFailed": "Could not ignore this stale result",
+    "digestUnavailable": "The current input digest is unavailable, so freshness cannot be checked.",
+    "digestFailed": "Could not check result freshness"
+  },
   "storyLink": {
     "title": "Story link",
     "target": "Original target",
@@ -1083,6 +1101,7 @@
     "addCanvas": "Add canvas",
     "createShortDrama": "New short drama",
     "adoptStory": "Adopt into story",
+    "dismissStale": "Ignore stale result",
     "projectStory": "Project story onto canvas",
     "addFolder": "Add folder",
     "renameCanvas": "Rename canvas",
