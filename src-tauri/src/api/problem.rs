@@ -125,6 +125,10 @@ pub fn status_for_code(code: &str) -> StatusCode {
         // past its end — or a film whose length nobody knows: the request
         // named something the file cannot give.
         "FRAME_OUT_OF_RANGE" | "FRAME_DURATION_UNKNOWN" => StatusCode::UNPROCESSABLE_ENTITY,
+        // A repainted stretch that came back a different length from the one
+        // it replaces: the work is done and the answer is there, but fitting
+        // it is a decision the reader has to make rather than a bad ask.
+        "SEGMENT_DURATION_MISMATCH" => StatusCode::CONFLICT,
         "PATH_ESCAPE" => StatusCode::BAD_REQUEST,
         "INTERNAL" => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::UNPROCESSABLE_ENTITY,
@@ -242,6 +246,19 @@ impl From<crate::clip::ClipError> for Problem {
 /// needs to say which place was out of range.
 impl From<crate::assets::capture::CaptureError> for Problem {
     fn from(error: crate::assets::capture::CaptureError) -> Self {
+        let mut problem =
+            Problem::new(status_for_code(error.code()), error.code(), error.message());
+        if let Some(details) = error.details() {
+            problem = problem.with_details(details.clone());
+        }
+        problem
+    }
+}
+
+/// A stretch of a film that could not be repainted, with the stretch, the
+/// film's length and what the model declares when those are what went wrong.
+impl From<crate::segment::SegmentError> for Problem {
+    fn from(error: crate::segment::SegmentError) -> Self {
         let mut problem =
             Problem::new(status_for_code(error.code()), error.code(), error.message());
         if let Some(details) = error.details() {

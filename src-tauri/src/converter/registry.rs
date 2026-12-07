@@ -238,6 +238,30 @@ pub struct Features {
     /// that needs a poll says so here.
     #[serde(default, skip_serializing_if = "is_false")]
     pub job: bool,
+    /// The protocol edits a film: it takes a control video beside the words
+    /// and answers with that film changed.
+    ///
+    /// The half of a segment repaint that decides whether there is anything
+    /// to do at all. A video protocol that says nothing here is never asked
+    /// to repaint a stretch of a film, however well its service might do it:
+    /// an entry is opened on a declaration, not on a guess.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub video_edit: bool,
+    /// The protocol takes the stretch of the control video to work on, so a
+    /// window can be repainted without this machine cutting it out first.
+    ///
+    /// A protocol that edits video but does not say this is served the cut
+    /// window instead, which is the other path a repaint can take.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub time_range: bool,
+    /// The length of what the protocol answers can be asked for.
+    ///
+    /// Read as a warning rather than as a gate: a protocol that cannot be
+    /// told how long its answer should be still repaints, but the answer may
+    /// come back a different length from the stretch it was asked about, and
+    /// a splice refuses that unless a reader says to retime it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub duration_control: bool,
     /// Flags this build does not know. Kept so a converter written for a
     /// later build still loads here, and warned about from the registry.
     #[serde(flatten)]
@@ -256,6 +280,9 @@ impl Features {
             && !self.mask
             && !self.image_input
             && !self.job
+            && !self.video_edit
+            && !self.time_range
+            && !self.duration_control
             && self.extra.is_empty()
     }
 }
@@ -487,6 +514,23 @@ impl ConverterRegistry {
     }
 }
 
+/// What the protocol behind one model declares about itself.
+///
+/// Read from the models tree this process was deployed with, and from the
+/// same root the gateway reads before it places a call, so what a preflight
+/// is told and what a generation is sent cannot disagree. A protocol with no
+/// directory behind it — or a machine whose tree was never deployed —
+/// declares nothing, which every feature reads as "not offered".
+pub fn declared_features(protocol: &crate::metadata::Protocol) -> Features {
+    let Some(root) = super::adapter::converter_root() else {
+        return Features::default();
+    };
+    ConverterRegistry::load(root)
+        .find(protocol.wire_name())
+        .map(|entry| entry.features.clone())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,6 +642,49 @@ mod tests {
         assert!(!script_name_beside("/etc/passwd"));
         assert!(!script_name_beside("model.json"));
         assert!(!script_name_beside(""));
+    }
+
+    #[test]
+    fn a_video_protocol_says_which_parts_of_a_repaint_it_can_do() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            &dir.path().join("video"),
+            "editor",
+            r#"{
+              "displayName": "Editor",
+              "urlExample": "https://example.com/videos",
+              "script": "editor.lua",
+              "features": {"videoEdit": true, "timeRange": true, "durationControl": true},
+              "version": 1
+            }"#,
+            Some("editor.lua"),
+        );
+        // A protocol that edits a film but cannot be told which stretch of it.
+        write(
+            &dir.path().join("video"),
+            "cutter",
+            r#"{
+              "displayName": "Cutter",
+              "urlExample": "https://example.com/videos",
+              "script": "cutter.lua",
+              "features": {"videoEdit": true},
+              "version": 1
+            }"#,
+            Some("cutter.lua"),
+        );
+
+        let registry = ConverterRegistry::load(dir.path());
+        let editor = &registry.find("editor").unwrap().features;
+        assert!(editor.video_edit);
+        assert!(editor.time_range);
+        assert!(editor.duration_control);
+        let cutter = &registry.find("cutter").unwrap().features;
+        assert!(cutter.video_edit);
+        // Nothing said is nothing offered: the two a reader would have to ask
+        // for are simply not there.
+        assert!(!cutter.time_range);
+        assert!(!cutter.duration_control);
+        assert!(!cutter.is_empty());
     }
 
     #[test]

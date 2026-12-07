@@ -11,6 +11,7 @@ pub mod imaging;
 pub use moka_metadata as metadata;
 pub mod project;
 pub use moka_prompts as prompts;
+pub mod segment;
 pub mod server;
 pub mod story;
 pub mod telemetry;

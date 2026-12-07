@@ -8,10 +8,21 @@ import type {
   ResourceEntry,
   ResultSlot,
 } from "../../../shared/domain";
-import { buildResourceIndex } from "../canvas/mediaCards";
+import { buildResourceIndex, formatDuration } from "../canvas/mediaCards";
 import { guardedAdopt } from "../interactions/storyAdoption";
 import { useProjectStore } from "../stores/projectStore";
 import { TOOL_LABELS, type BarEntry } from "../stores/toolPrefs";
+
+/**
+ * What a tool that is not on the bar calls itself.
+ *
+ * A segment repaint files its film with the same source a deterministic tool
+ * uses, so the candidate list is the one place both are read from; the tool it
+ * names is not one of the bar's own entries.
+ */
+const OTHER_TOOL_LABELS: Record<string, string> = {
+  segmentSplice: "editor:segment.toolLabel",
+};
 
 /** What a tool was asked, in the few words that say it. */
 function askedFor(params: Record<string, unknown>): string {
@@ -21,6 +32,11 @@ function askedFor(params: Record<string, unknown>): string {
     return `${rows} × ${cols}`;
   }
   if (typeof params.ratio === "string") return params.ratio;
+  const inMs = params.inMs;
+  const outMs = params.outMs;
+  if (typeof inMs === "number" && typeof outMs === "number") {
+    return `${formatDuration(inMs)} – ${formatDuration(outMs)}`;
+  }
   const region = params.region;
   if (region !== null && typeof region === "object") {
     const held = region as { width?: unknown; height?: unknown };
@@ -87,18 +103,32 @@ export function LocalCandidates({
         const entry = slot.assetId ? resources.get(slot.assetId) : undefined;
         const from = source ? resources.get(source.fromAssetId) : undefined;
         const toolLabel = source
-          ? TOOL_LABELS[source.tool as BarEntry]
+          ? (TOOL_LABELS[source.tool as BarEntry] ??
+            OTHER_TOOL_LABELS[source.tool])
           : undefined;
         const asked = source ? askedFor(source.params) : "";
+        const isFilm = (entry?.mime ?? entry?.probe?.mime ?? "").startsWith(
+          "video/",
+        );
         return (
           <li className="local-candidate" key={slot.id}>
-            {slot.assetId && (
-              <img
-                alt=""
-                className="local-candidate-thumb"
-                src={assetUrl(slot.assetId)}
-              />
-            )}
+            {slot.assetId &&
+              (isFilm ? (
+                // A film is shown as the film it is, read no further than its
+                // header: a picture element handed a video shows nothing at all.
+                <video
+                  className="local-candidate-thumb"
+                  muted
+                  preload="metadata"
+                  src={assetUrl(slot.assetId)}
+                />
+              ) : (
+                <img
+                  alt=""
+                  className="local-candidate-thumb"
+                  src={assetUrl(slot.assetId)}
+                />
+              ))}
             <div className="local-candidate-text">
               <span className="local-candidate-name">
                 {entry?.name ??

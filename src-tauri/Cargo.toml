@@ -79,6 +79,12 @@ path = "tests/suite_converter/main.rs"
 name = "suite_story"
 path = "tests/suite_story/main.rs"
 
+# Places converters of its own in the process-wide models root — the ones that
+# declare what a video model can repaint — so it has to win that root alone.
+[[test]]
+name = "suite_segment"
+path = "tests/suite_segment/main.rs"
+
 [build-dependencies]
 serde_json = "1"
 tauri-build = { version = "2", features = [], optional = true }

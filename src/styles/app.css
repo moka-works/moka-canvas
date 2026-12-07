@@ -5628,6 +5628,46 @@ button.danger:hover:not(:disabled) {
   width: auto;
 }
 
+/* The film a segment is marked on, fitted the same way a picture is. */
+.tool-frame video {
+  border-radius: 6px;
+  display: block;
+  max-height: 294px;
+  max-width: 100%;
+}
+
+/* What the server answered before anything was spent, read as names beside
+   their values rather than as a paragraph: each of the six facts is one the
+   reader decides on, and a fact hidden in a sentence is a fact skipped. */
+.segment-report {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.segment-report > div {
+  display: flex;
+  gap: 8px;
+}
+
+.segment-report dt {
+  color: var(--muted);
+  flex: none;
+  min-width: 120px;
+}
+
+.segment-report dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.segment-warnings {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
 /* The region to be cut, with the rest of the picture dimmed around it. */
 .tool-outline {
   border: 1px solid var(--primary);

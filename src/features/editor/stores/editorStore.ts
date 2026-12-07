@@ -253,6 +253,14 @@ interface EditorState {
    * it.
    */
   frameContinuation: { nodeId: NodeId; assetId: AssetId } | null;
+  /**
+   * The video card a segment of its film is being repainted on, if one is.
+   *
+   * The film is named here rather than found again from the card: what is being
+   * repainted is the file the card held when it was asked, and a card re-filled
+   * while the dialog is open must not change the subject under it.
+   */
+  segmentRepaint: { nodeId: NodeId; assetId: AssetId } | null;
   /** The asset picker dialog, and what it was opened for. */
   assetPicker: AssetPickerState | null;
   /** Screen-reader announcement fed to the editor's live region. */
@@ -332,6 +340,8 @@ interface EditorState {
   ) => void;
   openFrameContinuation: (ask: { nodeId: NodeId; assetId: AssetId }) => void;
   closeFrameContinuation: () => void;
+  openSegmentRepaint: (ask: { nodeId: NodeId; assetId: AssetId }) => void;
+  closeSegmentRepaint: () => void;
   openAssetPicker: (ask: AssetPickerState) => void;
   closeAssetPicker: () => void;
   announce: (message: string) => void;
@@ -366,6 +376,7 @@ export const useEditorStore = create<EditorState>()((set) => ({
   pictureTool: null,
   gridChoices: {},
   frameContinuation: null,
+  segmentRepaint: null,
   assetPicker: null,
   announcement: "",
 
@@ -448,6 +459,8 @@ export const useEditorStore = create<EditorState>()((set) => ({
     set((state) => ({ gridChoices: { ...state.gridChoices, [nodeId]: grid } })),
   openFrameContinuation: (ask) => set({ frameContinuation: ask }),
   closeFrameContinuation: () => set({ frameContinuation: null }),
+  openSegmentRepaint: (ask) => set({ segmentRepaint: ask }),
+  closeSegmentRepaint: () => set({ segmentRepaint: null }),
   openAssetPicker: (ask) => set({ assetPicker: ask }),
   closeAssetPicker: () => set({ assetPicker: null }),
   announce: (message) => set({ announcement: message }),

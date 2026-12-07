@@ -10,6 +10,7 @@ export * from "./batch";
 export * from "./canvas";
 export * from "./frames";
 export * from "./runs";
+export * from "./segment";
 export * from "./models";
 export * from "./generate";
 export * from "./tools";

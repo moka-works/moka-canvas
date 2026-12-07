@@ -68,6 +68,7 @@ import { NextFirstFrameDialog } from "./components/NextFirstFrameDialog";
 import { PictureToolDialog } from "./components/PictureToolDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { RepaintDialog } from "./components/RepaintDialog";
+import { SegmentRepaintDialog } from "./components/SegmentRepaintDialog";
 
 /** What a package asked to carry only the placed assets would leave behind. */
 function countLeftBehind(moka: MokaFile | null): LeftBehind {
@@ -342,6 +343,7 @@ export function EditorPage() {
       <PictureToolDialog />
       <NextFirstFrameDialog />
       <RepaintDialog />
+      <SegmentRepaintDialog />
       <DescribeDialog />
       <ShortcutsDialog />
       {exportOpen && (

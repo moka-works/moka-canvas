@@ -11,7 +11,11 @@ import { isCapturedFrame } from "../interactions/frameCapture";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
 import { TOOL_LABELS, useToolPrefs, type BarEntry } from "../stores/toolPrefs";
-import { CaptureFrameButtons, NextFirstFrameButton } from "./FrameActions";
+import {
+  CaptureFrameButtons,
+  NextFirstFrameButton,
+  SegmentRepaintButton,
+} from "./FrameActions";
 
 /** Gap left between the bar and the node, and between it and a canvas edge. */
 const GAP = 6;
@@ -139,7 +143,10 @@ export function NodeActionBar() {
       {broken ? (
         <span className="node-bar-blocked">{t(BROKEN[broken])}</span>
       ) : isVideo ? (
-        <CaptureFrameButtons canvasId={canvas.id} nodeId={node.id} />
+        <>
+          <CaptureFrameButtons canvasId={canvas.id} nodeId={node.id} />
+          <SegmentRepaintButton canvasId={canvas.id} nodeId={node.id} />
+        </>
       ) : (
         <>
           {shown.map((tool) => (

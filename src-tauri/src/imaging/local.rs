@@ -179,7 +179,10 @@ async fn current(store: &dyn ProjectStore) -> Result<crate::project::OpenProject
         .ok_or_else(|| ProjectError::domain("PROJECT_NOT_OPEN", "No project is open"))
 }
 
-fn node_of<'a>(
+/// The card a local result is filed on, and the one a segment repaint is
+/// filed on: the same lookup, so the two cannot disagree about what a canvas
+/// or a card is.
+pub(crate) fn node_of<'a>(
     moka: &'a MokaFile,
     canvas_id: &str,
     node_id: &str,
@@ -277,7 +280,9 @@ fn candidate(
 /// just made is never what falls off, and neither is the primary: where the
 /// room cannot be made without taking one of those, the whole ask is refused
 /// rather than half-done.
-fn file_candidates(
+///
+/// Shared with a segment repaint, which files its new film the same way.
+pub(crate) fn file_candidates(
     existing: &[ResultSlot],
     candidates: Vec<ResultSlot>,
 ) -> Result<Vec<ResultSlot>, ProjectError> {

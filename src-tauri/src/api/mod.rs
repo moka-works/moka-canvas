@@ -436,6 +436,15 @@ pub fn router() -> axum::Router<ApiState> {
             "/api/v1/projects/current/canvas/local_result",
             post(routes::canvas_local_result),
         )
+        // A stretch of a card's film repainted and the whole new film filed on
+        // that card as a candidate. Beside the local result because it files
+        // the same way, and above the run routes because a preflight starts
+        // nothing and a confirmed repaint asks for one film rather than
+        // running a graph.
+        .route(
+            "/api/v1/projects/current/canvas/segment_repaint",
+            post(routes::canvas_segment_repaint),
+        )
         .merge(model_router())
         .merge(settings_router())
         .merge(ui_router())

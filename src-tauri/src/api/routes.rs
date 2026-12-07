@@ -35,6 +35,7 @@ use crate::project::store::FsProjectStore;
 use crate::project::{
     AssetShelfEdit, ByteRange, CreateProject, OpenProject, PackageScope, ProjectStore, StagedAsset,
 };
+use crate::segment::{repaint, RepaintContext, SegmentOutcome, SegmentRepaintRequest};
 use crate::story::{StoryJobItem, StoryJobRecord};
 use crate::workflow::events::RunEvent;
 use axum::{
@@ -1002,6 +1003,41 @@ pub async fn canvas_local_result(
     let Json(request) = json_or_problem(json)?;
     let report = file_local_result(session.0.as_ref(), request).await?;
     Ok((StatusCode::CREATED, Json(report)))
+}
+
+/// A stretch of a card's film repainted, and the whole new film filed on that
+/// card.
+///
+/// `dryRun` answers 200 with what would be done — which path the model's own
+/// declarations allow, the stretch, whether the film's sound stays, and what
+/// a reader should know before confirming. Without it the work is done and the
+/// answer is 201 with the list the card now carries and the film that was
+/// filed, in the same shape a local picture result answers with.
+///
+/// Refusals name what is wrong: a card holding no film, a stretch that is not
+/// a stretch of the film, a model that declares no way to repaint, a machine
+/// with no renderer for the cut path, and a repainted stretch that came back
+/// a different length from the one it replaces.
+pub async fn canvas_segment_repaint(
+    State(state): State<ApiState>,
+    session: ProjectSession,
+    json: Result<Json<SegmentRepaintRequest>, JsonRejection>,
+) -> Result<Response, Problem> {
+    let Json(request) = json_or_problem(json)?;
+    let program = state.clip_program();
+    let outcome = repaint(
+        &RepaintContext {
+            session: &session.0,
+            gateway: state.gateway.as_ref(),
+            program: program.as_deref(),
+        },
+        request,
+    )
+    .await?;
+    Ok(match outcome {
+        SegmentOutcome::Preflight(preflight) => (StatusCode::OK, Json(preflight)).into_response(),
+        SegmentOutcome::Filed(report) => (StatusCode::CREATED, Json(report)).into_response(),
+    })
 }
 
 fn parse_range_header(value: Option<&str>, total: u64) -> Result<Option<ByteRange>, Problem> {
