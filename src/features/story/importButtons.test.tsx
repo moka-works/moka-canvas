@@ -10,7 +10,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 
+import { agentApi, type ToolCallResponse } from "../../api/agent";
 import type { MokaFile } from "../../shared/domain";
+import { createScriptNode, emptyCanvas, newId } from "../../shared/domain";
 import {
   buildEmptyStory,
   buildStoryMokaFile,
@@ -90,6 +92,7 @@ describe("taking a telling into the canvas", () => {
     // The telling's own name is offered, and can be typed over.
     expect((name as HTMLInputElement).value).toBe("雨夜列车");
     fireEvent.change(name, { target: { value: "雨夜列车 · 分镜" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Draft snapshot/ }));
     fireEvent.click(screen.getByTestId("story-import-canvas-dialog-confirm"));
 
     await waitFor(() => expect(canvases()).toHaveLength(before + 1));
@@ -115,6 +118,69 @@ describe("taking a telling into the canvas", () => {
       undo();
     });
     expect(canvases()).toHaveLength(before + 1);
+  });
+
+  it("creates a linked production canvas through the server command", async () => {
+    const moka = buildStoryMokaFile();
+    const story = moka.stories![0];
+    openAtStep(moka, "storyboard");
+    const before = canvases().length;
+    const canvas = {
+      ...emptyCanvas(newId(), "雨夜列车"),
+      storyId: story.id,
+      nodes: [createScriptNode(story.id, { x: 0, y: 0 })],
+    };
+    const response: ToolCallResponse = {
+      ok: true,
+      tool: "story.import_canvas",
+      version: 1,
+      kind: "command",
+      summary: "Created",
+      data: {
+        canvasId: canvas.id,
+        plan: {
+          storyId: story.id,
+          canvasId: canvas.id,
+          createNodes: [],
+          createEdges: [],
+          updateNodes: [],
+          markDraft: [],
+          deleteEdges: [],
+          warnings: [],
+        },
+      },
+      commands: [{ type: "addCanvas", canvas }],
+      assetsAdded: [],
+      assetsUpdated: [],
+      assetsRemoved: [],
+      baseRevision: moka.metadata.revision,
+      revision: moka.metadata.revision + 1,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+      changeSetId: "cs-linked-import",
+      warnings: [],
+      reload: false,
+    };
+    const call = vi.spyOn(agentApi, "callTool").mockResolvedValue(response);
+
+    fireEvent.click(screen.getByTestId("story-import-canvas"));
+    await screen.findByTestId("story-import-canvas-dialog-name");
+    fireEvent.click(screen.getByTestId("story-import-canvas-dialog-confirm"));
+
+    await waitFor(() => expect(canvases()).toHaveLength(before + 1));
+    expect(call).toHaveBeenCalledWith(
+      "story.import_canvas",
+      expect.objectContaining({
+        input: {
+          storyId: story.id,
+          name: story.name,
+          mode: "linked",
+          scriptTitle: "Script",
+        },
+      }),
+    );
+    expect(canvases().at(-1)?.storyId).toBe(story.id);
+    expect(canvases().at(-1)?.nodes[0]?.kind).toBe("script");
+    expect(useProjectStore.getState().activeCanvasId).toBe(canvas.id);
   });
 
   it("offers nothing where the steps have generated nothing", () => {
@@ -161,6 +227,7 @@ describe("taking a telling into the canvas", () => {
     const before = canvases().length;
     fireEvent.click(screen.getByTestId("story-import-canvas"));
     await screen.findByTestId("story-import-canvas-dialog-name");
+    fireEvent.click(screen.getByRole("radio", { name: /Draft snapshot/ }));
     fireEvent.click(screen.getByTestId("story-import-canvas-dialog-confirm"));
 
     await waitFor(() => expect(canvases()).toHaveLength(before + 1));

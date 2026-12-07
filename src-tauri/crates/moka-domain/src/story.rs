@@ -1426,6 +1426,36 @@ impl StoryDocument {
         }
     }
 
+    /// The slot a live target names, refusing a line that has left its shot.
+    ///
+    /// Ordinary story writes keep an orphaned reading as history, so `slot`
+    /// deliberately looks only for the shot. Adoption is different: it records
+    /// what the line says now, and therefore must not write a reading for a line
+    /// that no longer exists.
+    pub fn strict_slot(&self, target: &StorySlotTarget) -> Result<StorySlot, CommandError> {
+        let slot = self.slot(target)?;
+        if let StorySlotTarget::LineVoice {
+            chapter_id,
+            act_id,
+            keyframe_id,
+            line_id,
+        } = target
+        {
+            let line_exists =
+                self.keyframe(chapter_id, act_id, keyframe_id)
+                    .is_some_and(|keyframe| {
+                        keyframe
+                            .dialogue
+                            .iter()
+                            .any(|line| line.id.as_deref() == Some(line_id.as_str()))
+                    });
+            if !line_exists {
+                return Err(story_target_invalid());
+            }
+        }
+        Ok(slot)
+    }
+
     /// The take a line-voice target names, with the words it was read as.
     fn voice_take(&self, target: &StorySlotTarget) -> Option<StoryVoiceTake> {
         let StorySlotTarget::LineVoice {
@@ -2129,6 +2159,51 @@ fn check_story(story: &StoryDocument) -> Result<(), CommandError> {
     check_story_brief(&story.brief)
 }
 
+/// The take a place is using: the newest one kept.
+pub fn current_take(slot: &StorySlot) -> Option<&StoryTake> {
+    slot.takes.last()
+}
+
+/// Whether two takes hold exactly the same files in exactly the same order.
+pub fn same_take_assets(one: &StoryTake, asset_ids: &[AssetId]) -> bool {
+    one.asset_ids == asset_ids
+}
+
+/// A place with this take appended, unless its complete file list is already
+/// kept. Pending drawings and every other take stay where they were; when the
+/// place is full, the oldest take is the one let go.
+pub fn with_take(mut slot: StorySlot, take: StoryTake) -> StorySlot {
+    if slot
+        .takes
+        .iter()
+        .any(|held| same_take_assets(held, &take.asset_ids))
+    {
+        return slot;
+    }
+    slot.takes.push(take);
+    if slot.takes.len() > MAX_TAKES_PER_SLOT {
+        let overflow = slot.takes.len() - MAX_TAKES_PER_SLOT;
+        slot.takes.drain(0..overflow);
+    }
+    slot
+}
+
+/// Selects the take whose complete ordered file list matches, making it the
+/// newest take without duplicating it. A partial match is not a match: one
+/// segment of a multi-file take cannot stand for the whole recording.
+pub fn slot_with_current(mut slot: StorySlot, asset_ids: &[AssetId]) -> StorySlot {
+    let Some(index) = slot
+        .takes
+        .iter()
+        .position(|held| same_take_assets(held, asset_ids))
+    else {
+        return slot;
+    };
+    let chosen = slot.takes.remove(index);
+    slot.takes.push(chosen);
+    slot
+}
+
 /// A slot a caller may file: the takes trimmed to what one place keeps, with
 /// the oldest let go first, and no take kept twice. Drawings waiting to be
 /// chosen between are kept as they are: dropping them would be losing work
@@ -2238,7 +2313,7 @@ fn check_dialogue(lines: &[StoryDialogueLine]) -> Result<(), CommandError> {
                 return Err(CommandError::new(
                     "VALIDATION_FAILED",
                     "A dialogue line has no name of its own",
-                ))
+                ));
             }
         }
         if line.text.chars().count() > MAX_DIALOGUE_LINE_LENGTH {

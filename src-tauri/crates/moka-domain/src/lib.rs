@@ -1542,6 +1542,39 @@ pub struct NodePatch {
     pub ports: Option<Vec<PortDefinition>>,
 }
 
+/// The narrow writer used by a structural story projection.
+///
+/// This is deliberately not another `NodePatch`: geometry, results, content,
+/// `run`, and `runDismissed` cannot be named here. A present null in one of the
+/// double options clears that field, which is necessary both for a current take
+/// that has gone away and for an exact inverse of setting it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectionPatch {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub generation: Option<Option<GenerationSpec>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub asset_id: Option<Option<AssetId>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub audio_category: Option<Option<String>>,
+    /// The whole projection-owned link, including mode, take set, and digest.
+    /// A projection never clears a link; explicit unbinding has its own writer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story: Option<StoryNodeLink>,
+}
+
 /// A change to a timeline's own frame; only what is named moves, so a reader
 /// changing the frame rate leaves the resolution where it was.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1822,6 +1855,14 @@ pub enum DocumentCommand {
         canvas_id: CanvasId,
         node_id: NodeId,
         patch: NodePatch,
+    },
+    /// A structural story projection's restricted write. Keeping this beside
+    /// `UpdateNode` makes the whitelist executable rather than conventional.
+    #[serde(rename_all = "camelCase")]
+    ProjectionPatch {
+        canvas_id: CanvasId,
+        node_id: NodeId,
+        patch: ProjectionPatch,
     },
     #[serde(rename_all = "camelCase")]
     MoveNodes {
@@ -2542,6 +2583,39 @@ mod tests {
             .map(|port| port.id.as_str())
             .collect();
         assert_eq!(inputs, ["prompt", "audio"]);
+    }
+
+    #[test]
+    fn projection_patch_wire_distinguishes_absent_fields_from_explicit_clears() {
+        let patch: ProjectionPatch = serde_json::from_value(serde_json::json!({
+            "generation": null,
+            "assetId": null,
+            "audioCategory": null
+        }))
+        .unwrap();
+        assert_eq!(patch.generation, Some(None));
+        assert_eq!(patch.asset_id, Some(None));
+        assert_eq!(patch.audio_category, Some(None));
+        assert_eq!(patch.story, None);
+
+        let command: DocumentCommand = serde_json::from_value(serde_json::json!({
+            "type": "projectionPatch",
+            "canvasId": "canvas",
+            "nodeId": "node",
+            "patch": {"assetId": null}
+        }))
+        .unwrap();
+        assert!(matches!(
+            command,
+            DocumentCommand::ProjectionPatch {
+                patch: ProjectionPatch {
+                    asset_id: Some(None),
+                    generation: None,
+                    ..
+                },
+                ..
+            }
+        ));
     }
 
     #[test]

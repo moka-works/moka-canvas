@@ -75,8 +75,10 @@ import type {
   DocumentCommand,
   DocumentSettings,
   FolderId,
+  MediaNodeData,
   MokaFile,
   NodeId,
+  ProjectionPatch,
   StoryAct,
   StoryChapter,
   StoryDocument,
@@ -130,6 +132,7 @@ import {
   actGranularity,
   actHasPicturelessShot,
   storyVoiceTake,
+  targetKey,
   voiceTakeOf,
 } from "./story";
 import { findNode, validateBounds, validateEdgeCandidate } from "./validate";
@@ -1275,6 +1278,62 @@ function applyOne(
             canvasId: command.canvasId,
             nodeId: node.id,
             patch: inversePatch as never,
+          },
+        ],
+      };
+    }
+
+    case "projectionPatch": {
+      const canvas = canvasOf(moka, command.canvasId);
+      const node = findNode(canvas, command.nodeId);
+      if (!node)
+        throw new CommandError(
+          "NODE_NOT_FOUND",
+          i18n.t("errors:command.nodeNotFound"),
+        );
+      const { patch } = command;
+      if (patch.story !== undefined && node.story === undefined)
+        throw new CommandError(
+          "CANVAS_STORY_LINK_INVALID",
+          "ProjectionPatch cannot bind an unlinked node",
+        );
+      const inversePatch: ProjectionPatch = {};
+      const data = { ...node.data } as MediaNodeData;
+      if ("generation" in patch) {
+        inversePatch.generation = data.generation ?? null;
+        if (patch.generation == null) delete data.generation;
+        else data.generation = patch.generation;
+      }
+      if ("assetId" in patch) {
+        inversePatch.assetId = data.assetId ?? null;
+        if (patch.assetId == null) delete data.assetId;
+        else data.assetId = patch.assetId;
+      }
+      if ("audioCategory" in patch) {
+        inversePatch.audioCategory = data.audioCategory ?? null;
+        if (patch.audioCategory == null) delete data.audioCategory;
+        else data.audioCategory = patch.audioCategory;
+      }
+      if (patch.story !== undefined) inversePatch.story = node.story!;
+      const updated: WorkflowNode = {
+        ...node,
+        data,
+        ...(patch.story !== undefined ? { story: patch.story } : {}),
+      };
+      const next: CanvasDocument = {
+        ...canvas,
+        nodes: canvas.nodes.map((held) =>
+          held.id === node.id ? updated : held,
+        ),
+      };
+      return {
+        next: replaceCanvas(moka, next),
+        inverse: [
+          {
+            type: "projectionPatch",
+            canvasId: command.canvasId,
+            nodeId: node.id,
+            patch: inversePatch,
           },
         ],
       };
@@ -5286,16 +5345,105 @@ function checkStoryBrief(brief: StoryDocument["brief"]) {
     );
 }
 
+function checkStoryLinks(canvas: CanvasDocument): void {
+  if (canvas.storyId?.trim() === "")
+    throw new CommandError(
+      "CANVAS_STORY_LINK_INVALID",
+      i18n.t("errors:command.canvasStoryLinkInvalid"),
+    );
+  const production = new Set<string>();
+  const takeSets = new Map<string, { expected: number; parts: number[] }>();
+  for (const node of canvas.nodes) {
+    if (
+      node.kind === "script" &&
+      (canvas.storyId === undefined ||
+        !("storyId" in node.data) ||
+        node.data.storyId !== canvas.storyId)
+    )
+      throw new CommandError(
+        "CANVAS_STORY_LINK_INVALID",
+        i18n.t("errors:command.canvasStoryLinkInvalid"),
+      );
+    const link = node.story;
+    if (!link) continue;
+    if (!link.storyId || link.storyId !== canvas.storyId)
+      throw new CommandError(
+        "CANVAS_STORY_LINK_INVALID",
+        i18n.t("errors:command.canvasStoryLinkInvalid"),
+      );
+    const part = link.takeSet?.part ?? 0;
+    if (link.mode === "production") {
+      const key = `${link.storyId}:${targetKey(link.target)}:${part}`;
+      if (production.has(key))
+        throw new CommandError(
+          "CANVAS_PROJECTION_CONFLICT",
+          i18n.t("errors:command.canvasProductionConflict"),
+        );
+      production.add(key);
+    }
+    if (!link.takeSet) continue;
+    const set = link.takeSet;
+    if (
+      link.target.kind !== "actVideo" ||
+      !set.id ||
+      set.expectedParts < 2 ||
+      set.part >= set.expectedParts
+    )
+      throw new CommandError(
+        "CANVAS_STORY_LINK_INVALID",
+        i18n.t("errors:command.canvasTakeSetInvalid"),
+      );
+    const key = `${link.storyId}:${targetKey(link.target)}:${set.id}`;
+    const held = takeSets.get(key) ?? {
+      expected: set.expectedParts,
+      parts: [],
+    };
+    if (held.expected !== set.expectedParts || held.parts.includes(set.part))
+      throw new CommandError(
+        "CANVAS_STORY_LINK_INVALID",
+        i18n.t("errors:command.canvasTakeSetInvalid"),
+      );
+    held.parts.push(set.part);
+    takeSets.set(key, held);
+  }
+  for (const held of takeSets.values()) {
+    held.parts.sort((one, other) => one - other);
+    if (held.parts.some((part, index) => part !== index))
+      throw new CommandError(
+        "CANVAS_STORY_LINK_INVALID",
+        i18n.t("errors:command.canvasTakeSetInvalid"),
+      );
+  }
+}
+
 export function applyCommands(
   moka: MokaFile,
   commands: DocumentCommand[],
 ): { next: MokaFile; inverse: DocumentCommand[] } {
+  const touched = new Set(
+    commands.flatMap((command) => {
+      switch (command.type) {
+        case "addNode":
+        case "updateNode":
+        case "projectionPatch":
+        case "removeNodes":
+          return [command.canvasId];
+        case "addCanvas":
+          return [command.canvas.id];
+        default:
+          return [];
+      }
+    }),
+  );
   let current = moka;
   const inverses: DocumentCommand[] = [];
   for (const command of commands) {
     const { next, inverse } = applyOne(current, command);
     current = next;
     inverses.unshift(...inverse);
+  }
+  for (const canvas of current.canvas) {
+    if (touched.has(canvas.id)) checkStoryLinks(canvas);
   }
   return { next: current, inverse: inverses };
 }

@@ -28,9 +28,9 @@ const APP_VIDEO_SECONDS: u32 = 600;
 /// What one story batch may carry; the server refuses more.
 const MAX_ITEMS_PER_JOB: usize = 40;
 
-struct Planned {
-    model: Option<String>,
-    value: Value,
+pub(crate) struct Planned {
+    pub(crate) model: Option<String>,
+    pub(crate) value: Value,
 }
 
 pub async fn command(
@@ -173,7 +173,7 @@ pub async fn command(
         other => {
             return Err(ToolError::validation(format!(
                 "unknown story plan kind '{other}'"
-            )))
+            )));
         }
     };
 
@@ -255,7 +255,7 @@ async fn plan_elements(
         Some(_) => {
             return Err(ToolError::validation(
                 "budget must be between 1000 and 1000000 characters",
-            ))
+            ));
         }
         None => state
             .models
@@ -1202,7 +1202,9 @@ fn plan_picture_edit(
             None => element.name.clone(),
         };
         let mut lines = vec![
-            format!("Edit the reference picture of the {noun} \u{201c}{name}\u{201d} from the attached picture. Keep everything else unchanged \u{2014} the same face, hair, clothes, body and look; change only what the instruction says."),
+            format!(
+                "Edit the reference picture of the {noun} \u{201c}{name}\u{201d} from the attached picture. Keep everything else unchanged \u{2014} the same face, hair, clothes, body and look; change only what the instruction says."
+            ),
             look,
         ];
         masked(&mut lines);
@@ -1280,23 +1282,18 @@ fn plan_picture_edit(
     }])
 }
 
-#[allow(clippy::too_many_arguments)]
-fn plan_element_art(
-    story: &StoryDocument,
+pub(crate) fn selected_elements<'a>(
+    story: &'a StoryDocument,
     chapter_id: &Option<String>,
     element_ids: &[String],
-    views: &[String],
-    include_existing: bool,
-    count: usize,
-    model: &str,
-    warnings: &mut Vec<String>,
-) -> Result<Vec<Planned>, ToolError> {
-    let selected: Vec<&StoryElement> = if !element_ids.is_empty() {
-        element_ids
+) -> Result<Vec<&'a StoryElement>, ToolError> {
+    if !element_ids.is_empty() {
+        return Ok(element_ids
             .iter()
             .filter_map(|id| story.elements.iter().find(|element| &element.id == id))
-            .collect()
-    } else if let Some(chapter_id) = chapter_id {
+            .collect());
+    }
+    if let Some(chapter_id) = chapter_id {
         let chapter = chapter_of(story, chapter_id)?;
         let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
         for act in &chapter.acts {
@@ -1313,16 +1310,29 @@ fn plan_element_art(
                 }
             }
         }
-        story
+        return Ok(story
             .elements
             .iter()
             .filter(|element| {
                 element.chapter_ids.iter().any(|id| id == chapter_id) || used.contains(&element.id)
             })
-            .collect()
-    } else {
-        story.elements.iter().collect()
-    };
+            .collect());
+    }
+    Ok(story.elements.iter().collect())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_element_art(
+    story: &StoryDocument,
+    chapter_id: &Option<String>,
+    element_ids: &[String],
+    views: &[String],
+    include_existing: bool,
+    count: usize,
+    model: &str,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<Planned>, ToolError> {
+    let selected = selected_elements(story, chapter_id, element_ids)?;
     if selected.is_empty() {
         warnings.push("no elements are on file for this chapter".to_string());
         return Ok(Vec::new());
@@ -1447,7 +1457,7 @@ fn plan_element_art(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn plan_keyframe_art(
+pub(crate) fn plan_keyframe_art(
     story: &StoryDocument,
     chapter_id: &str,
     act_id: Option<&str>,
@@ -1589,7 +1599,7 @@ fn plan_keyframe_art(
 // -----------------------------------------------------------------------------
 
 #[allow(clippy::too_many_arguments)]
-async fn plan_act_videos(
+pub(crate) async fn plan_act_videos(
     state: &ApiState,
     story: &StoryDocument,
     chapter_id: &str,
@@ -1896,7 +1906,7 @@ fn neighbour_video(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn plan_keyframe_videos(
+pub(crate) async fn plan_keyframe_videos(
     state: &ApiState,
     story: &StoryDocument,
     chapter_id: &str,
@@ -2247,7 +2257,7 @@ fn act_pieces<'a>(
 // The sound of an act
 // -----------------------------------------------------------------------------
 
-fn plan_line_voices(
+pub(crate) fn plan_line_voices(
     story: &StoryDocument,
     chapter_id: &str,
     act_id: Option<&str>,
@@ -2345,7 +2355,7 @@ fn plan_line_voices(
     planned
 }
 
-fn plan_act_voice(
+pub(crate) fn plan_act_voice(
     story: &StoryDocument,
     chapter_id: &str,
     act_id: Option<&str>,
@@ -2425,7 +2435,7 @@ fn plan_act_voice(
     planned
 }
 
-fn plan_music(
+pub(crate) fn plan_music(
     story: &StoryDocument,
     chapter_id: &str,
     act_id: Option<&str>,

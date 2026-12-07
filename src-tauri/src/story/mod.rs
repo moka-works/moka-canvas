@@ -12,9 +12,20 @@
 //! the project's own files; which slot of which story an answer belongs in is
 //! the client's to know, and it is the client that writes the story back.
 
+pub mod adopt;
 pub mod ingest;
 pub mod jobs;
+pub mod plan;
+pub mod projection;
+pub mod tool;
 pub mod validate;
+
+pub use plan::{planner_snapshot, ProjectionAsk, ProjectionPlannerSnapshot};
+pub use projection::{
+    apply as apply_story_projection, plan as plan_story_projection,
+    plan_live as plan_live_story_projection, ProjectionApplied, ProjectionDraft, ProjectionError,
+    ProjectionLayout, ProjectionNodeUpdate, ProjectionPlan, ProjectionRequest,
+};
 
 pub use jobs::{
     StoryArtView, StoryJobItem, StoryJobKind, StoryJobManager, StoryJobRecord, StoryJobStatus,

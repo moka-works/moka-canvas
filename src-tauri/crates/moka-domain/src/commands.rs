@@ -318,6 +318,7 @@ pub fn apply_commands_with_limits(
         .filter_map(|command| match command {
             DocumentCommand::AddNode { canvas_id, .. }
             | DocumentCommand::UpdateNode { canvas_id, .. }
+            | DocumentCommand::ProjectionPatch { canvas_id, .. }
             | DocumentCommand::RemoveNodes { canvas_id, .. } => Some(canvas_id.as_str()),
             DocumentCommand::AddCanvas { canvas, .. } => Some(canvas.id.as_str()),
             _ => None,
@@ -469,6 +470,68 @@ fn apply_one(
             Ok((
                 next,
                 vec![DocumentCommand::UpdateNode {
+                    canvas_id: canvas_id.clone(),
+                    node_id: node_id.clone(),
+                    patch: inverse_patch,
+                }],
+            ))
+        }
+
+        DocumentCommand::ProjectionPatch {
+            canvas_id,
+            node_id,
+            patch,
+        } => {
+            let canvas = canvas_of(moka, canvas_id)?;
+            let node = canvas
+                .node(node_id)
+                .ok_or_else(|| CommandError::new("NODE_NOT_FOUND", "Node not found"))?;
+            if patch.story.is_some() && node.story.is_none() {
+                return Err(CommandError::new(
+                    "CANVAS_STORY_LINK_INVALID",
+                    "ProjectionPatch cannot bind an unlinked node; create or bind it explicitly",
+                ));
+            }
+            let mut inverse_patch = super::ProjectionPatch::default();
+            if patch.generation.is_some() {
+                inverse_patch.generation = Some(node.data.generation.clone());
+            }
+            if patch.asset_id.is_some() {
+                inverse_patch.asset_id = Some(node.data.asset_id.clone());
+            }
+            if patch.audio_category.is_some() {
+                inverse_patch.audio_category = Some(node.data.audio_category.clone());
+            }
+            if patch.story.is_some() {
+                inverse_patch.story = node.story.clone();
+            }
+
+            let mut next = moka.clone();
+            let target = next
+                .canvas_mut(canvas_id)
+                .expect("canvas checked above")
+                .nodes
+                .iter_mut()
+                .find(|node| &node.id == node_id)
+                .expect("node checked above");
+            if let Some(generation) = &patch.generation {
+                target.data.generation = generation.clone();
+            }
+            if let Some(asset_id) = &patch.asset_id {
+                target.data.asset_id = asset_id.clone();
+            }
+            if let Some(audio_category) = &patch.audio_category {
+                target.data.audio_category = audio_category.clone();
+            }
+            if let Some(link) = &patch.story {
+                target.story = Some(link.clone());
+            }
+            // `run`, `runDismissed`, bounds, results, and every unrelated data
+            // field are absent from ProjectionPatch and therefore survive both
+            // this write and its inverse byte for byte.
+            Ok((
+                next,
+                vec![DocumentCommand::ProjectionPatch {
                     canvas_id: canvas_id.clone(),
                     node_id: node_id.clone(),
                     patch: inverse_patch,

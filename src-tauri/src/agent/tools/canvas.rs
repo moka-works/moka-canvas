@@ -22,7 +22,7 @@ use super::{Args, TaskRef, ToolOutcome};
 const GROUP_MARGIN: f64 = 24.0;
 
 pub async fn command(
-    _state: &ApiState,
+    state: &ApiState,
     _root: &std::path::Path,
     moka: &MokaFile,
     name: &str,
@@ -200,6 +200,28 @@ pub async fn command(
         "canvas.group_nodes" => group_nodes(moka, &args),
         "canvas.ungroup" => ungroup(moka, &args),
         "canvas.duplicate_nodes" => duplicate_nodes(moka, &args),
+        "canvas.story_diff" => crate::story::tool::diff(state, moka, &args).await,
+        "canvas.project_story" => crate::story::tool::project(state, moka, &args).await,
+        "canvas.adopt_story" => {
+            let canvas_id = args.req_str("canvasId")?;
+            let node_ids = args.req_strings("nodeIds")?;
+            let planned =
+                crate::story::adopt::plan(moka, canvas_id, &node_ids).map_err(|error| {
+                    ToolError::new(error.code, error.message).details(error.details)
+                })?;
+            let changed = planned.commands.len();
+            Ok(ToolOutcome {
+                summary: if changed == 0 {
+                    "The selected results are already current in the story".into()
+                } else {
+                    format!("Adopted canvas results into {changed} story slot(s)")
+                },
+                data: planned.data,
+                commands: planned.commands,
+                warnings: planned.warnings,
+                ..ToolOutcome::default()
+            })
+        }
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not a canvas command"),
@@ -466,7 +488,7 @@ fn move_nodes(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError
                 other => {
                     return Err(ToolError::validation(format!(
                         "layout '{other}' is not row, column, or grid"
-                    )))
+                    )));
                 }
             }
         }

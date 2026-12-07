@@ -8,6 +8,7 @@ import {
   type StoryChapter,
   type StoryDocument,
 } from "../../../shared/domain";
+import { importStoryToProductionCanvas } from "../../editor/interactions/storyProjection";
 import { useProjectStore } from "../../editor/stores/projectStore";
 import { hasCanvasImport, importStoryToCanvas } from "../importCanvas";
 import { importStoryToTimeline } from "../importTimeline";
@@ -39,6 +40,7 @@ export function StoryImportButton({
   const { t } = useTranslation();
   const moka = useProjectStore((state) => state.moka);
   const [open, setOpen] = useState(false);
+  const [canvasMode, setCanvasMode] = useState<"linked" | "draft">("linked");
   const cut = chapter === undefined ? undefined : chapterCut(story, chapter.id);
   const cutTimeline =
     cut === undefined
@@ -57,11 +59,18 @@ export function StoryImportButton({
         ? t("story:import.timeline.notAssembled")
         : t("story:import.timeline.empty");
 
-  const run = (name: string): boolean => {
+  const run = async (name: string): Promise<boolean> => {
     const held = useProjectStore.getState().moka;
     if (held === null) return false;
-    if (target === "canvas")
+    if (target === "canvas") {
+      if (canvasMode === "linked") {
+        return (
+          (await importStoryToProductionCanvas(story.id, name, chapter?.id)) !==
+          null
+        );
+      }
       return importStoryToCanvas(story, held, name) !== null;
+    }
     if (chapter === undefined) return false;
     return importStoryToTimeline(story, held, chapter, name) !== null;
   };
@@ -97,7 +106,31 @@ export function StoryImportButton({
           onImport={run}
           testId={`story-import-${target}-dialog`}
           title={t(`story:import.${target}.title`)}
-        />
+        >
+          {target === "canvas" && (
+            <fieldset className="dialog-field">
+              <legend>{t("story:import.canvas.mode")}</legend>
+              <label>
+                <input
+                  checked={canvasMode === "linked"}
+                  name="canvas-mode"
+                  onChange={() => setCanvasMode("linked")}
+                  type="radio"
+                />
+                {t("story:import.canvas.linked")}
+              </label>
+              <label>
+                <input
+                  checked={canvasMode === "draft"}
+                  name="canvas-mode"
+                  onChange={() => setCanvasMode("draft")}
+                  type="radio"
+                />
+                {t("story:import.canvas.draft")}
+              </label>
+            </fieldset>
+          )}
+        </ImportDialog>
       )}
     </>
   );

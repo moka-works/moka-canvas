@@ -348,7 +348,7 @@ pub async fn command(
         "asset.detach_references" => detach_references(moka, &args),
         "asset.place_in_canvas" => place_in_canvas(moka, &args),
         "asset.place_in_timeline" => place_in_timeline(moka, &args).await,
-        "asset.place_in_story" => place_in_story(moka, &args).await,
+        "asset.place_in_story" => place_in_story(state, moka, &args).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not an asset command"),
@@ -503,7 +503,11 @@ async fn place_in_timeline(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutco
     super::clip::command(None, std::path::Path::new(""), moka, "clip.add", &request).await
 }
 
-async fn place_in_story(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
+async fn place_in_story(
+    state: &ApiState,
+    moka: &MokaFile,
+    args: &Args<'_>,
+) -> Result<ToolOutcome, ToolError> {
     let story_id = args.req_str("storyId")?;
     let target = args
         .raw("target")
@@ -516,7 +520,7 @@ async fn place_in_story(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome,
         "assetIds": [args.req_str("assetId")?],
         "makeCurrent": args.opt_bool("makeCurrent", true),
     });
-    super::story::command(moka, "story.set_slot", &request).await
+    super::story::command(state, moka, "story.set_slot", &request).await
 }
 
 pub async fn effect(

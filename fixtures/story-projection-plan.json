@@ -1,0 +1,1005 @@
+{
+  "storyId": "story-1",
+  "canvasId": "00000000-0000-7000-8000-000000000002",
+  "createNodes": [
+    {
+      "id": "minted-1",
+      "kind": "image",
+      "title": "林 · turn-around",
+      "bounds": {
+        "x": 1200.0,
+        "y": 460.0,
+        "width": 280.0,
+        "height": 158.0
+      },
+      "zIndex": 6,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {
+        "assetId": "asset-hero-sheet"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "element",
+          "elementId": "element-hero",
+          "view": "turnaround"
+        },
+        "mode": "production",
+        "projectedDigest": "4be8942561745862f13ef74c271a120bb8bacdd39b82792d740345f4e09cc88f"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-2",
+      "kind": "image",
+      "title": "周 · main",
+      "bounds": {
+        "x": 800.0,
+        "y": 678.0,
+        "width": 280.0,
+        "height": 158.0
+      },
+      "zIndex": 7,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {
+        "assetId": "asset-partner-main"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "element",
+          "elementId": "element-partner",
+          "view": "main"
+        },
+        "mode": "production",
+        "projectedDigest": "d0b07ed022a4c03596f0e1068e0effdd09b24aafec10010d563ddd84a18d0e03"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-3",
+      "kind": "image",
+      "title": "周 · turn-around",
+      "bounds": {
+        "x": 1200.0,
+        "y": 678.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 8,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {},
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "element",
+          "elementId": "element-partner",
+          "view": "turnaround"
+        },
+        "mode": "production",
+        "projectedDigest": "f74f80e1b6bab591ade51e130ddc6c2cb7dd29d210d6b6a08e9833ebb54667bb"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-4",
+      "kind": "image",
+      "title": "末班车车厢 · main",
+      "bounds": {
+        "x": 800.0,
+        "y": 938.0,
+        "width": 280.0,
+        "height": 158.0
+      },
+      "zIndex": 9,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {
+        "assetId": "asset-scene-main"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "element",
+          "elementId": "element-scene",
+          "view": "main"
+        },
+        "mode": "production",
+        "projectedDigest": "f10065ab5bf97e95f50cbb441db74e092ee7a07c374565308e00b092dc097da6"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-5",
+      "kind": "image",
+      "title": "旧车票 · main",
+      "bounds": {
+        "x": 800.0,
+        "y": 1156.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 10,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {},
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "element",
+          "elementId": "element-prop",
+          "view": "main"
+        },
+        "mode": "production",
+        "projectedDigest": "1032f48532278c9ea15a9277f48718a7a484cf4916723231c1c09b7b8c701de0"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-6",
+      "kind": "image",
+      "title": "#1 · frame",
+      "bounds": {
+        "x": 1600.0,
+        "y": 1676.0,
+        "width": 280.0,
+        "height": 158.0
+      },
+      "zIndex": 11,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {
+        "assetId": "asset-frame-art"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "keyframe",
+          "chapterId": "chapter-first",
+          "actId": "act-1",
+          "keyframeId": "frame-1"
+        },
+        "mode": "production",
+        "projectedDigest": "41dcb6daf5ddf3596129dec02720409bd7a7c9236b0bc6ad95304cbce84c8042"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-7",
+      "kind": "video",
+      "title": "#1 · clip",
+      "bounds": {
+        "x": 2000.0,
+        "y": 1676.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 12,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "firstFrame",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "First frame"
+        },
+        {
+          "id": "lastFrame",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Last frame"
+        },
+        {
+          "id": "videos",
+          "direction": "input",
+          "dataTypes": [
+            "video"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Videos"
+        },
+        {
+          "id": "audios",
+          "direction": "input",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Audios"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "video"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Video"
+        }
+      ],
+      "data": {},
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "keyframeVideo",
+          "chapterId": "chapter-first",
+          "actId": "act-1",
+          "keyframeId": "frame-1"
+        },
+        "mode": "production",
+        "projectedDigest": "838944bdbc3ac6d165f36c9bb5fcccd8fdbcf0d5246f008d5c15fc5675dedf19"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-8",
+      "kind": "image",
+      "title": "#2 · frame",
+      "bounds": {
+        "x": 1600.0,
+        "y": 1936.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 13,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "mask",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Mask"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Image"
+        }
+      ],
+      "data": {},
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "keyframe",
+          "chapterId": "chapter-first",
+          "actId": "act-1",
+          "keyframeId": "frame-2"
+        },
+        "mode": "production",
+        "projectedDigest": "c6e601545263db3bf4fd5d5af56384f305e5da55f6d83b5cae13ca7d43a58aae"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-9",
+      "kind": "video",
+      "title": "#2 · clip",
+      "bounds": {
+        "x": 2000.0,
+        "y": 1936.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 14,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "firstFrame",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "First frame"
+        },
+        {
+          "id": "lastFrame",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Last frame"
+        },
+        {
+          "id": "videos",
+          "direction": "input",
+          "dataTypes": [
+            "video"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Videos"
+        },
+        {
+          "id": "audios",
+          "direction": "input",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Audios"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "video"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Video"
+        }
+      ],
+      "data": {},
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "keyframeVideo",
+          "chapterId": "chapter-first",
+          "actId": "act-1",
+          "keyframeId": "frame-2"
+        },
+        "mode": "production",
+        "projectedDigest": "d4bcd4fc7bf5511f0b72249b3a975daa9be1f678502401588da82c46dbba08a1"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-10",
+      "kind": "video",
+      "title": "第 1 幕 空站台 · clip · part 2",
+      "bounds": {
+        "x": 2400.0,
+        "y": 2196.0,
+        "width": 280.0,
+        "height": 158.0
+      },
+      "zIndex": 15,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "images",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Images"
+        },
+        {
+          "id": "firstFrame",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "First frame"
+        },
+        {
+          "id": "lastFrame",
+          "direction": "input",
+          "dataTypes": [
+            "image"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Last frame"
+        },
+        {
+          "id": "videos",
+          "direction": "input",
+          "dataTypes": [
+            "video"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Videos"
+        },
+        {
+          "id": "audios",
+          "direction": "input",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Audios"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "video"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Video"
+        }
+      ],
+      "data": {
+        "assetId": "asset-act-video-tail"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "actVideo",
+          "chapterId": "chapter-first",
+          "actId": "act-1"
+        },
+        "mode": "production",
+        "takeSet": {
+          "id": "take-9db49fb964856597c6e615a3e66a38ed1c3cb29a8c69deefe8633d267683ac8d",
+          "expectedParts": 2,
+          "part": 1
+        },
+        "projectedDigest": "db078a8897b209dfddc52e41a9cee4ae219261a37518ab116b00688ab5b4a723"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-11",
+      "kind": "audio",
+      "title": "第 1 幕 空站台 · Line 1 · 林",
+      "bounds": {
+        "x": 3200.0,
+        "y": 2196.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 16,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "audio",
+          "direction": "input",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Audio"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Audio"
+        }
+      ],
+      "data": {
+        "audioCategory": "voice"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "lineVoice",
+          "chapterId": "chapter-first",
+          "actId": "act-1",
+          "keyframeId": "frame-1",
+          "lineId": "line-1"
+        },
+        "mode": "production",
+        "projectedDigest": "b4981b868b0ada2f87d56fac7bb7d7edc8e7919b5c0bc914a5debb5b6b1bf164"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-12",
+      "kind": "audio",
+      "title": "第 1 幕 空站台 · voice-over",
+      "bounds": {
+        "x": 3600.0,
+        "y": 2196.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 17,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "audio",
+          "direction": "input",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Audio"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Audio"
+        }
+      ],
+      "data": {
+        "audioCategory": "voice"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "actVoice",
+          "chapterId": "chapter-first",
+          "actId": "act-1"
+        },
+        "mode": "production",
+        "projectedDigest": "145fc3b7bef4238ba1e9a1547ca2bd6a713235e33e44dd2a0c88b7bed945c4e4"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    },
+    {
+      "id": "minted-13",
+      "kind": "audio",
+      "title": "第 1 幕 空站台 · score",
+      "bounds": {
+        "x": 4000.0,
+        "y": 2196.0,
+        "width": 280.0,
+        "height": 200.0
+      },
+      "zIndex": 18,
+      "ports": [
+        {
+          "id": "prompt",
+          "direction": "input",
+          "dataTypes": [
+            "text"
+          ],
+          "required": false,
+          "cardinality": "many",
+          "label": "Prompt"
+        },
+        {
+          "id": "audio",
+          "direction": "input",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Audio"
+        },
+        {
+          "id": "out",
+          "direction": "output",
+          "dataTypes": [
+            "audio"
+          ],
+          "required": false,
+          "cardinality": "one",
+          "label": "Audio"
+        }
+      ],
+      "data": {
+        "audioCategory": "music"
+      },
+      "story": {
+        "storyId": "story-1",
+        "target": {
+          "kind": "actMusic",
+          "chapterId": "chapter-first",
+          "actId": "act-1"
+        },
+        "mode": "production",
+        "projectedDigest": "9f6d2cd9738b884d8009edecab5612ba23bd7d9d287e7cb06215777802688c7d"
+      },
+      "createdAt": "2026-02-03T04:05:06Z",
+      "updatedAt": "2026-02-03T04:05:06Z"
+    }
+  ],
+  "createEdges": [],
+  "updateNodes": [
+    {
+      "id": "00000000-0000-7000-8000-00000000000b",
+      "patch": {
+        "story": {
+          "storyId": "story-1",
+          "target": {
+            "kind": "element",
+            "elementId": "element-hero",
+            "view": "main"
+          },
+          "mode": "production",
+          "projectedDigest": "1447540018b22eddb52a37856666233a5090aa203d44e679981960bb436babfb"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-0000000000c9",
+      "patch": {
+        "story": {
+          "storyId": "story-1",
+          "target": {
+            "kind": "actVideo",
+            "chapterId": "chapter-first",
+            "actId": "act-1"
+          },
+          "mode": "production",
+          "takeSet": {
+            "id": "take-9db49fb964856597c6e615a3e66a38ed1c3cb29a8c69deefe8633d267683ac8d",
+            "expectedParts": 2,
+            "part": 0
+          },
+          "projectedDigest": "db078a8897b209dfddc52e41a9cee4ae219261a37518ab116b00688ab5b4a723"
+        }
+      }
+    }
+  ],
+  "markDraft": [],
+  "deleteEdges": [],
+  "warnings": []
+}

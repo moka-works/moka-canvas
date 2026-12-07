@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 interface ImportDialogProps {
@@ -13,7 +13,8 @@ interface ImportDialogProps {
   /** The test id of the form, so a test can tell the two imports apart. */
   testId: string;
   onClose: () => void;
-  onImport: (name: string) => boolean;
+  onImport: (name: string) => boolean | Promise<boolean>;
+  children?: ReactNode;
 }
 
 /**
@@ -37,9 +38,11 @@ export function ImportDialog({
   testId,
   onClose,
   onImport,
+  children,
 }: ImportDialogProps) {
   const { t } = useTranslation();
   const [name, setName] = useState(defaultName);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -49,11 +52,16 @@ export function ImportDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = name.trim();
-    if (trimmed.length === 0) return;
-    if (onImport(trimmed)) onClose();
+    if (trimmed.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      if (await onImport(trimmed)) onClose();
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -74,11 +82,13 @@ export function ImportDialog({
           <input
             autoFocus
             data-testid={`${testId}-name`}
+            disabled={busy}
             maxLength={maxLength}
             onChange={(event) => setName(event.target.value)}
             value={name}
           />
         </label>
+        {children}
         <div className="dialog-actions">
           <button onClick={onClose} type="button">
             {t("story:import.cancel")}
@@ -86,7 +96,7 @@ export function ImportDialog({
           <button
             className="primary"
             data-testid={`${testId}-confirm`}
-            disabled={name.trim().length === 0}
+            disabled={busy || name.trim().length === 0}
             type="submit"
           >
             {confirm}

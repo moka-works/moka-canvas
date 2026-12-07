@@ -101,6 +101,21 @@ async fn call_raw(app: &axum::Router, name: &str, input: Value) -> (StatusCode, 
     (status, body)
 }
 
+async fn apply_document_commands(app: &axum::Router, expected_revision: i64, commands: Value) {
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/commands",
+            json!({"expectedRevision": expected_revision, "commands": commands}),
+        ))
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = body_json(response).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 #[tokio::test]
 async fn a_cutting_room_plan_creates_splits_and_joins_clips() {
     let temp = tempfile::tempdir().unwrap();
@@ -1534,7 +1549,7 @@ async fn a_story_is_imported_as_a_wired_canvas_and_its_prompts_can_be_written() 
     let imported = call(
         &app,
         "story.import_canvas",
-        json!({"storyId": story_id, "name": "Lake cards"}),
+        json!({"storyId": story_id, "name": "Lake cards", "mode": "draft"}),
     )
     .await;
     assert!(imported["data"]["nodes"].as_u64().unwrap() >= 4);
@@ -1556,6 +1571,47 @@ async fn a_story_is_imported_as_a_wired_canvas_and_its_prompts_can_be_written() 
         read["data"]["story"]["imagePromptOverrides"][&ask]["prompt"],
         "Ahe, painted in one flat colour."
     );
+
+    let linked = call(
+        &app,
+        "story.import_canvas",
+        json!({"storyId": story_id, "name": "Lake production"}),
+    )
+    .await;
+    let canvas_id = linked["data"]["canvasId"].as_str().unwrap();
+    let opened = current(&app).await;
+    let canvas = opened["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == canvas_id)
+        .unwrap();
+    assert_eq!(canvas["storyId"], story_id);
+    assert_eq!(canvas["nodes"][0]["kind"], "script");
+    assert_eq!(canvas["nodes"][0]["data"]["storyId"], story_id);
+
+    let diff = call(
+        &app,
+        "canvas.story_diff",
+        json!({"canvasId": canvas_id, "storyId": story_id}),
+    )
+    .await;
+    let revision = diff["baseRevision"].as_i64().unwrap();
+    let (status, problem) = call_raw(
+        &app,
+        "canvas.project_story",
+        json!({"canvasId": canvas_id, "storyId": story_id, "baseRevision": revision - 1}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(problem["code"], "CANVAS_PROJECTION_CONFLICT");
+    let applied = call(
+        &app,
+        "canvas.project_story",
+        json!({"canvasId": canvas_id, "storyId": story_id, "baseRevision": revision}),
+    )
+    .await;
+    assert!(applied["commands"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -1725,4 +1781,154 @@ async fn a_cutting_room_plan_inserts_and_closes_gaps() {
     )
     .await;
     assert_eq!(removed["commands"][0]["type"], "rippleDeleteClips");
+}
+
+#[tokio::test]
+async fn canvas_adoption_recomputes_from_the_latest_revision_without_assembling() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let app = test_app(temp.path());
+    create_project(&app, &project).await;
+
+    let created = call(&app, "story.create", json!({"name": "Adoption"})).await;
+    let story_id = created["data"]["storyId"].as_str().unwrap().to_string();
+    call(
+        &app,
+        "story.add_element",
+        json!({
+            "storyId": story_id,
+            "element": {"kind": "character", "name": "Hero", "description": "Hero"}
+        }),
+    )
+    .await;
+    let opened = current(&app).await;
+    let element_id = opened["moka"]["stories"][0]["elements"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let first_picture = temp.path().join("first.png");
+    let second_picture = temp.path().join("second.png");
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([30, 90, 160, 255]))
+        .save(&first_picture)
+        .unwrap();
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([160, 90, 30, 255]))
+        .save(&second_picture)
+        .unwrap();
+    let imported = call(
+        &app,
+        "asset.import_path",
+        json!({"paths": [first_picture.to_string_lossy(), second_picture.to_string_lossy()]}),
+    )
+    .await;
+    let first_asset = imported["assetsAdded"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let second_asset = imported["assetsAdded"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let opened = current(&app).await;
+    let canvas_id = "canvas-story-adoption";
+    let mut canvas = opened["moka"]["canvas"][0].clone();
+    canvas["id"] = json!(canvas_id);
+    canvas["storyId"] = json!(story_id);
+    canvas["nodes"] = json!([]);
+    canvas["edges"] = json!([]);
+    canvas["groups"] = json!([]);
+    apply_document_commands(
+        &app,
+        opened["moka"]["metadata"]["revision"].as_i64().unwrap(),
+        json!([{"type": "addCanvas", "canvas": canvas}]),
+    )
+    .await;
+    let added = call(
+        &app,
+        "canvas.add_node",
+        json!({"canvasId": canvas_id, "kind": "image", "assetId": first_asset}),
+    )
+    .await;
+    let node_id = added["data"]["nodeId"].as_str().unwrap().to_string();
+    let opened = current(&app).await;
+    let linked_canvas = opened["moka"]["canvas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|canvas| canvas["id"] == canvas_id)
+        .unwrap();
+    let mut node = linked_canvas["nodes"][0].clone();
+    let target = json!({"kind": "element", "elementId": element_id, "view": "main"});
+    node["story"] = json!({"storyId": story_id, "target": target, "mode": "draft"});
+    apply_document_commands(
+        &app,
+        opened["moka"]["metadata"]["revision"].as_i64().unwrap(),
+        json!([
+            {"type": "removeNodes", "canvasId": canvas_id, "nodeIds": [node_id]},
+            {"type": "addNode", "canvasId": canvas_id, "node": node},
+        ]),
+    )
+    .await;
+
+    let first = call(
+        &app,
+        "canvas.adopt_story",
+        json!({"canvasId": canvas_id, "nodeIds": [node_id]}),
+    )
+    .await;
+    assert_eq!(first["commands"].as_array().unwrap().len(), 1);
+    assert!(first["changeSetId"].as_str().is_some());
+
+    // Another writer appends a newer current take. Re-adopting the first card
+    // must select its historical take on top of that document, not append it to
+    // the empty slot the first call saw.
+    call(
+        &app,
+        "story.set_slot",
+        json!({
+            "storyId": story_id,
+            "target": target,
+            "action": "append",
+            "assetIds": [second_asset],
+        }),
+    )
+    .await;
+    let before = current(&app).await;
+    let selected = call(
+        &app,
+        "canvas.adopt_story",
+        json!({"canvasId": canvas_id, "nodeIds": [node_id]}),
+    )
+    .await;
+    assert_eq!(selected["commands"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        selected["baseRevision"],
+        before["moka"]["metadata"]["revision"]
+    );
+    assert!(
+        selected["revision"].as_i64().unwrap()
+            > before["moka"]["metadata"]["revision"].as_i64().unwrap()
+    );
+    let after = current(&app).await;
+    let takes = after["moka"]["stories"][0]["elements"][0]["main"]["takes"]
+        .as_array()
+        .unwrap();
+    assert_eq!(takes.len(), 2);
+    assert_eq!(takes[0]["assetIds"], json!([second_asset]));
+    assert_eq!(takes[1]["assetIds"], json!([first_asset]));
+    assert!(after["moka"].get("timelines").is_none_or(|timelines| {
+        timelines.is_null() || timelines.as_array().is_some_and(|held| held.is_empty())
+    }));
+
+    let repeated = call(
+        &app,
+        "canvas.adopt_story",
+        json!({"canvasId": canvas_id, "nodeIds": [node_id]}),
+    )
+    .await;
+    assert!(repeated["commands"].as_array().unwrap().is_empty());
+    assert!(repeated.get("changeSetId").is_none());
+    assert_eq!(repeated["revision"], selected["revision"]);
 }

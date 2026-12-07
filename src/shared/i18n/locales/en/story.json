@@ -1031,6 +1031,9 @@
       "title": "Import to canvas",
       "hint": "What this telling has generated so far becomes a board: the words, the drawings, the clips and the sound, each card carrying the ask it was made with and wired to what it came from",
       "empty": "The telling has generated nothing yet — nothing to import",
+      "mode": "Canvas role",
+      "linked": "Production canvas — linked cards can write results back to story takes",
+      "draft": "Draft snapshot — an independent board with no story links",
       "done": "Imported {{count}} cards into “{{name}}”"
     },
     "timeline": {

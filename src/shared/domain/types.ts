@@ -1745,6 +1745,14 @@ export interface NodePatch {
   ports?: PortDefinition[];
 }
 
+/** The restricted write owned by a structural story projection. */
+export interface ProjectionPatch {
+  generation?: GenerationSpec | null;
+  assetId?: AssetId | null;
+  audioCategory?: "voice" | "music" | null;
+  story?: StoryNodeLink;
+}
+
 /**
  * The fields a caller may move on a clip.
  *
@@ -1811,6 +1819,12 @@ export type DocumentCommand =
       canvasId: CanvasId;
       nodeId: NodeId;
       patch: NodePatch;
+    }
+  | {
+      type: "projectionPatch";
+      canvasId: CanvasId;
+      nodeId: NodeId;
+      patch: ProjectionPatch;
     }
   | {
       type: "moveNodes";

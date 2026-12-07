@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-pub const CATALOG_VERSION: &str = "2026-10-22.1";
+pub const CATALOG_VERSION: &str = "2026-12-07.1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -659,6 +659,40 @@ fn canvas_tools() -> Vec<ToolSpec> {
             ("nodeIds", "array", "Nodes to copy"),
             ("offset", "object", "x and y offset"),
         ])),
+        command("canvas.story_diff", "canvas", ToolRisk::Read, "Compute the authoritative story-to-canvas projection diff without changing the document or generating media.", schema(&["canvasId", "storyId"], &[
+            ("canvasId", "string", "Production canvas id"),
+            ("storyId", "string", "Story id attached to the canvas"),
+            ("chapterId", "string", "Optional chapter scope"),
+            ("layout", "object", "Optional numeric card layout preferences"),
+        ])),
+        {
+            let mut spec = command("canvas.project_story", "canvas", ToolRisk::Write, "Recompute and apply a story projection as one undoable command batch. Never starts generation.", schema(&["canvasId", "storyId", "baseRevision"], &[
+                ("canvasId", "string", "Production canvas id"),
+                ("storyId", "string", "Story id attached to the canvas"),
+                ("baseRevision", "integer", "Document revision returned by canvas.story_diff"),
+                ("chapterId", "string", "Optional chapter scope"),
+                ("layout", "object", "Optional numeric card layout preferences"),
+            ]));
+            spec.error_codes.extend([
+                "CANVAS_PROJECTION_CONFLICT".into(),
+                "CANVAS_STORY_LINK_INVALID".into(),
+            ]);
+            spec
+        },
+        {
+            let mut spec = command("canvas.adopt_story", "canvas", ToolRisk::Write, "Adopt selected linked media cards into their live story slots. Act-video take sets are always adopted whole; the complete selection is validated before one atomic batch is returned.", schema(&["canvasId", "nodeIds"], &[
+                ("canvasId", "string", "Story-linked canvas id"),
+                ("nodeIds", "array", "Linked media cards; any member of a take set selects the whole set"),
+            ]));
+            spec.error_codes.extend([
+                "CANVAS_ADOPT_NOT_LINKED".into(),
+                "CANVAS_ADOPT_TARGET_INVALID".into(),
+                "CANVAS_ADOPT_ASSET_MISSING".into(),
+                "CANVAS_ADOPT_MEDIA_MISMATCH".into(),
+                "CANVAS_ADOPT_INCOMPLETE".into(),
+            ]);
+            spec
+        },
         effect("canvas.run", "canvas", ToolRisk::Spend, "Start generation for one or more nodes and return a run task. Check the node's generation settings first; does not wait.", schema(&["canvasId", "nodeIds"], &[
             ("canvasId", "string", "Canvas id"),
             ("nodeIds", "array", "Nodes to run"),
@@ -1256,9 +1290,14 @@ fn story_tools() -> Vec<ToolSpec> {
             ("storyId", "string", "Story id"),
             ("step", "string", "idea, outline, elements, storyboard, or edit"),
         ])),
-        command("story.import_canvas", "story", ToolRisk::Write, "Lay the telling's premise, cast, acts, shots, frames and clips onto a new canvas as cards that name the same files.", schema(&["storyId"], &[
+        command("story.import_canvas", "story", ToolRisk::Write, "Create a story-linked production canvas with the authoritative ProjectionPlan. Use mode=draft only for an unlinked snapshot; no mode starts generation.", schema(&["storyId"], &[
             ("storyId", "string", "Story id"),
             ("name", "string", "Canvas name; the story's name by default"),
+            ("mode", "string", "linked (default) or draft"),
+            ("chapterId", "string", "Optional chapter scope"),
+            ("folderId", "string", "Optional canvas folder"),
+            ("scriptTitle", "string", "Optional localized script-node title"),
+            ("layout", "object", "Optional numeric card layout preferences"),
         ])),
         command("story.set_prompt", "story", ToolRisk::Write, "Write hand-written picture or clip prompts, keyed by the ask id plan_job returns. A null clears one.", schema(&["storyId", "kind", "prompts"], &[
             ("storyId", "string", "Story id"),

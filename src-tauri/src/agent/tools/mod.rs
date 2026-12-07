@@ -232,7 +232,10 @@ pub async fn run_command(
         | "canvas.disconnect"
         | "canvas.group_nodes"
         | "canvas.ungroup"
-        | "canvas.duplicate_nodes" => canvas::command(state, root, moka, name, input).await,
+        | "canvas.duplicate_nodes"
+        | "canvas.adopt_story"
+        | "canvas.story_diff"
+        | "canvas.project_story" => canvas::command(state, root, moka, name, input).await,
         "timeline.list"
         | "timeline.get"
         | "timeline.create"
@@ -291,7 +294,7 @@ pub async fn run_command(
         | "asset.place_in_timeline"
         | "asset.place_in_story" => assets::command(state, root, moka, name, input).await,
         "story.plan_job" => story_plan::command(state, moka, input).await,
-        name if name.starts_with("story.") => story::command(moka, name, input).await,
+        name if name.starts_with("story.") => story::command(state, moka, name, input).await,
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",
             format!("tool {other} is not implemented"),

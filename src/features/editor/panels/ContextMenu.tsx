@@ -23,6 +23,11 @@ import {
   ungroupSelection,
 } from "../interactions/actions";
 import { useAppStore } from "../stores/appStore";
+import { useProjectStore } from "../stores/projectStore";
+import {
+  adoptStoryNodes,
+  storyAdoptionView,
+} from "../interactions/storyAdoption";
 import { errorText } from "../../../api/client";
 import { useEditorStore } from "../stores/editorStore";
 import { i18n } from "../../../shared/i18n";
@@ -181,6 +186,51 @@ export function ContextMenu() {
         items.push({
           label: t("editor:menu.saveAsMaterial"),
           action: () => void fileNodeAsAsset(canvas.id, targetId),
+        });
+      }
+      const moka = useProjectStore.getState().moka;
+      const adoptionIds =
+        selectedCount > 1 && editor.selection.nodeIds.includes(targetId)
+          ? editor.selection.nodeIds
+          : [targetId];
+      const adoption =
+        canvas && moka ? storyAdoptionView(moka, canvas, adoptionIds) : null;
+      if (canvas && adoption) {
+        const whole = adoption.takeSetParts !== undefined;
+        const many = adoption.nodeIds.length > 1;
+        const label =
+          adoption.status === "current"
+            ? t(
+                whole
+                  ? "editor:menu.takeSetCurrent"
+                  : "editor:menu.currentInStory",
+                {
+                  count: adoption.takeSetParts,
+                },
+              )
+            : whole
+              ? t(
+                  adoption.status === "history"
+                    ? "editor:menu.selectTakeSetCurrent"
+                    : "editor:menu.adoptTakeSet",
+                  { count: adoption.takeSetParts },
+                )
+              : many
+                ? t(
+                    adoption.status === "history"
+                      ? "editor:menu.selectSelectionCurrent"
+                      : "editor:menu.adoptSelection",
+                    { count: adoption.nodeIds.length },
+                  )
+                : t(
+                    adoption.status === "history"
+                      ? "editor:menu.selectCurrentInStory"
+                      : "editor:menu.adoptIntoStory",
+                  );
+        items.push({
+          label,
+          disabled: adoption.status === "current",
+          action: () => void adoptStoryNodes(canvas.id, adoption.nodeIds),
         });
       }
     }

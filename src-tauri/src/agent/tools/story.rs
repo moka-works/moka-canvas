@@ -29,7 +29,12 @@ use crate::project::ProjectStore;
 use super::super::error::ToolError;
 use super::{Args, TaskRef, ToolOutcome};
 
-pub async fn command(moka: &MokaFile, name: &str, input: &Value) -> Result<ToolOutcome, ToolError> {
+pub async fn command(
+    state: &ApiState,
+    moka: &MokaFile,
+    name: &str,
+    input: &Value,
+) -> Result<ToolOutcome, ToolError> {
     let args = Args::new(name, input)?;
     match name {
         "story.list" => {
@@ -407,7 +412,13 @@ pub async fn command(moka: &MokaFile, name: &str, input: &Value) -> Result<ToolO
         "story.board_report" => board_report(moka, &args),
         "story.dubbing_report" => dubbing_report(moka, &args),
         "story.assemble" => assemble(moka, &args),
-        "story.import_canvas" => import_canvas(moka, &args),
+        "story.import_canvas" => {
+            if args.opt_str("mode") == Some("draft") {
+                import_canvas(moka, &args)
+            } else {
+                crate::story::tool::import_linked(state, moka, &args).await
+            }
+        }
         "story.set_prompt" => set_prompt(moka, &args),
         other => Err(ToolError::new(
             "TOOL_NOT_FOUND",

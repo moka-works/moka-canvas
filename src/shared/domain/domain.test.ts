@@ -15,6 +15,7 @@ import {
   type Capability,
 } from "./constants";
 import {
+  buildCanvasStoryMokaFile,
   buildGoldenMokaFile,
   buildShelfMokaFile,
   buildStoryMokaFile,
@@ -472,6 +473,7 @@ describe("document commands", () => {
 
   it("keeps reserved node fields unchanged by a whole-data patch and its undo", () => {
     const moka = buildGoldenMokaFile();
+    moka.canvas[0].storyId = "story-1";
     const canvasId = moka.canvas[0].id;
     const node = createNode("image", { x: 800, y: 200 });
     node.story = {
@@ -503,6 +505,38 @@ describe("document commands", () => {
 
     const undone = apply(changed.next, ...changed.inverse).next;
     expect(undone.canvas[0].nodes.find((n) => n.id === node.id)).toEqual(node);
+  });
+
+  it("applies a projection patch without touching results or run stamps", () => {
+    const moka = buildCanvasStoryMokaFile();
+    const canvas = moka.canvas[0];
+    const node = canvas.nodes.find(
+      (held) => held.story?.target.kind === "element",
+    )!;
+    node.run = { digest: "before", at: "2026-01-01T00:00:00.000Z" };
+    node.runDismissed = "dismissed";
+    const before = structuredClone(node);
+    const link = { ...node.story!, projectedDigest: "after" };
+    const changed = apply(moka, {
+      type: "projectionPatch",
+      canvasId: canvas.id,
+      nodeId: node.id,
+      patch: { generation: null, assetId: null, story: link },
+    });
+    const held = changed.next.canvas[0].nodes.find(
+      (candidate) => candidate.id === node.id,
+    )!;
+    expect("generation" in held.data).toBe(false);
+    expect("assetId" in held.data).toBe(false);
+    expect(held.story).toEqual(link);
+    expect(held.run).toEqual(node.run);
+    expect(held.runDismissed).toBe(node.runDismissed);
+    expect(held.bounds).toEqual(node.bounds);
+
+    const undone = apply(changed.next, ...changed.inverse).next;
+    expect(
+      undone.canvas[0].nodes.find((candidate) => candidate.id === node.id),
+    ).toEqual(before);
   });
 
   it("moves nodes and restores positions via inverse", () => {
