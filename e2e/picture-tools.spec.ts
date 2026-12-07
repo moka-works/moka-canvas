@@ -69,44 +69,6 @@ async function served(): Promise<Served> {
 }
 
 /** The card a picture is shown on, if the canvas holds one. */
-function cardFor(nodes: ServedNode[], assetId: string): ServedNode | undefined {
-  return nodes.find((node) => node.data.assetId === assetId);
-}
-
-/**
- * Reads the document until a card exists for a picture that is not the subject,
- * and gives back the reading that saw it.
- *
- * Filing a picture writes the registry as it lands and the canvas a beat later,
- * so waiting on the file would read a document that has not caught up with it and
- * find no card to ask about.
- */
-async function settledBeside(subjectId: string): Promise<Served> {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const snapshot = await served();
-    const made = snapshot.moka.resources.images.find(
-      (entry) => entry.id !== subjectId,
-    );
-    if (made && cardFor(snapshot.moka.canvas[0]?.nodes ?? [], made.id)) {
-      return snapshot;
-    }
-    if (Date.now() > deadline) {
-      throw new Error("no card was ever made for the picture the tool filed");
-    }
-    await new Promise((rest) => setTimeout(rest, 100));
-  }
-}
-
-/** The value the inspector shows beside a label, which is how a reader sees it. */
-async function inspected(page: Page, label: string): Promise<string> {
-  const row = page
-    .locator(".inspector-row")
-    .filter({ has: page.getByText(label, { exact: true }) })
-    .first();
-  return ((await row.locator("span").nth(1).textContent()) ?? "").trim();
-}
-
 /** The row of tools that works on the picture a single node holds. */
 function toolBar(page: Page): Locator {
   return page.getByTestId("node-action-bar");
@@ -161,7 +123,7 @@ async function openCrop(page: Page): Promise<Locator> {
   return dialog;
 }
 
-test("a cut is filed beside the picture it came from, which is left as it is", async ({
+test("a cut is filed on the card it came from, which keeps the picture it had", async ({
   page,
 }) => {
   const sourceId = await openWithAPicture(page, "Cut From A Picture");
@@ -175,15 +137,19 @@ test("a cut is filed beside the picture it came from, which is left as it is", a
   await expect(square).toHaveAttribute("aria-pressed", "true");
 
   await dialog.getByRole("button", { name: "Crop", exact: true }).click();
-  await expect(dialog).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('[role="status"]')).toContainText(
-    /Made lantern-48x48/,
-    { timeout: 10_000 },
+  // The dialog stays to say what was filed, and what it was made from.
+  await expect(dialog).toContainText("1 candidate filed on this card", {
+    timeout: 10_000,
+  });
+  await expect(dialog.getByTestId("local-candidate-source")).toContainText(
+    "Crop",
   );
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 10_000 });
 
-  const after = await settledBeside(sourceId);
+  const after = await served();
   const images = after.moka.resources.images;
-  expect(images, "the cut is filed beside its subject").toHaveLength(2);
+  expect(images, "the cut is a picture of its own").toHaveLength(2);
   const source = images.find((entry) => entry.id === sourceId)!;
   const cut = images.find((entry) => entry.id !== sourceId)!;
 
@@ -204,19 +170,28 @@ test("a cut is filed beside the picture it came from, which is left as it is", a
   );
   expect(readFileSync(join(after.root, cut.path)).length).toBeGreaterThan(0);
 
+  // It is a candidate of the one card, not a second card beside it: the card
+  // still shows what it showed, and says what the candidate was made from.
   const canvas = after.moka.canvas[0];
-  const holder = cardFor(canvas.nodes, cut.id)!;
-  expect(holder.title).toBe(cut.name);
+  expect(canvas.nodes, "no card was added").toHaveLength(1);
+  const card = canvas.nodes[0];
+  expect(card.data.assetId, "the card shows what it showed").toBe(sourceId);
+  const slots = (card.data.resultSlots ?? []) as {
+    assetId?: string;
+    isPrimary?: boolean;
+    source?: { kind: string; tool: string; fromAssetId: string };
+  }[];
+  expect(slots).toHaveLength(1);
+  expect(slots[0].assetId).toBe(cut.id);
+  expect(slots[0].isPrimary).toBe(false);
+  expect(slots[0].source).toMatchObject({
+    kind: "local",
+    tool: "crop",
+    fromAssetId: sourceId,
+  });
 
-  // And it is wired to what it came from, so the canvas says what the record says.
-  const wire = canvas.edges.find((edge) => edge.target.nodeId === holder.id);
-  expect(wire?.source.portId).toBe("out");
-  expect(wire?.target.portId).toBe("images");
-  const feeder = canvas.nodes.find((node) => node.id === wire!.source.nodeId)!;
-  expect(feeder.data.assetId).toBe(sourceId);
-
-  // What made it is recorded against it: the tool, the picture it worked on, and
-  // no run — nothing was asked of anybody, so there is none to name.
+  // What made it is recorded against the asset as well: the tool, the picture
+  // it worked on, and no run — nothing was asked of anybody, so there is none.
   const provenance = cut.provenance!;
   expect(provenance.parameterSnapshot).toMatchObject({
     tool: "crop",
@@ -224,21 +199,21 @@ test("a cut is filed beside the picture it came from, which is left as it is", a
   });
   expect(provenance.inputAssetIds).toEqual([sourceId]);
   expect(provenance.runId, "a tool starts no run").toBeUndefined();
-  expect(provenance.operationNodeId).toBeUndefined();
 
-  // Which is what the inspector then says: the tool in the word the row of tools
-  // uses, and the source by name rather than by an identifier to look up.
-  expect(await inspected(page, "Made by")).toBe("Crop");
-  expect(await inspected(page, "From")).toBe(SOURCE_NAME);
-  expect(await inspected(page, "Dimensions")).toBe("48×48");
-
-  // One step of history holds the whole of it, so letting go takes the card and
-  // the wire with it. The file stays filed: undoing a cut does not delete what
-  // was made, it puts the canvas back to the cards it had.
+  // One step of history takes the candidate back. The file stays filed:
+  // undoing a cut does not delete what was made, it puts the card back to the
+  // candidates it had.
   await page.keyboard.press("Control+z");
   await expect
-    .poll(() => persistedNodeCount(page), { timeout: 10_000 })
-    .toBe(1);
+    .poll(
+      async () =>
+        (
+          ((await served()).moka.canvas[0].nodes[0].data.resultSlots ??
+            []) as unknown[]
+        ).length,
+      { timeout: 10_000 },
+    )
+    .toBe(0);
   expect((await served()).moka.resources.images).toHaveLength(2);
 });
 

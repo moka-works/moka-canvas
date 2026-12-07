@@ -461,10 +461,94 @@ fn enforces_the_result_slot_limit() {
                 is_primary: index == 0,
                 run_id: None,
                 digest: None,
+                source: None,
             })
             .collect(),
     );
     assert!(flagged(&canvas, OPERATION_NODE, "RESULT_SLOT_LIMIT"));
+}
+
+/// A candidate this machine made says where it came from, and the document
+/// carries that through a save and a read.
+///
+/// The other half reads and writes the same document, so a field it does not
+/// know would be dropped on the way through; and a document written before the
+/// field existed has to keep reading as it did.
+#[test]
+fn a_local_candidate_round_trips_and_a_result_without_a_source_still_reads() {
+    let mut moka = golden_from_json();
+    let canvas_id = moka.canvas[0].id.clone();
+    let picture = moka.resources.images[0].id.clone();
+    let mut canvas = moka.canvas[0].clone();
+    node_mut(&mut canvas, IMAGE_NODE).data.result_slots = Some(vec![
+        ResultSlot {
+            id: "result".into(),
+            status: ResultSlotStatus::Succeeded,
+            asset_id: Some(picture.clone()),
+            text: None,
+            error: None,
+            is_primary: true,
+            run_id: Some("run-1".into()),
+            digest: Some("digest-1".into()),
+            source: None,
+        },
+        ResultSlot {
+            id: "result-2".into(),
+            status: ResultSlotStatus::Succeeded,
+            asset_id: Some(picture.clone()),
+            text: None,
+            error: None,
+            is_primary: false,
+            run_id: Some("local-run".into()),
+            digest: Some("fnv1a64:0123456789abcdef".into()),
+            source: Some(moka_canvas::domain::ResultSlotSource {
+                kind: "local".into(),
+                tool: "crop".into(),
+                params: serde_json::json!({ "ratio": "1:1" }),
+                from_asset_id: picture.clone(),
+            }),
+        },
+    ]);
+    moka.canvas_mut(&canvas_id).unwrap().nodes = canvas.nodes;
+
+    // A candidate carrying a source is accepted by the validator...
+    assert!(validate_moka_file(&moka).is_empty());
+    // ...and comes back out of the document exactly as it went in.
+    let bytes = encode_moka_file(&moka, None).unwrap();
+    let decoded = decode_moka_file(&bytes).unwrap();
+    assert_eq!(decoded, moka);
+    let slot = &decoded.canvas[0]
+        .nodes
+        .iter()
+        .find(|node| node.id == IMAGE_NODE)
+        .unwrap()
+        .data
+        .result_slots
+        .as_ref()
+        .unwrap()[1];
+    let source = slot
+        .source
+        .as_ref()
+        .expect("the source survived the round trip");
+    assert_eq!(source.kind, "local");
+    assert_eq!(source.tool, "crop");
+    assert_eq!(source.params, serde_json::json!({ "ratio": "1:1" }));
+    assert_eq!(source.from_asset_id, picture);
+
+    // A document written before there was a source still reads, and its
+    // results are still results.
+    let old = golden_from_json();
+    let old_slot = &old.canvas[0]
+        .nodes
+        .iter()
+        .find(|node| node.id == IMAGE_NODE)
+        .and_then(|node| node.data.result_slots.as_ref())
+        .and_then(|slots| slots.first());
+    assert!(old_slot.is_none_or(|slot| slot.source.is_none()));
+    assert_eq!(
+        decode_moka_file(&encode_moka_file(&old, None).unwrap()).unwrap(),
+        old
+    );
 }
 
 #[test]

@@ -1082,6 +1082,66 @@ describe("moka codec", () => {
     expect(normalize(decoded)).toEqual(normalize(golden));
   });
 
+  it("round-trips what a local tool made of a card's own picture", () => {
+    const golden = buildGenerationMokaFile();
+    const asked = golden.canvas[0].nodes[1];
+    const data = asked.data as MediaNodeData;
+    data.assetId = "asset-source";
+    data.resultSlots = [
+      {
+        id: "result",
+        status: "succeeded",
+        assetId: "asset-source",
+        isPrimary: true,
+      },
+      {
+        id: "result-2",
+        status: "succeeded",
+        assetId: "asset-cell-1",
+        isPrimary: false,
+        source: {
+          kind: "local",
+          tool: "split",
+          params: { rows: 2, cols: 2 },
+          fromAssetId: "asset-source",
+        },
+      },
+    ];
+
+    const decoded = decodeMokaFile(encodeMokaFile(golden));
+
+    expect(
+      (decoded.canvas[0].nodes[1].data as MediaNodeData).resultSlots?.[1]
+        .source,
+    ).toEqual({
+      kind: "local",
+      tool: "split",
+      params: { rows: 2, cols: 2 },
+      fromAssetId: "asset-source",
+    });
+  });
+
+  it("drops a candidate's source that does not say what made it", () => {
+    const produced = buildCanvasStoryMokaFile();
+    const bytes = rewriteRaw(produced, (raw) => {
+      const nodes = (raw.canvas as Record<string, unknown>[])[0]
+        .nodes as Record<string, unknown>[];
+      const image = nodes.find((node) => node.kind === "image")!;
+      const slots = (image.data as Record<string, unknown>)
+        .resultSlots as Record<string, unknown>[];
+      slots[0].source = { kind: "local", tool: "split", params: {} };
+    });
+
+    const { moka, report } = decodeMokaFileWithReport(bytes);
+
+    const image = moka.canvas[0].nodes.find((node) => node.kind === "image")!;
+    const slot = (image.data as MediaNodeData).resultSlots![0];
+    expect(slot.source).toBeUndefined();
+    expect(report.issues.map((issue) => issue.field)).toContain(
+      "data.resultSlots[0].source",
+    );
+  });
+
   it("rejects a resource path that escapes the project root", () => {
     const golden = buildGoldenMokaFile();
     golden.resources.images[0].path = "../outside.png";

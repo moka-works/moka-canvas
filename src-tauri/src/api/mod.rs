@@ -421,6 +421,15 @@ pub fn router() -> axum::Router<ApiState> {
             "/api/v1/projects/current/canvas/batch/plan",
             post(routes::canvas_batch_plan),
         )
+        // A picture tool run on a card's own result: the same arithmetic as the
+        // tools route, filed on the card as a candidate rather than left in the
+        // library. Beside the batch plan because both are canvas work, and
+        // beside the run routes because nothing is started and nothing is asked
+        // of anybody.
+        .route(
+            "/api/v1/projects/current/canvas/local_result",
+            post(routes::canvas_local_result),
+        )
         .merge(model_router())
         .merge(settings_router())
         .merge(ui_router())

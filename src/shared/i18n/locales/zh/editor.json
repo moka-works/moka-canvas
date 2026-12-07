@@ -1302,5 +1302,27 @@
     "retry": "重新归档",
     "refused": "该结果未归档到故事",
     "pendingCount_other": "{{count}} 张候选图等待选主图"
+  },
+  "rework": {
+    "title": "本地返工",
+    "filedNote": "工具做出的结果会作为这张卡自己的候选归档。卡片当前显示的图片保持原样，也不会向任何模型发起请求。",
+    "filed_one": "已在这张卡上归档 {{count}} 个候选",
+    "filed_other": "已在这张卡上归档 {{count}} 个候选",
+    "done": "完成",
+    "history": "这张卡上的{{tool}}",
+    "cardGone": "这张卡已经不在画布上了",
+    "candidateNumber": "候选 {{index}}",
+    "madeBy": "由{{tool}}生成",
+    "madeFrom": "来自 {{name}}",
+    "setCurrent": "设为故事当前",
+    "fineTune": "微调",
+    "fineTuneNote": "两种方式都带着这张卡的图片、提示词和模型。",
+    "wholePicture": "整张图，用文字描述",
+    "markedRegion": "标记一块区域",
+    "gridLabel": "宫格构图",
+    "gridHint": "只问一次模型，得到一张被均分成若干格的整体图，没有额外的规划。整图只作为候选；拆分后每格各成一个候选。",
+    "gridConstraint": "宫格构图 {{rows}} × {{cols}}：一张图片均分为 {{rows}} 行 {{cols}} 列，每格各自是一张独立的图片。",
+    "splitIntoCells": "拆成单格",
+    "splitHint": "每格在这张卡上归档为一个候选。整张宫格图不会因此成为故事的当前 take。"
   }
 }

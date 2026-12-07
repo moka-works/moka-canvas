@@ -5674,6 +5674,66 @@ button.danger:hover:not(:disabled) {
   font-weight: 600;
 }
 
+/* The grid a picture card may be asked for, beside the words it is added to. */
+.prompt-panel-grid {
+  display: grid;
+  gap: 6px;
+}
+
+/* What a local tool filed on the card it was asked about, kept under the ask
+   so the reader sees what came of it without leaving the dialog. */
+.tool-filed {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.local-candidates {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.local-candidate {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.local-candidate-thumb {
+  border-radius: 4px;
+  display: block;
+  height: 36px;
+  object-fit: cover;
+  width: 36px;
+}
+
+.local-candidate-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.local-candidate-name,
+.local-candidate-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-candidate-name {
+  font-size: 13px;
+}
+
+.local-candidate-source {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* Toasts */
 
 .toasts {

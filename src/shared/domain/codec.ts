@@ -38,6 +38,7 @@ import {
   type StoryStep,
 } from "./story";
 import type {
+  AssetId,
   AssetGeneration,
   AssetGenerationInput,
   AssistantFailure,
@@ -51,6 +52,7 @@ import type {
   ClipAdjust,
   ClipKeyframe,
   GroupMembership,
+  LocalResultSource,
   MokaFile,
   NodeData,
   NodeKind,
@@ -192,6 +194,7 @@ function encodeResultSlot(slot: ResultSlot): Record<string, unknown> {
   doc.isPrimary = slot.isPrimary;
   if (slot.runId !== undefined) doc.runId = slot.runId;
   if (slot.digest !== undefined) doc.digest = slot.digest;
+  if (slot.source !== undefined) doc.source = slot.source;
   return doc;
 }
 
@@ -1513,8 +1516,48 @@ function decodeResultSlotStamps(
         next[field] = held;
       }
     }
+    if (next.source !== undefined && next.source !== null) {
+      const source = decodeLocalResultSource(next.source);
+      if (source === undefined) {
+        delete next.source;
+        dropNodeField(
+          context,
+          `data.resultSlots[${index}].source`,
+          "source must name a local tool, what it was asked for and the picture it worked on",
+        );
+      } else {
+        next.source = source;
+      }
+    }
     return next;
   });
+}
+
+/**
+ * What a locally made candidate says it was made from, when it says it properly.
+ *
+ * A candidate whose provenance cannot be read is not trusted as a local one:
+ * the guard would refuse to put it into the story for want of the picture it
+ * was made from, so a half-written record is dropped rather than kept as
+ * something that looks like a reason.
+ */
+function decodeLocalResultSource(
+  value: unknown,
+): LocalResultSource | undefined {
+  const doc = recordValue(value);
+  if (!doc || doc.kind !== "local") return undefined;
+  const tool = nonEmptyString(doc.tool);
+  const fromAssetId = nonEmptyString(doc.fromAssetId);
+  const params = recordValue(doc.params);
+  if (tool === undefined || fromAssetId === undefined || params === null) {
+    return undefined;
+  }
+  return {
+    kind: "local",
+    tool,
+    params: { ...params },
+    fromAssetId: fromAssetId as AssetId,
+  };
 }
 
 function decodeNode(

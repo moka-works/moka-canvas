@@ -8,9 +8,10 @@ import type {
   PictureToolParams,
 } from "../../../api/tools";
 import { MAX_OPERATED_PIXELS, MAX_TILT_DEGREES } from "../../../shared/domain";
+import type { ResultSlot } from "../../../shared/domain";
 import { i18n } from "../../../shared/i18n";
 import { buildResourceIndex } from "../canvas/mediaCards";
-import { applyPictureTool } from "../interactions/actions";
+import { fileLocalResult } from "../interactions/localRework";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
 import {
@@ -21,6 +22,7 @@ import {
   TOOL_LABELS,
   useToolPrefs,
 } from "../stores/toolPrefs";
+import { LocalCandidates } from "./LocalCandidates";
 
 /** The size of the picture itself, in its own pixels. */
 interface Size {
@@ -337,6 +339,10 @@ export function PictureToolDialog() {
   const [size, setSize] = useState<Size | null>(null);
   const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** What the last ask filed on the card, which is what is offered to adopt. */
+  const [filed, setFiled] = useState<ResultSlot[]>([]);
+  /** The whole of what the server said when it refused; null when it did not. */
+  const [refused, setRefused] = useState<string | null>(null);
 
   const key = asked ? `${asked.nodeId}:${asked.assetId}:${tool}` : null;
 
@@ -345,6 +351,8 @@ export function PictureToolDialog() {
     setSize(null);
     setUnread(false);
     setBusy(false);
+    setFiled([]);
+    setRefused(null);
     setDraft(starting());
     // The key is the ask: what is typed belongs to the node, the picture and the
     // tool this dialog came up for, and not to the one before it.
@@ -386,6 +394,10 @@ export function PictureToolDialog() {
   if (!asked || tool === null) return null;
   const entry = moka ? buildResourceIndex(moka).get(asked.assetId) : undefined;
   if (!entry) return null;
+  const canvasId =
+    moka?.canvas.find((held) =>
+      held.nodes.some((node) => node.id === asked.nodeId),
+    )?.id ?? null;
 
   const close = () => useEditorStore.getState().closePictureTool();
   const set = (patch: Partial<Draft>) =>
@@ -394,8 +406,9 @@ export function PictureToolDialog() {
   const refusal = asking.refusal;
 
   const submit = async () => {
-    if (busy || asking.ask === null) return;
+    if (busy || asking.ask === null || canvasId === null) return;
     setBusy(true);
+    setRefused(null);
     // What was just asked for is what the dialog comes up with next time, which
     // is the whole of what remembering it means.
     const { rememberCrop, rememberGrid } = useToolPrefs.getState();
@@ -405,14 +418,18 @@ export function PictureToolDialog() {
       const cols = whole(draft.cols);
       if (rows && cols) rememberGrid({ rows, cols });
     }
-    const made = await applyPictureTool(
+    // Filed on the card the tool was asked about rather than beside it: what a
+    // tool makes of a card's picture is another candidate for that card, and
+    // nothing here decides which candidate the story is using.
+    const outcome = await fileLocalResult(
+      canvasId,
       asked.nodeId,
-      asked.assetId,
       tool,
       asking.ask,
     );
     setBusy(false);
-    if (made) close();
+    if (outcome.ok) setFiled(outcome.slots);
+    else setRefused(outcome.reason);
   };
 
   const rows = whole(draft.rows);
@@ -452,6 +469,7 @@ export function PictureToolDialog() {
           {t(TOOL_LABELS[tool])} — {entry.name}
         </h2>
         <p className="dialog-note">{t(PURPOSE[tool])}</p>
+        <p className="dialog-note">{t("editor:rework.filedNote")}</p>
 
         <div className="tool-stage">
           <div className="tool-frame">
@@ -762,10 +780,34 @@ export function PictureToolDialog() {
         )}
 
         {refusal && <p className="dialog-error">{refusal}</p>}
+        {refused !== null && (
+          <p
+            className="dialog-error"
+            data-testid="picture-tool-refused"
+            role="alert"
+          >
+            {refused}
+          </p>
+        )}
+
+        {filed.length > 0 && canvasId !== null && (
+          <div className="tool-filed" data-testid="picture-tool-filed">
+            <p className="dialog-note">
+              {t("editor:rework.filed", { count: filed.length })}
+            </p>
+            <LocalCandidates
+              canvasId={canvasId}
+              nodeId={asked.nodeId}
+              slots={filed}
+            />
+          </div>
+        )}
 
         <div className="dialog-actions">
           <button disabled={busy} onClick={close} type="button">
-            {t("editor:action.cancel")}
+            {filed.length > 0
+              ? t("editor:rework.done")
+              : t("editor:action.cancel")}
           </button>
           <button
             autoFocus

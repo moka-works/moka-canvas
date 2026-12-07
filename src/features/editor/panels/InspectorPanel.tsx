@@ -102,6 +102,7 @@ import {
   switchCandidateAndAdopt,
 } from "../interactions/storyAdoption";
 import { nodePending, unarchivedItem } from "../archive";
+import { ReworkSection } from "./ReworkSection";
 import { StoryCandidateDialog } from "../../story/panels/StoryCandidateDialog";
 import { ExtensionSection } from "./ExtensionSection";
 import { ScriptPanel } from "./ScriptPanel";
@@ -1272,6 +1273,7 @@ function NodeInspector({
         <>
           <FreshnessSection canvas={canvas} node={node} />
           <ArchiveSection canvas={canvas} node={node} />
+          <ReworkSection canvas={canvas} node={node} />
           <RunSection canvas={canvas} node={node} />
         </>
       )}

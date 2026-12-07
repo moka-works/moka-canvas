@@ -234,6 +234,15 @@ interface EditorState {
    * question at a time and two fields for it could both be answered at once.
    */
   pictureTool: PictureToolAsk | null;
+  /**
+   * The grid each card was last asked to compose, for as long as this window
+   * is open.
+   *
+   * Kept beside the editor rather than in the document because it is a
+   * convenience for the next press and not a fact about the work: what a grid
+   * made of a picture is written on the candidates themselves.
+   */
+  gridChoices: Record<NodeId, { rows: number; cols: number }>;
   /** The asset picker dialog, and what it was opened for. */
   assetPicker: AssetPickerState | null;
   /** Screen-reader announcement fed to the editor's live region. */
@@ -307,6 +316,10 @@ interface EditorState {
   closeShortcuts: () => void;
   openPictureTool: (ask: PictureToolAsk) => void;
   closePictureTool: () => void;
+  rememberGridChoice: (
+    nodeId: NodeId,
+    grid: { rows: number; cols: number },
+  ) => void;
   openAssetPicker: (ask: AssetPickerState) => void;
   closeAssetPicker: () => void;
   announce: (message: string) => void;
@@ -339,6 +352,7 @@ export const useEditorStore = create<EditorState>()((set) => ({
   previewAssetId: null,
   shortcutsOpen: false,
   pictureTool: null,
+  gridChoices: {},
   assetPicker: null,
   announcement: "",
 
@@ -417,6 +431,8 @@ export const useEditorStore = create<EditorState>()((set) => ({
   closeShortcuts: () => set({ shortcutsOpen: false }),
   openPictureTool: (ask) => set({ pictureTool: ask }),
   closePictureTool: () => set({ pictureTool: null }),
+  rememberGridChoice: (nodeId, grid) =>
+    set((state) => ({ gridChoices: { ...state.gridChoices, [nodeId]: grid } })),
   openAssetPicker: (ask) => set({ assetPicker: ask }),
   closeAssetPicker: () => set({ assetPicker: null }),
   announce: (message) => set({ announcement: message }),

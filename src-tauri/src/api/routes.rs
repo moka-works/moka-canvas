@@ -27,6 +27,7 @@ use crate::generate::{
     collect_generation_inputs, Cancel, DeltaSink, GenerateInput, GenerateRequest, ProviderError,
     TaskState,
 };
+use crate::imaging::local::{file_local_result, LocalResultReport, LocalResultRequest};
 use crate::imaging::{operate, OperatorReport, OperatorRequest};
 use crate::metadata::{RecentProject, UiPreferences, UiPrefsPatch};
 use crate::project::store::FsProjectStore;
@@ -942,6 +943,26 @@ pub async fn apply_picture_tool(
 ) -> Result<(StatusCode, Json<OperatorReport>), Problem> {
     let Json(request) = json_or_problem(json)?;
     let report = operate(session.0.as_ref(), request).await?;
+    Ok((StatusCode::CREATED, Json(report)))
+}
+
+/// A picture tool run on a card's own result, filed on that card.
+///
+/// The same tools as the route above and the same refusals, because it is the
+/// same work; what differs is where the answer goes. Here it joins the
+/// candidates of the card whose picture was worked on, carrying the picture it
+/// was made from, so that choosing it later goes through the guarded adoption
+/// rather than through a client writing a candidate of its own.
+///
+/// Answers 201 with the list the card now carries and the assets that were
+/// filed. Nothing is asked of a model, the card's stamp and its current result
+/// are left alone, and no story is written.
+pub async fn canvas_local_result(
+    session: ProjectSession,
+    json: Result<Json<LocalResultRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<LocalResultReport>), Problem> {
+    let Json(request) = json_or_problem(json)?;
+    let report = file_local_result(session.0.as_ref(), request).await?;
     Ok((StatusCode::CREATED, Json(report)))
 }
 

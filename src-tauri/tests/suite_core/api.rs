@@ -1649,6 +1649,223 @@ async fn a_picture_tool_that_cannot_be_done_is_refused_as_a_problem() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
+/// A picture card holding a picture, on the first canvas of a new project.
+async fn picture_card(
+    app: &axum::Router,
+    directory: &Path,
+    name: &str,
+) -> (String, String, String) {
+    let created = create_project(app, directory, name).await;
+    let canvas_id = created["moka"]["canvas"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let response = app
+        .clone()
+        .oneshot(multipart_request(
+            "/api/v1/projects/current/assets",
+            ("lake.png", &make_test_png()),
+            &[],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let asset_id = body_json(response).await["entry"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let revision = current_revision(app).await;
+    let mut node = make_node(NodeKind::Image, "A card".into(), 0.0, 0.0);
+    node.data.asset_id = Some(asset_id.clone());
+    let node_id = node.id.clone();
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/commands",
+            json!({
+                "expectedRevision": revision,
+                "commands": [{
+                    "type": "addNode",
+                    "canvasId": canvas_id.clone(),
+                    "node": serde_json::to_value(&node).unwrap(),
+                }],
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    (canvas_id, node_id, asset_id)
+}
+
+/// The document as the server now serves it.
+async fn served(app: &axum::Router) -> Value {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/projects/current")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    body_json(response).await
+}
+
+async fn current_revision(app: &axum::Router) -> i64 {
+    served(app).await["moka"]["metadata"]["revision"]
+        .as_i64()
+        .unwrap()
+}
+
+/// A tool run on a card's own result: the answer is filed on that card as a
+/// candidate that says what it was made from, and the card is otherwise left
+/// exactly as it was.
+#[tokio::test]
+async fn a_local_result_is_filed_on_the_card_as_a_candidate_that_says_where_it_came_from() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = test_app(temp.path());
+    let (canvas_id, node_id, asset_id) =
+        picture_card(&app, &temp.path().join("projects"), "Local").await;
+
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/canvas/local_result",
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": node_id,
+                "tool": "crop",
+                "params": { "region": { "x": 4, "y": 4, "width": 32, "height": 16 } },
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let report = body_json(response).await;
+
+    // The documented shape: the list the card now carries, what was filed, and
+    // the document revision both landed at.
+    assert!(report["revision"].is_number());
+    assert!(report["updatedAt"].is_string());
+    let entries = report["entries"].as_array().expect("what was filed");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["probe"]["width"], 32);
+    let slots = report["slots"].as_array().expect("the card's results");
+    assert_eq!(slots.len(), 1);
+    let candidate = &slots[0];
+    assert_eq!(candidate["id"], "result");
+    assert_eq!(candidate["status"], "succeeded");
+    assert_eq!(candidate["isPrimary"], false);
+    assert_eq!(candidate["assetId"], entries[0]["id"]);
+    assert!(candidate["runId"].is_string());
+    assert!(candidate["digest"]
+        .as_str()
+        .unwrap()
+        .starts_with("fnv1a64:"));
+    assert_eq!(
+        candidate["source"],
+        json!({
+            "kind": "local",
+            "tool": "crop",
+            "params": { "region": { "x": 4, "y": 4, "width": 32, "height": 16 } },
+            "fromAssetId": asset_id,
+        })
+    );
+
+    // The card still shows the picture it showed: a local result is a candidate
+    // beside it, not the card's new answer.
+    let document = served(&app).await;
+    let node = document["moka"]["canvas"][0]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == node_id.as_str())
+        .expect("the card is there");
+    assert_eq!(node["data"]["assetId"], asset_id.as_str());
+    assert!(
+        node.get("run").is_none(),
+        "nothing ran, so nothing stamped it"
+    );
+    assert_eq!(
+        node["data"]["resultSlots"][0]["source"]["fromAssetId"],
+        asset_id.as_str()
+    );
+
+    // A tool nobody has is refused by name rather than guessed at.
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/canvas/local_result",
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": node_id,
+                "tool": "prettify",
+                "params": {},
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let problem = body_json(response).await;
+    assert_eq!(problem["code"], "VALIDATION_FAILED");
+    assert!(
+        problem["message"].as_str().unwrap().contains("prettify"),
+        "{problem}"
+    );
+
+    // A card that holds no picture is refused with the reason it has none.
+    let revision = current_revision(&app).await;
+    let empty = make_node(NodeKind::Image, "Nothing".into(), 100.0, 0.0);
+    let empty_id = empty.id.clone();
+    let response = app
+        .clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/commands",
+            json!({
+                "expectedRevision": revision,
+                "commands": [{
+                    "type": "addNode",
+                    "canvasId": canvas_id,
+                    "node": serde_json::to_value(&empty).unwrap(),
+                }],
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = app
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/canvas/local_result",
+            json!({
+                "canvasId": canvas_id,
+                "nodeId": empty_id,
+                "tool": "crop",
+                "params": { "ratio": "1:1" },
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let problem = body_json(response).await;
+    assert_eq!(problem["code"], "CANVAS_LOCAL_NO_ASSET");
+    assert!(
+        problem["message"]
+            .as_str()
+            .unwrap()
+            .contains("holds no picture"),
+        "{problem}"
+    );
+}
+
 /// A listing of one directory: what the web runtime's own file dialog is made
 /// of, and the only thing about the filesystem this API says out loud.
 #[tokio::test]

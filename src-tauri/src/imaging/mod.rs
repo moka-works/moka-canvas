@@ -12,6 +12,12 @@
 //! them for. A tool that overwrote what it worked on would leave nothing to try
 //! again from, and a result that did not say where it came from could not be
 //! checked against the thing it claims to come from.
+//!
+//! [`local`] is the other half of that: a tool run on a card's own result, with
+//! what it made filed on that card as a candidate rather than left in the
+//! library for somebody to find.
+
+pub mod local;
 
 use crate::assets::new_tmp_path;
 use crate::domain::{now_iso, AssetId, AssetProvenance, ResourceEntry};

@@ -683,6 +683,27 @@ pub enum ResultSlotStatus {
     Failed,
 }
 
+/// Where a candidate came from when no model made it.
+///
+/// A picture cut, divided, resampled or tilted on this machine is a candidate
+/// like any other, but there is no request behind it to ask again and no input
+/// digest to compare with the card's. What it does carry is the picture it was
+/// made from and the parameters it was made with, which is what a reader checks
+/// it against and what an editor offers a second time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultSlotSource {
+    /// `"local"` for a result this machine made without asking a model.
+    pub kind: String,
+    /// The tool that made it: `crop`, `split`, `resize` or `tilt`.
+    pub tool: String,
+    /// The parameters the tool was given, exactly as they were given.
+    #[serde(default)]
+    pub params: serde_json::Value,
+    /// The picture the tool was given.
+    pub from_asset_id: AssetId,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResultSlot {
@@ -700,6 +721,10 @@ pub struct ResultSlot {
     pub run_id: Option<RunId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digest: Option<String>,
+    /// What made this candidate when it was not a run. Absent for a result a
+    /// model produced, which is what the stamp above already says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ResultSlotSource>,
 }
 
 /// What one extension node holds beyond the common node fields.

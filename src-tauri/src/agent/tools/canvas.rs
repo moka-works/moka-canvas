@@ -1037,6 +1037,7 @@ mod tests {
             is_primary: true,
             run_id: Some("run-1".into()),
             digest: Some("digest".into()),
+            source: None,
         }
     }
 

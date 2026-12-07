@@ -569,6 +569,25 @@ export interface PortDefinition {
   label: string;
 }
 
+/**
+ * What a candidate was made from when no model made it.
+ *
+ * A deterministic tool working on pixels the project already holds spends
+ * nothing and starts no run, so there is no run record to point at; this is
+ * what stands in its place, and it is also what the guard reads before it lets
+ * such a candidate into the story: the picture it was cut from has to be one
+ * the card still holds.
+ */
+export interface LocalResultSource {
+  kind: "local";
+  /** Which tool made it, in the words the tool row uses. */
+  tool: string;
+  /** What the tool was asked for, as it was asked. */
+  params: Record<string, unknown>;
+  /** The picture the tool worked on. */
+  fromAssetId: AssetId;
+}
+
 export interface ResultSlot {
   id: string;
   status: "empty" | "pending" | "succeeded" | "failed";
@@ -579,6 +598,8 @@ export interface ResultSlot {
   /** The run and normalized input digest that produced this candidate. */
   runId?: RunId;
   digest?: string;
+  /** Set when a deterministic local tool made this candidate rather than a run. */
+  source?: LocalResultSource;
 }
 
 export type GenerationMode = "generate" | "edit" | "extend" | "question";

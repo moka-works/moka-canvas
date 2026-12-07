@@ -46,19 +46,28 @@ const RECENTS = [
 
 /** Every ask the dialog sent, so a test can read back what was really asked. */
 const asks: {
+  canvasId: string;
+  nodeId: string;
   tool: string;
-  assetId: string;
   params: Record<string, unknown>;
 }[] = [];
+
+/** Every adoption the guard was asked for, by the card and the slot named. */
+const adoptions: {
+  canvasId: string;
+  nodeIds: string[];
+  resultSlotId?: string;
+}[] = [];
+
+/** Whether the local route answers, or refuses with the words below. */
+let refusing = false;
 
 const fetchMock = vi.fn<typeof fetch>();
 
 /**
- * What one tool answers with: a piece per division, and for a turn the words the
- * plate was made from, which is the part of the answer worth announcing.
- *
- * Each piece carries the mark of what made it, which is the tool and the picture
- * it worked on and nothing else: no run was started and no node asked for it.
+ * What the local route answers with: one candidate per piece, beside the
+ * result the card shows and never in place of it, each carrying the picture it
+ * was made from and the parameters it was made with.
  */
 function reportFor(ask: (typeof asks)[number]) {
   const pieces =
@@ -73,21 +82,23 @@ function reportFor(ask: (typeof asks)[number]) {
     bytes: 512,
     createdAt: "2026-01-02T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
-    provenance: {
-      inputAssetIds: [ask.assetId],
-      parameterSnapshot: {
-        tool: ask.tool,
-        sourceAssetId: ask.assetId,
-        ...ask.params,
-      },
-      createdAt: "2026-01-02T00:00:00.000Z",
-    },
   }));
   return {
+    slots: entries.map((entry, index) => ({
+      id: index === 0 ? "result" : `result-${index + 1}`,
+      status: "succeeded",
+      assetId: entry.id,
+      isPrimary: false,
+      runId: "local-run",
+      digest: "local-digest",
+      source: {
+        kind: "local",
+        tool: ask.tool,
+        params: ask.params,
+        fromAssetId: goldenNodeIds().assetImage,
+      },
+    })),
     entries,
-    ...(ask.tool === "tilt"
-      ? { prompt: "A lake seen from a low angle, the far shore tipped up" }
-      : {}),
     revision: 4,
     updatedAt: "2026-01-01T00:00:02.000Z",
   };
@@ -113,10 +124,48 @@ function route(selfCheck: SelfCheckReport) {
     if (url === "/api/v1/projects/current/commands") {
       return json({ revision: 4, updatedAt: "2026-01-01T00:00:02.000Z" });
     }
-    if (url === "/api/v1/projects/current/tools" && init?.method === "POST") {
+    if (
+      url === "/api/v1/projects/current/canvas/local_result" &&
+      init?.method === "POST"
+    ) {
       const ask = JSON.parse(String(init.body)) as (typeof asks)[number];
       asks.push(ask);
+      if (refusing) {
+        return json(
+          {
+            code: "RESULT_SLOT_LIMIT",
+            message:
+              "A division into 5 by 5 makes 25 pieces, and a card lists at most 24 results; divide it into fewer pieces",
+            status: 400,
+            details: { nodeId: ask.nodeId, canvasId: ask.canvasId },
+          },
+          400,
+        );
+      }
       return json(reportFor(ask), 201);
+    }
+    if (url === "/api/v1/agent/tools/canvas.adopt_story") {
+      const body = JSON.parse(String(init?.body)) as {
+        input: { canvasId: string; nodeIds: string[]; resultSlotId?: string };
+      };
+      adoptions.push(body.input);
+      return json({
+        ok: true,
+        tool: "canvas.adopt_story",
+        version: 1,
+        kind: "command",
+        summary: "Adopted",
+        data: {},
+        commands: [],
+        assetsAdded: [],
+        assetsUpdated: [],
+        assetsRemoved: [],
+        baseRevision: 4,
+        revision: 4,
+        updatedAt: "2026-01-01T00:00:02.000Z",
+        warnings: [],
+        reload: false,
+      });
     }
     return json({ code: "NOT_FOUND", message: url, status: 404 }, 404);
   };
@@ -124,6 +173,8 @@ function route(selfCheck: SelfCheckReport) {
 
 beforeEach(() => {
   asks.length = 0;
+  adoptions.length = 0;
+  refusing = false;
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockImplementation(() =>
@@ -146,6 +197,7 @@ beforeEach(() => {
   useEditorStore.setState({
     selection: { nodeIds: [], edgeIds: [] },
     pictureTool: null,
+    gridChoices: {},
     announcement: "",
   });
 });
@@ -390,11 +442,13 @@ describe("asking a tool what to do", () => {
       fireEvent.submit(dialog);
     });
     expect(asks).toEqual([
-      { tool: "tilt", assetId: ids.assetImage, params: { yaw: 12, pitch: 0 } },
+      {
+        canvasId: ids.canvasMain,
+        nodeId: ids.image,
+        tool: "tilt",
+        params: { yaw: 12, pitch: 0 },
+      },
     ]);
-    // The words a turn reports are worth more than a count: they are what the
-    // next ask made out of the plate is written against.
-    expect(useEditorStore.getState().announcement).toContain("low angle");
   });
 
   it("closes on Escape and leaves the node alone", async () => {
@@ -410,8 +464,8 @@ describe("asking a tool what to do", () => {
   });
 });
 
-describe("what a tool leaves on the canvas", () => {
-  it("files a cut to the right of its source and wires it up", async () => {
+describe("what a tool files on the card it was asked about", () => {
+  it("files a cut as a candidate of the card and leaves the picture alone", async () => {
     const ids = goldenNodeIds();
     await selectPicture();
     const dialog = openTool("Crop");
@@ -423,63 +477,50 @@ describe("what a tool leaves on the canvas", () => {
     });
 
     expect(asks).toEqual([
-      { tool: "crop", assetId: ids.assetImage, params: { ratio: "16:9" } },
+      {
+        canvasId: ids.canvasMain,
+        nodeId: ids.image,
+        tool: "crop",
+        params: { ratio: "16:9" },
+      },
     ]);
-    expect(screen.queryByTestId("picture-tool-dialog")).toBeNull();
 
     const canvas = useProjectStore.getState().moka!.canvas[0];
-    const made = canvas.nodes.filter((node) => node.id !== ids.image);
-    const fresh = made.find((node) => node.title === "lake-cut.png");
-    expect(fresh).toBeTruthy();
-    // Beside its source with room for the wire, and not on top of it.
-    expect(fresh!.bounds).toMatchObject({ x: 40, y: 160 });
+    // No card was added: the tool was asked about this one, so what it made is
+    // another candidate for this one.
+    expect(canvas.nodes).toHaveLength(4);
+    const card = canvas.nodes.find((node) => node.id === ids.image)!;
+    const slots = (card.data as { resultSlots?: unknown[] }).resultSlots ?? [];
+    expect(slots).toHaveLength(1);
+    expect(slots[0]).toMatchObject({
+      assetId: "made-1",
+      isPrimary: false,
+      source: {
+        kind: "local",
+        tool: "crop",
+        params: { ratio: "16:9" },
+        fromAssetId: ids.assetImage,
+      },
+    });
+    // The picture the card shows is the picture it was given.
+    expect((card.data as { assetId?: string }).assetId).toBe(ids.assetImage);
     expect(
       useProjectStore.getState().moka!.resources.images.map((e) => e.id),
     ).toEqual([ids.assetImage, "made-1"]);
 
-    const wire = canvas.edges.find((edge) => edge.target.nodeId === fresh!.id);
-    expect(wire?.source).toEqual({ nodeId: ids.image, portId: "out" });
-    expect(wire?.target.portId).toBe("images");
+    // The dialog stays open on what it filed, each candidate with what made it.
+    const filed = within(dialog).getByTestId("local-candidates");
+    expect(filed.textContent).toContain("lake-cut.png");
+    expect(filed.textContent).toContain("Made by Crop");
+    expect(filed.textContent).toContain("from lake.png");
 
-    expect(useEditorStore.getState().selection.nodeIds).toEqual([fresh!.id]);
-    expect(useEditorStore.getState().announcement).toContain("lake-cut.png");
-    // The source is what it was: a tool files a new picture and never rewrites
-    // the one it was given.
-    expect(canvas.nodes.find((node) => node.id === ids.image)?.data).toEqual({
-      assetId: ids.assetImage,
-    });
+    // One step of history for the filing, and nothing queued to be sent again.
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    expect(useProjectStore.getState().pending).toHaveLength(0);
   });
 
-  it("says what made the cut, and which picture it was made from", async () => {
-    await selectPicture();
-    const dialog = openTool("Crop");
-    await showPicture(dialog, 64, 64);
-
-    await act(async () => {
-      fireEvent.submit(dialog);
-    });
-
-    // The cut is what is left selected, so its own account of where it came from
-    // is the one showing. It names the tool as the bar does and the picture it
-    // worked on by name, and it does not call itself generated: nothing was asked
-    // of anybody, so there is no run to point at.
-    const inspector = screen.getByRole("complementary", { name: "Inspector" });
-    const rows = [...inspector.querySelectorAll(".inspector-row")].map(
-      (row) => [
-        row.firstElementChild?.textContent ?? "",
-        row.lastElementChild?.textContent ?? "",
-      ],
-    );
-    expect(rows).toContainEqual(["Made by", "Crop"]);
-    expect(rows).toContainEqual(["From", "lake.png"]);
-    expect(inspector.textContent).not.toContain("Generated by workflow");
-    expect(
-      rows.map(([label]) => label),
-      "no run was started, so none is offered as an explanation",
-    ).not.toContain("Run");
-  });
-
-  it("makes a node for every piece of a division and selects them together", async () => {
+  it("files one candidate per piece of a division", async () => {
+    const ids = goldenNodeIds();
     await selectPicture();
     const dialog = openTool("Split");
     await showPicture(dialog, 64, 64);
@@ -492,26 +533,83 @@ describe("what a tool leaves on the canvas", () => {
 
     expect(asks).toEqual([
       {
+        canvasId: ids.canvasMain,
+        nodeId: ids.image,
         tool: "split",
-        assetId: goldenNodeIds().assetImage,
         params: { rows: 3, cols: 3 },
       },
     ]);
-    const canvas = useProjectStore.getState().moka!.canvas[0];
-    const pieces = canvas.nodes.filter((node) =>
-      node.title.startsWith("lake-piece-"),
+    const card = useProjectStore
+      .getState()
+      .moka!.canvas[0].nodes.find((node) => node.id === ids.image)!;
+    const slots =
+      (card.data as { resultSlots?: { assetId?: string }[] }).resultSlots ?? [];
+    expect(slots.map((slot) => slot.assetId)).toEqual([
+      "made-1",
+      "made-2",
+      "made-3",
+      "made-4",
+      "made-5",
+      "made-6",
+      "made-7",
+      "made-8",
+      "made-9",
+    ]);
+    expect(within(dialog).getAllByTestId("local-candidate-adopt")).toHaveLength(
+      9,
     );
-    expect(pieces).toHaveLength(9);
-    expect(pieces[4].bounds).toMatchObject({ x: 40 + 4 * 40, y: 160 + 4 * 40 });
-    expect(
-      canvas.edges.filter(
-        (edge) => edge.source.nodeId === goldenNodeIds().image,
-      ),
-    ).toHaveLength(9);
-    expect(useEditorStore.getState().selection.nodeIds).toHaveLength(9);
-    // One undo step for the whole division, so it can be let go of at once.
-    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
     // And the division is what the dialog comes up with next time.
     expect(useToolPrefs.getState().grid).toEqual({ rows: 3, cols: 3 });
+    // Nothing was adopted by filing: the story's take is the reader's to move.
+    expect(adoptions).toEqual([]);
+  });
+
+  it("asks the guard for exactly the candidate the reader picked", async () => {
+    const ids = goldenNodeIds();
+    await selectPicture();
+    const dialog = openTool("Split");
+    await showPicture(dialog, 64, 64);
+    fireEvent.click(within(dialog).getByRole("button", { name: "2 × 2" }));
+
+    await act(async () => {
+      fireEvent.submit(dialog);
+    });
+
+    const buttons = within(dialog).getAllByTestId("local-candidate-adopt");
+    await act(async () => {
+      fireEvent.click(buttons[2]);
+    });
+
+    expect(adoptions).toEqual([
+      {
+        canvasId: ids.canvasMain,
+        nodeIds: [ids.image],
+        resultSlotId: "result-3",
+      },
+    ]);
+  });
+
+  it("shows the server's whole reason when it refuses, and writes nothing", async () => {
+    const ids = goldenNodeIds();
+    await selectPicture();
+    refusing = true;
+    const dialog = openTool("Split");
+    await showPicture(dialog, 64, 64);
+    fireEvent.click(within(dialog).getByRole("button", { name: "2 × 2" }));
+
+    await act(async () => {
+      fireEvent.submit(dialog);
+    });
+
+    const said = within(dialog).getByTestId("picture-tool-refused");
+    expect(said.textContent).toContain("a card lists at most 24 results");
+    expect(said.textContent).toContain("nodeId");
+    // The card is exactly as it was, and nothing was recorded to undo.
+    const card = useProjectStore
+      .getState()
+      .moka!.canvas[0].nodes.find((node) => node.id === ids.image)!;
+    expect(card.data).toEqual({ assetId: ids.assetImage });
+    expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+    expect(within(dialog).queryByTestId("local-candidates")).toBeNull();
   });
 });

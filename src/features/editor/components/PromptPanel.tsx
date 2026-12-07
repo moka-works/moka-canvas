@@ -49,6 +49,7 @@ import {
   moveInput,
   setNodeGeneration,
 } from "../interactions/actions";
+import { GRID_CHOICES, withGridConstraint } from "../interactions/localRework";
 import {
   generationUnavailable,
   useAppStore,
@@ -216,6 +217,10 @@ export function PromptPanel() {
   // stays going after one of them has landed, and this panel is about the one
   // node it is open on.
   const stepStatus = useNodeRunStatus(open?.nodeId ?? null);
+  /** The grid this card was last asked to compose, so the offer reads as a choice. */
+  const rememberedGrid = useEditorStore((state) =>
+    open ? (state.gridChoices[open.nodeId] ?? null) : null,
+  );
   const areaRef = useRef<HTMLDivElement>(null);
   const shownFor = useRef<NodeId | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -805,6 +810,38 @@ export function PromptPanel() {
     if (run) void useRunStore.getState().cancel(run.id);
   };
 
+  /**
+   * Asks once for a whole picture cut into equal cells.
+   *
+   * The grid is a sentence added to the words already here and nothing else:
+   * one ordinary run, no planning of its own and no second model call. The
+   * picture it makes stays a candidate of this card — splitting it into cells
+   * is a separate, local ask made from the card.
+   */
+  const askWithGrid = async (grid: { rows: number; cols: number }) => {
+    if (busy || refusal !== null) return;
+    const next = withGridConstraint(prompt, grid.rows, grid.cols);
+    setPrompt(next);
+    useEditorStore.getState().rememberGridChoice(node.id, grid);
+    setBusy(true);
+    try {
+      commit({ prompt: next });
+      await useProjectStore.getState().flush();
+      await useRunStore.getState().start(canvas.id, [node.id]);
+    } catch (error) {
+      useAppStore
+        .getState()
+        .pushToast(
+          "error",
+          error instanceof Error
+            ? error.message
+            : t("editor:promptPanel.runFailedToStart"),
+        );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const dismiss = () => useEditorStore.getState().closePromptPanel();
 
   // The camera is read for its own sake as much as for the zoom: it is what
@@ -1019,6 +1056,38 @@ export function PromptPanel() {
               issues={rewriteIssues}
               testId="prompt-panel-rewrite-issues"
             />
+
+            {asked === "image" && (
+              <div
+                className="prompt-panel-grid"
+                data-testid="prompt-panel-grid"
+              >
+                <div
+                  aria-label={t("editor:rework.gridLabel")}
+                  className="tool-choices"
+                  role="group"
+                >
+                  {GRID_CHOICES.map((grid) => (
+                    <button
+                      aria-pressed={
+                        rememberedGrid?.rows === grid.rows &&
+                        rememberedGrid?.cols === grid.cols
+                      }
+                      disabled={busy || refusal !== null}
+                      key={`${grid.rows}x${grid.cols}`}
+                      onClick={() => void askWithGrid(grid)}
+                      title={refusal ?? undefined}
+                      type="button"
+                    >
+                      {grid.rows} × {grid.cols}
+                    </button>
+                  ))}
+                </div>
+                <p className="prompt-panel-note">
+                  {t("editor:rework.gridHint")}
+                </p>
+              </div>
+            )}
 
             {rewriteError !== null && (
               <div

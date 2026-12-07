@@ -1308,5 +1308,27 @@
     "refused": "This result was not archived into the story",
     "pendingCount_one": "{{count}} picture is waiting for you to choose the main one",
     "pendingCount_other": "{{count}} pictures are waiting for you to choose the main one"
+  },
+  "rework": {
+    "title": "Local rework",
+    "filedNote": "What the tool makes is filed on this card as a candidate of its own. The picture the card shows is left exactly as it is, and nothing is asked of a model.",
+    "filed_one": "{{count}} candidate filed on this card",
+    "filed_other": "{{count}} candidates filed on this card",
+    "done": "Done",
+    "history": "{{tool}} on this card",
+    "cardGone": "This card is not on the canvas any more",
+    "candidateNumber": "Candidate {{index}}",
+    "madeBy": "Made by {{tool}}",
+    "madeFrom": "from {{name}}",
+    "setCurrent": "Set as current in story",
+    "fineTune": "Fine-tune",
+    "fineTuneNote": "Both ways carry this card's picture, prompt and model.",
+    "wholePicture": "The whole picture, in words",
+    "markedRegion": "A marked region",
+    "gridLabel": "Grid composition",
+    "gridHint": "One ask for one picture cut into equal cells — no planning of its own. The picture stays a candidate; splitting it files each cell as one.",
+    "gridConstraint": "A {{rows}} × {{cols}} grid composition: one picture divided into {{rows}} rows and {{cols}} columns of equal cells, each cell a separate picture of its own.",
+    "splitIntoCells": "Split into cells",
+    "splitHint": "Files one candidate per cell on this card. The grid picture itself is never made the story's take by this."
   }
 }

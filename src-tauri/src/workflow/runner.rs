@@ -502,6 +502,7 @@ impl Answer {
             is_primary: primary,
             run_id: None,
             digest: None,
+            source: None,
         }
     }
 }
@@ -597,7 +598,11 @@ fn promotion_for(
 
 /// A slot's id. The first is simply the result; the ones past it are numbered,
 /// because an inspector that lists them has something to call each by.
-fn slot_id(index: usize) -> String {
+///
+/// Shared with the local tools, which number a card's candidates the same way:
+/// two writers of one list that numbered it differently would rename results
+/// under a reader who was holding one by its id.
+pub(crate) fn slot_id(index: usize) -> String {
     if index == 0 {
         "result".to_string()
     } else {
@@ -2346,6 +2351,7 @@ fn failure_commands(
         is_primary: !shows_something,
         run_id: Some(run_id.to_string()),
         digest: digest.map(str::to_string),
+        source: None,
     });
     // What falls off when the list is full is the oldest result that is not the
     // one the node shows.
@@ -2513,6 +2519,7 @@ fn preserved(node: &WorkflowNode, kept: &[ResultSlot]) -> Option<ResultSlot> {
         is_primary: false,
         run_id: None,
         digest: None,
+        source: None,
     })
 }
 

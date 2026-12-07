@@ -39,6 +39,9 @@ pub const CANVAS_ADOPT_NOT_PRODUCTION: &str = "CANVAS_ADOPT_NOT_PRODUCTION";
 pub const CANVAS_ADOPT_SLOT_INVALID: &str = "CANVAS_ADOPT_SLOT_INVALID";
 /// The chosen candidate was made from inputs the card no longer has.
 pub const CANVAS_ADOPT_STALE: &str = "CANVAS_ADOPT_STALE";
+/// The chosen candidate was made on this machine from a picture the card no
+/// longer holds.
+pub const CANVAS_ADOPT_SOURCE_GONE: &str = "CANVAS_ADOPT_SOURCE_GONE";
 /// The card's current inputs cannot be resolved, so a stamped candidate cannot
 /// be shown to be fresh.
 pub const CANVAS_ADOPT_DIGEST_UNKNOWN: &str = "CANVAS_ADOPT_DIGEST_UNKNOWN";
@@ -683,6 +686,81 @@ fn checked_fresh(
     }
 }
 
+/// Where a candidate came from when this machine made it rather than a model.
+///
+/// Read off the candidate itself rather than off a caller: a source that says
+/// anything other than `local` is left to the ordinary rules, because a card
+/// that claimed a local result without one would be claiming an exemption from
+/// a check it has not passed.
+fn local_source(slot: Option<&ResultSlot>) -> Option<&crate::domain::ResultSlotSource> {
+    slot.and_then(|slot| slot.source.as_ref())
+        .filter(|source| source.kind == crate::imaging::local::LOCAL_SOURCE_KIND)
+}
+
+/// Every picture the card holds right now: the file it shows, and the file of
+/// every result that succeeded.
+fn held_assets(node: &WorkflowNode) -> BTreeSet<String> {
+    let mut held = BTreeSet::new();
+    if let Some(asset_id) = node.data.asset_id.as_deref() {
+        held.insert(asset_id.to_string());
+    }
+    for slot in node.data.result_slots.iter().flatten() {
+        if slot.status != ResultSlotStatus::Succeeded {
+            continue;
+        }
+        if let Some(asset_id) = slot.asset_id.as_deref() {
+            held.insert(asset_id.to_string());
+        }
+    }
+    held
+}
+
+/// Whether a local candidate was made from a picture the card still holds.
+///
+/// A local result has no request behind it: nothing was sent and no model
+/// answered, so there is no input digest to compare with the card's and
+/// [`checked_fresh`] has nothing to say about it — that rule stays what it is
+/// for the results a model made. What such a candidate does claim is the
+/// picture it was made from, and that claim is checked here against what the
+/// card holds now. A cut of a picture the card has since dropped is refused
+/// with both named, so a reader can see what it was made from and what is there
+/// instead.
+fn checked_source(
+    node: &WorkflowNode,
+    slot: Option<&ResultSlot>,
+    canvas_id: &str,
+) -> Result<(), AdoptError> {
+    let Some(source) = local_source(slot) else {
+        return Ok(());
+    };
+    let held = held_assets(node);
+    if held.contains(&source.from_asset_id) {
+        return Ok(());
+    }
+    let slot_id = slot.map(|slot| slot.id.clone());
+    let held_now = if held.is_empty() {
+        "nothing".to_string()
+    } else {
+        held.iter().cloned().collect::<Vec<_>>().join(", ")
+    };
+    Err(AdoptError::new(
+        CANVAS_ADOPT_SOURCE_GONE,
+        format!(
+            "result {} of card {} was made from asset {}, which the card no longer holds; it holds {held_now} now",
+            slot_id.as_deref().unwrap_or("shown"),
+            node.id,
+            source.from_asset_id,
+        ),
+        json!({
+            "canvasId": canvas_id,
+            "nodeId": node.id,
+            "slotId": slot_id,
+            "fromAssetId": source.from_asset_id,
+            "heldAssetIds": held,
+        }),
+    ))
+}
+
 /// Turns one chosen card candidate into the story's current take.
 ///
 /// The one entry that moves a card's candidate into a story, and it re-reads
@@ -722,12 +800,21 @@ pub fn guarded_adopt_with_digests(
     for part in &group {
         let slot_id = (part.id == node_id).then_some(result_slot_id).flatten();
         let slot = chosen_result(part, canvas_id, slot_id)?;
-        checked_fresh(
-            part,
-            slot,
-            current_digests.get(&part.id).map(String::as_str),
-            canvas_id,
-        )?;
+        // A candidate this machine made is judged by the picture it was made
+        // from, not by the inputs of a request that never happened; a result a
+        // model made is judged by the inputs the card has now. Both are checked
+        // against the live document, and neither can skip the other checks
+        // below: the link, the target, the medium and the take set are read the
+        // same way for either.
+        if local_source(slot).is_none() {
+            checked_fresh(
+                part,
+                slot,
+                current_digests.get(&part.id).map(String::as_str),
+                canvas_id,
+            )?;
+        }
+        checked_source(part, slot, canvas_id)?;
         let asset_id = match slot.and_then(|slot| slot.asset_id.clone()) {
             Some(asset_id) => asset_id,
             None => part.data.asset_id.clone().ok_or_else(|| {
@@ -992,6 +1079,11 @@ pub fn plan_archive(
     // Several drawings from one ask are not a story's choice yet: they wait as
     // pending for the reader to pick the main picture, and the current take is
     // left exactly as it was.
+    //
+    // Only what this run made is looked at, and a candidate a local tool made is
+    // never among it: those carry a run id this machine made for itself, which
+    // is not the id any run was given. Nothing is filed for a local result
+    // without somebody choosing it.
     let candidates: Vec<&ResultSlot> = live
         .node
         .data
@@ -1878,6 +1970,7 @@ mod tests {
             is_primary: primary,
             run_id: Some(run_id.into()),
             digest: Some(digest.into()),
+            source: None,
         }
     }
 
@@ -2195,6 +2288,183 @@ mod tests {
         assert_eq!(error.details["nodeId"], json!("part-1"));
         assert_eq!(error.details["expectedDigest"], json!("new-inputs"));
         assert_eq!(error.details["slotDigest"], json!("old-inputs"));
+    }
+
+    /// A candidate this machine made from a picture, as the local tools leave
+    /// it on the card that asked.
+    fn local_slot(id: &str, asset_id: &str, from_asset_id: &str) -> ResultSlot {
+        ResultSlot {
+            id: id.into(),
+            status: ResultSlotStatus::Succeeded,
+            asset_id: Some(asset_id.into()),
+            text: None,
+            error: None,
+            is_primary: false,
+            run_id: Some("local-run".into()),
+            digest: Some("fnv1a64:0123456789abcdef".into()),
+            source: Some(crate::domain::ResultSlotSource {
+                kind: "local".into(),
+                tool: "crop".into(),
+                params: json!({"region": {"x": 0, "y": 0, "width": 8, "height": 8}}),
+                from_asset_id: from_asset_id.into(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_local_candidate_is_adopted_from_what_the_card_holds_and_not_from_a_request() {
+        // The card shows a picture a run made, and beside it a cut of that same
+        // picture.
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-1", "digest-1", true),
+                local_slot("result-2", "image-1", "image-0"),
+            ],
+            "digest-1",
+        );
+        let moka = project(vec![node]);
+
+        // The card's model inputs have moved since the run that made its
+        // picture. That says nothing about a cut of the picture itself, which
+        // no request made: a local candidate is not compared against an input
+        // digest, and the digest rule stays what it is for a model's result.
+        let current = digests(&[("image", "other-inputs")]);
+        let planned =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap();
+        assert_eq!(planned.commands.len(), 1);
+        let (next, _) = apply_commands(&moka, &planned.commands).unwrap();
+        assert_eq!(
+            current_assets(&next.stories.as_ref().unwrap()[0], &element_target()),
+            vec!["image-1"]
+        );
+
+        // A model result on the same card is still held to its inputs.
+        let stale =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", None, &current).unwrap_err();
+        assert_eq!(stale.code, CANVAS_ADOPT_STALE);
+    }
+
+    #[test]
+    fn a_local_candidate_made_from_any_picture_the_card_still_holds_is_adoptable() {
+        // The card no longer shows the picture the cut was made from, but it
+        // still keeps it as a result to choose between, which is holding it.
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-2", "digest-2", true),
+                slot("result-2", "image-1", "run-1", "digest-1", false),
+                local_slot("result-3", "image-2", "image-1"),
+            ],
+            "digest-2",
+        );
+        let mut moka = project(vec![node]);
+        moka.resources.images.push(resource("image-2", "image/png"));
+
+        let current = digests(&[("image", "digest-2")]);
+        let planned =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", Some("result-3"), &current)
+                .unwrap();
+        let (next, _) = apply_commands(&moka, &planned.commands).unwrap();
+        assert_eq!(
+            current_assets(&next.stories.as_ref().unwrap()[0], &element_target()),
+            vec!["image-2"]
+        );
+    }
+
+    #[test]
+    fn a_local_candidate_made_from_a_picture_the_card_dropped_is_refused_with_both_named() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-2", "digest-2", true),
+                local_slot("result-2", "image-1", "image-9"),
+            ],
+            "digest-2",
+        );
+        let moka = project(vec![node]);
+        let current = digests(&[("image", "digest-2")]);
+        let error =
+            guarded_adopt_with_digests(&moka, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap_err();
+        assert_eq!(error.code, CANVAS_ADOPT_SOURCE_GONE);
+        assert_eq!(error.details["fromAssetId"], json!("image-9"));
+        assert_eq!(error.details["heldAssetIds"], json!(["image-0", "image-1"]));
+        assert!(error.message.contains("image-9"), "{}", error.message);
+        assert!(error.message.contains("image-0"), "{}", error.message);
+
+        // A card that holds nothing at all says so rather than naming nothing.
+        let mut emptied = moka.clone();
+        let card = &mut emptied.canvas[0].nodes[0];
+        card.data.asset_id = None;
+        let mut orphan = local_slot("result", "image-1", "image-9");
+        orphan.asset_id = None;
+        card.data.result_slots = Some(vec![orphan]);
+        let error =
+            guarded_adopt_with_digests(&emptied, "canvas-1", "image", Some("result"), &current)
+                .unwrap_err();
+        assert_eq!(error.code, CANVAS_ADOPT_SOURCE_GONE);
+        assert_eq!(error.details["heldAssetIds"], json!([]));
+        assert!(error.message.contains("nothing"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_local_candidate_gets_no_exemption_from_the_other_guards() {
+        let node = produced(
+            "image",
+            NodeKind::Image,
+            "image-0",
+            element_target(),
+            vec![
+                slot("result", "image-0", "run-1", "digest-1", true),
+                local_slot("result-2", "image-1", "image-0"),
+            ],
+            "digest-1",
+        );
+        let current = digests(&[("image", "digest-1")]);
+
+        let mut draft = project(vec![node.clone()]);
+        draft.canvas[0].nodes[0].story.as_mut().unwrap().mode = StoryLinkMode::Draft;
+        assert_eq!(
+            guarded_adopt_with_digests(&draft, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap_err()
+                .code,
+            CANVAS_ADOPT_NOT_PRODUCTION
+        );
+
+        let mut deleted = project(vec![node.clone()]);
+        deleted.stories.as_mut().unwrap()[0].elements.clear();
+        assert_eq!(
+            guarded_adopt_with_digests(&deleted, "canvas-1", "image", Some("result-2"), &current)
+                .unwrap_err()
+                .code,
+            CANVAS_ADOPT_TARGET_INVALID
+        );
+
+        let mut wrong_mime = project(vec![node]);
+        wrong_mime.resources.images[1].mime = Some("video/mp4".into());
+        assert_eq!(
+            guarded_adopt_with_digests(
+                &wrong_mime,
+                "canvas-1",
+                "image",
+                Some("result-2"),
+                &current
+            )
+            .unwrap_err()
+            .code,
+            CANVAS_ADOPT_MEDIA_MISMATCH
+        );
     }
 
     #[test]

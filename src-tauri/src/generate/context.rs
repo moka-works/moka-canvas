@@ -1268,6 +1268,7 @@ mod tests {
             is_primary,
             run_id: None,
             digest: None,
+            source: None,
         }
     }
 }
