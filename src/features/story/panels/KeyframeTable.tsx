@@ -425,6 +425,10 @@ function KeyframeRow({
 
   const write = (patch: StoryKeyframePatch) =>
     writeKeyframe(story, chapterId, act, keyframe.id, patch);
+  const title = useField(keyframe.title, (value) => {
+    const next = value.trim();
+    if (next !== "" && next !== keyframe.title) write({ title: next });
+  });
 
   // Every drawing is confirmed over the words it is asked with: the dialog
   // stands in front of the press and draws only what the reader has seen.
@@ -526,6 +530,16 @@ function KeyframeRow({
         </td>
         <td className="story-col-attributes">
           <div className="story-kf-attributes">
+            <input
+              aria-label={cell(t("story:storyboard.shotTitle"))}
+              className="story-kf-title"
+              data-testid={`story-kf-title-${index}`}
+              maxLength={200}
+              onBlur={title.commit}
+              onChange={(event) => title.set(event.target.value)}
+              placeholder={t("story:storyboard.shotTitle")}
+              value={title.value}
+            />
             <span className="story-kf-attr-label">
               {t("story:storyboard.shotSize")}
             </span>
@@ -1372,6 +1386,16 @@ function KeyframePromptCell({
             </span>
           );
         })}
+        {keyframe.references !== undefined && (
+          <button
+            className="link"
+            data-testid={`story-kf-refs-default-${index}`}
+            onClick={() => write({ references: null })}
+            type="button"
+          >
+            {t("story:storyboard.useActReferences")}
+          </button>
+        )}
         <button
           className="link"
           data-testid={`story-kf-ref-add-${index}`}

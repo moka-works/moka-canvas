@@ -15,12 +15,15 @@ import {
   createAct,
   createChapter,
   createElement,
+  createElementVariant,
+  createKeyframe,
   createProject,
   createScriptNode,
   createStory,
 } from "../../../shared/domain";
 import type { ModelsView } from "../../../api/models";
 import { applyJobResults } from "../../story/jobs/apply";
+import { runBoards } from "../../story/jobs/boardRun";
 import { useModelStore } from "../../settings/modelStore";
 import { useStoryStore } from "../../story/stores/storyStore";
 import { useStoryJobStore } from "../../story/stores/storyJobStore";
@@ -34,6 +37,12 @@ import {
   acceptCanvasOutlineProposal,
   outlineProposalFromManuscript,
 } from "./scriptOutline";
+import {
+  acceptCanvasBoardProposal,
+  boardProposalFromFallback,
+  boardProposalFromJob,
+  diffActs,
+} from "./scriptBoard";
 
 const fetchMock = vi.fn<typeof fetch>();
 let storyId = "";
@@ -45,7 +54,7 @@ const originalAdopt = useStoryJobStore.getState().adopt;
 function studioModels(splitChars = 20_000): ModelsView {
   const model = (
     id: string,
-    category: "text" | "image" | "speech",
+    category: "text" | "image" | "speech" | "video",
     displayName: string,
   ) => ({
     id,
@@ -55,7 +64,9 @@ function studioModels(splitChars = 20_000): ModelsView {
         ? ("openaiImage" as const)
         : category === "speech"
           ? ("openaiSpeech" as const)
-          : ("openaiChat" as const),
+          : category === "video"
+            ? ("openai-videos" as const)
+            : ("openaiChat" as const),
     url: `https://models.example/${id}`,
     model: id,
     displayName,
@@ -70,13 +81,14 @@ function studioModels(splitChars = 20_000): ModelsView {
       model("painter", "image", "Painter"),
       model("painter-alt", "image", "Alternate Painter"),
       model("speaker", "speech", "Speaker"),
+      model("filmer", "video", "Filmer"),
     ],
     defaults: {
       text: "writer",
       image: "painter",
       speech: "speaker",
       music: null,
-      video: null,
+      video: "filmer",
       asr: null,
     },
     preferences: {
@@ -147,11 +159,43 @@ function outlineJob(id = "job-canvas-outline"): StoryJobRecord {
   };
 }
 
+function textJob(
+  kind: "actPlan" | "storyboard",
+  target: StoryJobRecord["items"][number]["target"],
+  text: string,
+  id = `job-canvas-${kind}`,
+): StoryJobRecord {
+  return {
+    id,
+    projectId: "project-1",
+    storyId,
+    kind,
+    status: "succeeded",
+    model: "writer",
+    items: [
+      {
+        id: kind === "actPlan" ? "actPlan:test" : "storyboard:test",
+        target,
+        capability: "text",
+        prompt: `write ${kind}`,
+        inputs: [],
+        params: {},
+        status: "succeeded",
+        text,
+      },
+    ],
+    cancelRequested: false,
+    createdAt: "2026-01-02T00:00:00Z",
+    updatedAt: "2026-01-02T00:00:00Z",
+  };
+}
+
 function showJob(record: StoryJobRecord): void {
   useStoryJobStore.setState({
     storyId,
     jobs: [record],
     outlineMode: "preview",
+    boardMode: "preview",
   });
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = String(input);
@@ -1037,5 +1081,428 @@ describe("script inspector", () => {
     );
     expect(details.textContent).toContain("req-full-42");
     expect(details.textContent).toContain("MODEL_FAILED");
+  });
+
+  it("previews an ActPlan job in ScriptPanel and accepts it once with one undo", async () => {
+    const chapter = createChapter("One", "The train stops.");
+    currentStory().chapters = [chapter];
+    const record = textJob(
+      "actPlan",
+      { kind: "actPlan", chapterId: chapter.id },
+      JSON.stringify({
+        acts: [
+          { title: "Platform", summary: "She waits.", plan: "Hold the lamp." },
+          { title: "Carriage", summary: "Doors close.", plan: "Board last." },
+        ],
+      }),
+    );
+    showJob(record);
+    render(<InspectorPanel />);
+    fireEvent.click(screen.getByTestId("script-area-storyboard"));
+
+    expect(await screen.findByTestId("script-board-preview")).toBeTruthy();
+    expect(
+      screen.getByTestId("script-board-diff-summary").textContent,
+    ).toContain("Acts: 2 added");
+    expect(currentStory().chapters[0]?.acts).toEqual([]);
+    expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("script-board-accept"));
+    await waitFor(() =>
+      expect(currentStory().chapters[0]?.acts).toHaveLength(2),
+    );
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    expect(undo()).toBe(true);
+    expect(currentStory().chapters[0]?.acts).toEqual([]);
+    expect(undo()).toBe(false);
+  });
+
+  it("keeps stable ids in a structured board diff and rejects a changed baseline", async () => {
+    const chapter = createChapter("One", "The train stops.");
+    const act = createAct("Platform", "Old summary");
+    act.plan = "Old plan";
+    const shot = createKeyframe(0);
+    shot.content = "Old words";
+    shot.durationMs = 2_000;
+    shot.dialogue = [
+      { id: "line-stable", speaker: "Keeper", text: "Old line" },
+    ];
+    act.keyframes = [shot];
+    chapter.acts = [act];
+    currentStory().chapters = [chapter];
+    const record = textJob(
+      "storyboard",
+      { kind: "storyboard", chapterId: chapter.id },
+      JSON.stringify({
+        acts: [
+          {
+            actId: act.id,
+            title: act.title,
+            summary: "New summary",
+            characters: [],
+            props: [],
+            sound: { music: "", sfx: "" },
+            keyframes: [
+              {
+                shotSize: "close",
+                cameraMove: "pushIn",
+                angle: "low",
+                content: "New words",
+                motion: "The lamp moves.",
+                durationMs: 4_000,
+                dialogue: [
+                  { speaker: "Keeper", text: "New line", tone: "quiet" },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const proposal = boardProposalFromJob(currentStory(), record);
+    expect(proposal?.acts[0]?.id).toBe(act.id);
+    expect(proposal?.acts[0]?.keyframes[0]?.id).toBe(shot.id);
+    expect(proposal?.acts[0]?.keyframes[0]?.dialogue[0]?.id).toBe(
+      "line-stable",
+    );
+    const diff = diffActs(chapter.acts, proposal?.acts ?? []);
+    expect(diff[0]?.shots[0]?.fields.map((field) => field.field)).toEqual(
+      expect.arrayContaining(["dialogue", "durationMs", "cameraMove"]),
+    );
+
+    showJob(record);
+    render(<InspectorPanel />);
+    fireEvent.click(screen.getByTestId("script-area-storyboard"));
+    expect(await screen.findByTestId("script-board-preview")).toBeTruthy();
+    expect(currentStory().chapters[0]?.acts[0]?.keyframes[0]?.content).toBe(
+      "Old words",
+    );
+    fireEvent.click(screen.getByTestId("script-board-accept"));
+    await waitFor(() =>
+      expect(currentStory().chapters[0]?.acts[0]?.keyframes[0]?.content).toBe(
+        "New words",
+      ),
+    );
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    expect(await acceptCanvasBoardProposal(proposal!)).toBe(false);
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    expect(undo()).toBe(true);
+    expect(currentStory().chapters[0]?.acts[0]?.keyframes[0]?.content).toBe(
+      "Old words",
+    );
+
+    const staleBase = structuredClone(currentStory());
+    const stale = boardProposalFromJob(staleBase, record);
+    currentStory().chapters[0]!.acts[0]!.summary = "Edited while reviewing";
+    expect(await acceptCanvasBoardProposal(stale!)).toBe(false);
+    expect(currentStory().chapters[0]?.acts[0]?.summary).toBe(
+      "Edited while reviewing",
+    );
+  });
+
+  it("runs checkBoard repairs and previews the deterministic fallback without writing", async () => {
+    const chapter = createChapter("One", "The train stops.");
+    const first = createAct("Platform", "She waits.");
+    first.plan = "Wait beneath the lamp.";
+    const second = createAct("Carriage", "She boards.");
+    second.plan = "The doors close.";
+    chapter.acts = [first, second];
+    currentStory().chapters = [chapter];
+    useStoryJobStore.setState({ boardMode: "preview" });
+    const prompts: string[] = [];
+    let sequence = 0;
+    const start = vi.fn<typeof originalStart>(
+      async (heldStoryId, kind, items, model) => {
+        sequence += 1;
+        prompts.push(items[0]?.prompt ?? "");
+        const record: StoryJobRecord = {
+          id: `job-board-repair-${sequence}`,
+          projectId: "project-1",
+          storyId: heldStoryId,
+          kind,
+          status: "running",
+          model: model ?? "writer",
+          items: items.map((item) => ({
+            ...item,
+            inputs: [],
+            params: {},
+            status: "running",
+          })),
+          cancelRequested: false,
+          createdAt: `2026-01-02T00:00:0${sequence}Z`,
+          updatedAt: `2026-01-02T00:00:0${sequence}Z`,
+        };
+        useStoryJobStore.setState((state) => ({
+          storyId: heldStoryId,
+          jobs: [record, ...state.jobs],
+        }));
+        return record;
+      },
+    );
+    const adopt = vi.fn<typeof originalAdopt>(async (id) => {
+      const record = useStoryJobStore
+        .getState()
+        .jobs.find((held) => held.id === id);
+      if (record === undefined) throw new Error(`missing ${id}`);
+      const answered: StoryJobRecord = {
+        ...record,
+        status: "succeeded",
+        items: record.items.map((item) => ({
+          ...item,
+          status: "succeeded",
+          text: "not a board",
+        })),
+      };
+      useStoryJobStore.setState((state) => ({
+        jobs: state.jobs.map((held) => (held.id === id ? answered : held)),
+      }));
+      applyJobResults(answered, { previewBoard: true });
+    });
+    useStoryJobStore.setState({ start, adopt });
+
+    const result = await runBoards(storyId, [chapter.id]);
+    expect(result.asked).toBe(true);
+    expect(prompts).toHaveLength(3);
+    expect(prompts[1]).not.toBe(prompts[0]);
+    expect(prompts[2]).toContain("the answer could not be read");
+    expect(
+      currentStory().chapters[0]?.acts.every(
+        (act) => act.keyframes.length === 0,
+      ),
+    ).toBe(true);
+    const fallback = result.fallbacks?.[0];
+    expect(fallback?.jobIds).toHaveLength(3);
+    const proposal = boardProposalFromFallback(currentStory(), fallback!);
+    expect(proposal?.source).toBe("fallback");
+    expect(proposal?.acts.map((act) => act.id)).toEqual([first.id, second.id]);
+    expect(proposal?.acts.every((act) => act.keyframes.length === 1)).toBe(
+      true,
+    );
+    expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+  });
+
+  it("shows added and deleted acts and shots, including empty-versus-inherited references", () => {
+    const kept = createAct("Kept");
+    const first = createKeyframe(0);
+    first.references = [];
+    const second = createKeyframe(1);
+    kept.keyframes = [first, second];
+    const removed = createAct("Removed");
+    const next = structuredClone(kept);
+    next.keyframes = [next.keyframes[0]!];
+    delete next.keyframes[0]!.references;
+    const added = createAct("Added");
+    const diff = diffActs([kept, removed], [next, added]);
+    expect(diff.map((entry) => entry.kind)).toEqual([
+      "modified",
+      "added",
+      "deleted",
+    ]);
+    expect(diff[0]?.shots[0]).toMatchObject({ kind: "modified" });
+    expect(diff[0]?.shots[0]?.fields).toContainEqual({
+      field: "references",
+      before: "[]",
+      after: undefined,
+    });
+    expect(diff[0]?.shots[1]).toMatchObject({
+      id: second.id,
+      kind: "deleted",
+    });
+  });
+
+  it("keeps the old acts and shows the complete unreadable ActPlan reason", async () => {
+    const chapter = createChapter("One", "The train stops.");
+    const act = createAct("Existing", "Keep this act.");
+    chapter.acts = [act];
+    currentStory().chapters = [chapter];
+    showJob(
+      textJob(
+        "actPlan",
+        { kind: "actPlan", chapterId: chapter.id },
+        "this is not an act plan",
+      ),
+    );
+    render(<InspectorPanel />);
+    fireEvent.click(screen.getByTestId("script-area-storyboard"));
+    const details = await screen.findByTestId("script-board-error");
+    expect(details.getAttribute("open")).not.toBeNull();
+    expect(details.textContent).toContain(
+      "the answer held no json this could read",
+    );
+    expect(currentStory().chapters[0]?.acts).toEqual([act]);
+    expect(screen.queryByTestId("script-board-preview")).toBeNull();
+  });
+
+  it("writes act and shot fields, references, models and prompt overrides from the canvas leaves", async () => {
+    useModelStore.setState({ view: studioModels() });
+    const story = currentStory();
+    const keeper = createElement("character", "Keeper", "A grey coat.");
+    keeper.variants = [createElementVariant(keeper, "Blue coat")];
+    const platform = createElement("scene", "Platform", "Empty platform.");
+    const ticket = createElement("prop", "Ticket", "Old ticket.");
+    story.elements = [keeper, platform, ticket];
+    const chapter = createChapter("One", "The train stops.");
+    const act = createAct("Platform", "She waits.");
+    const shot = createKeyframe(0);
+    shot.references = [{ elementId: keeper.id, name: "Keeper" }];
+    shot.dialogue = [{ id: "line-1", speaker: "", text: "Old line" }];
+    shot.art.takes = [
+      { assetIds: ["asset-frame"], createdAt: "2026-01-02T00:00:00Z" },
+    ];
+    act.keyframes = [shot];
+    chapter.acts = [act];
+    story.chapters = [chapter];
+
+    render(<InspectorPanel />);
+    fireEvent.click(screen.getByTestId("script-area-storyboard"));
+    fireEvent.change(screen.getByTestId("story-act-title-0"), {
+      target: { value: "Last platform" },
+    });
+    fireEvent.blur(screen.getByTestId("story-act-title-0"));
+    fireEvent.change(screen.getByTestId("story-act-plan-text-0"), {
+      target: { value: "Wait, then board." },
+    });
+    fireEvent.blur(screen.getByTestId("story-act-plan-text-0"));
+    fireEvent.click(screen.getByTestId("story-ref-add-character"));
+    fireEvent.click(screen.getByTestId("story-ref-choice-Keeper"));
+    fireEvent.click(screen.getByTestId("story-ref-add-scene"));
+    fireEvent.click(screen.getByTestId("story-ref-choice-Platform"));
+    fireEvent.click(screen.getByTestId("story-ref-add-prop"));
+    fireEvent.click(screen.getByTestId("story-ref-choice-Ticket"));
+    expect(currentStory().chapters[0]?.acts[0]).toMatchObject({
+      title: "Last platform",
+      plan: "Wait, then board.",
+      characterIds: [keeper.id],
+      propIds: [ticket.id],
+      sceneId: platform.id,
+    });
+
+    fireEvent.change(screen.getByTestId("story-kf-title-0"), {
+      target: { value: "The last announcement" },
+    });
+    fireEvent.blur(screen.getByTestId("story-kf-title-0"));
+    fireEvent.change(screen.getByTestId("story-kf-size-0"), {
+      target: { value: "close" },
+    });
+    fireEvent.change(screen.getByTestId("story-kf-move-0"), {
+      target: { value: "pushIn" },
+    });
+    fireEvent.change(screen.getByTestId("story-kf-angle-0"), {
+      target: { value: "low" },
+    });
+    fireEvent.change(screen.getByTestId("story-kf-role-0"), {
+      target: { value: "firstFrame" },
+    });
+    const content = screen.getByTestId("story-kf-content-0");
+    content.textContent = "`Keeper` looks up.";
+    fireEvent.input(content);
+    fireEvent.blur(content);
+    fireEvent.change(screen.getByTestId("story-kf-motion-0"), {
+      target: { value: "She turns toward the light." },
+    });
+    fireEvent.blur(screen.getByTestId("story-kf-motion-0"));
+    fireEvent.change(screen.getByTestId("story-kf-seconds-0"), {
+      target: { value: "3.5" },
+    });
+    fireEvent.change(screen.getByTestId("story-kf-image-model-0"), {
+      target: { value: "painter-alt" },
+    });
+    fireEvent.click(screen.getByTestId("story-kf-dialogue-0"));
+    fireEvent.change(screen.getByTestId("story-line-role-0"), {
+      target: { value: keeper.id },
+    });
+    fireEvent.change(screen.getByTestId("story-line-text-0"), {
+      target: { value: "We leave now." },
+    });
+    fireEvent.change(screen.getByTestId("story-line-tone-0"), {
+      target: { value: "quiet" },
+    });
+    fireEvent.click(screen.getByTestId("story-line-done"));
+    expect(currentStory().chapters[0]?.acts[0]?.keyframes[0]).toMatchObject({
+      title: "The last announcement",
+      shotSize: "close",
+      cameraMove: "pushIn",
+      angle: "low",
+      filmRole: "firstFrame",
+      motion: "She turns toward the light.",
+      durationMs: 3_500,
+      imageModel: "painter-alt",
+      dialogue: [
+        {
+          characterId: keeper.id,
+          speaker: "Keeper",
+          text: "We leave now.",
+          tone: "quiet",
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByTestId("story-kf-ref-remove-0-0"));
+    expect(
+      currentStory().chapters[0]?.acts[0]?.keyframes[0]?.references,
+    ).toEqual([]);
+    fireEvent.click(screen.getByTestId("story-kf-refs-default-0"));
+    expect(
+      currentStory().chapters[0]?.acts[0]?.keyframes[0]?.references,
+    ).toBeUndefined();
+    fireEvent.click(screen.getByTestId("story-kf-ref-0-0"));
+    fireEvent.change(screen.getByTestId("story-inspector-form"), {
+      target: { value: keeper.variants[0]!.id },
+    });
+    fireEvent.click(screen.getByTestId("story-inspector-close"));
+    expect(
+      currentStory().chapters[0]?.acts[0]?.keyframes[0]?.variantChoices,
+    ).toEqual({ [keeper.id]: keeper.variants[0]!.id });
+
+    fireEvent.click(
+      screen.getByTestId("story-kf-more-0").querySelector("summary")!,
+    );
+    fireEvent.click(screen.getByTestId("story-kf-slot-0-not-needed"));
+    expect(
+      currentStory().chapters[0]?.acts[0]?.keyframes[0]?.artNotNeeded,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByTestId("story-kf-more-0").querySelector("summary")!,
+    );
+    fireEvent.click(screen.getByTestId("story-kf-slot-0-need"));
+    fireEvent.click(screen.getByTestId("story-act-granularity-keyframe-0"));
+    fireEvent.change(
+      within(screen.getByTestId("story-act-model-0")).getByRole("combobox"),
+      { target: { value: "filmer" } },
+    );
+    expect(currentStory().chapters[0]?.acts[0]).toMatchObject({
+      shotGranularity: "keyframe",
+      videoModel: "filmer",
+    });
+
+    fireEvent.click(screen.getByTestId("story-kf-slot-0-again"));
+    fireEvent.change(screen.getByTestId("story-image-prompt-text"), {
+      target: { value: "Hand-written frame prompt" },
+    });
+    fireEvent.click(screen.getByTestId("story-image-prompt-save"));
+    expect(currentStory().imagePromptOverrides).toEqual({
+      [`keyframe:${chapter.id}:${act.id}:${shot.id}`]: {
+        prompt: "Hand-written frame prompt",
+        auto: expect.any(String),
+      },
+    });
+
+    fireEvent.click(screen.getByTestId("story-act-granularity-act-0"));
+    fireEvent.click(screen.getByTestId("story-act-video-go-0"));
+    fireEvent.change(screen.getByTestId("story-video-prompt-text-0"), {
+      target: { value: "Hand-written video prompt" },
+    });
+    fireEvent.click(screen.getByTestId("story-video-prompt-save"));
+    expect(currentStory().videoPromptOverrides).toEqual({
+      [`actVideo:${chapter.id}:${act.id}`]: {
+        prompt: "Hand-written video prompt",
+        auto: expect.any(String),
+      },
+    });
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes("/story/jobs"),
+      ),
+    ).toHaveLength(0);
   });
 });

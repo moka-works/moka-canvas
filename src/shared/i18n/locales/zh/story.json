@@ -776,6 +776,7 @@
     "foldAct": "折叠第 {{index}} 幕",
     "unfoldAct": "展开第 {{index}} 幕",
     "actTitle": "这一幕的名字",
+    "shotTitle": "镜头标题",
     "insertAct": "在此处加一幕",
     "newAct": "第 {{at}} 幕",
     "mergeActs": "合并上下两幕",
@@ -945,6 +946,7 @@
     "moveShotDown": "下移",
     "duplicateShot": "复制这一格",
     "addReference": "添加参考",
+    "useActReferences": "跟随本幕角色与场景",
     "reference": "参考图",
     "removeReference": "移除这条参考"
   },

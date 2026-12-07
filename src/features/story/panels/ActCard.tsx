@@ -142,6 +142,8 @@ export function ActCard({
   musicBusy,
   runs,
   onPlan,
+  planScope,
+  planDisabled = false,
 }: {
   story: StoryDocument;
   chapterId: string;
@@ -165,6 +167,10 @@ export function ActCard({
   busyLines: Map<string, PlaceBusy>;
   /** Asks the step to plan this act before, or again after, its shots. */
   onPlan: () => void;
+  /** The canvas's exact scope and model-call count for this one-act ask. */
+  planScope?: string;
+  /** Whether another board proposal or job currently owns the write. */
+  planDisabled?: boolean;
   /** Whether the act's clip was filmed from words that have since changed. */
   clipPromptDrifted: boolean;
   /** The shots whose pictures were drawn from words that have since changed. */
@@ -799,8 +805,9 @@ export function ActCard({
             </label>
             <button
               data-testid={`story-act-plan-go-${index}`}
+              disabled={planDisabled}
               onClick={onPlan}
-              title={t("story:storyboard.actPlanHint")}
+              title={planScope ?? t("story:storyboard.actPlanHint")}
               type="button"
             >
               {t(
@@ -809,6 +816,14 @@ export function ActCard({
                   : "story:storyboard.actPlanAgain",
               )}
             </button>
+            {planScope !== undefined && (
+              <span
+                className="story-hint"
+                data-testid={`story-act-plan-scope-${index}`}
+              >
+                {planScope}
+              </span>
+            )}
           </div>
           <textarea
             aria-label={t("story:storyboard.actPlan")}

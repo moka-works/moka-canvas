@@ -34,6 +34,7 @@ import { useProjectStore } from "../stores/projectStore";
 import { ScriptChapters } from "./ScriptChapters";
 import { ScriptOutlineProposal } from "./ScriptOutlineProposal";
 import { ScriptElements } from "./ScriptElements";
+import { ScriptStoryboard } from "./ScriptStoryboard";
 import {
   acceptCanvasOutlineProposal,
   dismissCanvasOutlineProposal,
@@ -140,7 +141,9 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
     state.moka?.stories?.find((held) => held.id === storyId),
   );
   const jobs = useStoryJobs(storyId);
-  const [area, setArea] = useState<"script" | "elements">("script");
+  const [area, setArea] = useState<"script" | "elements" | "storyboard">(
+    "script",
+  );
   const writing = kindJob(jobs, "outline");
   const jobError = useStoryJobStore((state) => state.error);
   const [wanted, setWanted] = useState(() =>
@@ -326,6 +329,16 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
           {t("editor:scriptPanel.elementsArea", {
             count: story.elements.length,
           })}
+        </button>
+        <button
+          aria-selected={area === "storyboard"}
+          className={`story-choice${area === "storyboard" ? " is-on" : ""}`}
+          data-testid="script-area-storyboard"
+          onClick={() => setArea("storyboard")}
+          role="tab"
+          type="button"
+        >
+          {t("editor:scriptPanel.storyboardArea")}
         </button>
       </div>
       <div hidden={area !== "script"} data-testid="script-area-body">
@@ -624,6 +637,12 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
       </div>
       <div hidden={area !== "elements"} data-testid="script-elements-area-body">
         <ScriptElements story={story} />
+      </div>
+      <div
+        hidden={area !== "storyboard"}
+        data-testid="script-storyboard-area-body"
+      >
+        <ScriptStoryboard jobs={jobs} story={story} />
       </div>
     </section>
   );

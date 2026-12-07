@@ -132,6 +132,14 @@ function hasOutlineAnswer(record: StoryJobRecord): boolean {
   );
 }
 
+/** Whether a completed act plan or board belongs to the canvas's diff review. */
+function hasBoardAnswer(record: StoryJobRecord): boolean {
+  return (
+    (record.kind === "actPlan" || record.kind === "storyboard") &&
+    record.items.some((item) => item.status === "succeeded")
+  );
+}
+
 /**
  * The batches a look leaves in the room's hands.
  *
@@ -353,10 +361,15 @@ interface StoryJobState {
   ignored: string[];
   /** How outline answers are consumed by the page watching this story. */
   outlineMode: "apply" | "preview";
+  /** How act plans and storyboard answers are consumed by the watching page. */
+  boardMode: "apply" | "preview";
   /** Lists the story's batches and reads in whatever has come back. */
   load: (
     storyId: string | null,
-    options?: { outline?: "apply" | "preview" },
+    options?: {
+      outline?: "apply" | "preview";
+      board?: "apply" | "preview";
+    },
   ) => Promise<void>;
   start: (
     storyId: string,
@@ -609,7 +622,8 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
         (item) => item.status === "succeeded" && !known.pieces.has(item.id),
       );
       const previewed =
-        get().outlineMode === "preview" && hasOutlineAnswer(record);
+        (get().outlineMode === "preview" && hasOutlineAnswer(record)) ||
+        (get().boardMode === "preview" && hasBoardAnswer(record));
       // A readable answer belongs to the canvas until its diff is accepted or
       // dismissed. A later poll must not mark it read merely because its pieces
       // were already inspected by the first one.
@@ -671,11 +685,14 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
         if (fresh.length > 0) {
           const previewOutline =
             get().outlineMode === "preview" && hasOutlineAnswer(record);
+          const previewBoard =
+            get().boardMode === "preview" && hasBoardAnswer(record);
           const report = applyJobResults(
             { ...record, items: fresh },
             {
               holdDescriptionKeys: heldDescriptionKeys(get().jobs, record),
               previewOutline,
+              previewBoard,
             },
           );
           heldForPreview = (report.previewed ?? 0) > 0;
@@ -923,6 +940,7 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
     jobs: [],
     elementRun: null,
     outlineMode: "apply",
+    boardMode: "apply",
     starting: false,
     error: null,
     applying: [],
@@ -930,7 +948,10 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
     ignored: [],
 
     async load(storyId, options) {
-      set({ outlineMode: options?.outline ?? "apply" });
+      set({
+        outlineMode: options?.outline ?? "apply",
+        boardMode: options?.board ?? "apply",
+      });
       if (storyId === null) {
         get().reset();
         return;
@@ -1210,6 +1231,7 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
         jobs: [],
         elementRun: null,
         outlineMode: "apply",
+        boardMode: "apply",
         starting: false,
         error: null,
         applying: [],

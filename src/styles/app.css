@@ -3086,6 +3086,64 @@ body.is-dragging-panel {
   padding: 0;
 }
 
+.script-storyboard,
+.script-board-preview,
+.script-board-field-diff,
+.script-board-field-diff dd,
+.script-board-shot-diff {
+  display: grid;
+  gap: 10px;
+}
+
+.script-board-acts,
+.script-board-acts > li,
+.script-board-acts .story-act {
+  min-width: 0;
+}
+
+.script-board-acts .story-act-head,
+.script-board-acts .story-act-film,
+.script-board-acts .story-act-film-side,
+.script-board-acts .story-refs-row {
+  flex-wrap: wrap;
+}
+
+.script-board-acts .story-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.script-board-field-diff {
+  margin: 0;
+}
+
+.script-board-field-diff dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.script-board-field-diff dd {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  margin: 0;
+}
+
+.script-board-field-diff pre {
+  background: var(--canvas);
+  border-radius: var(--radius-sm);
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.script-board-shot-diff {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+}
+
 .inspector-row {
   display: flex;
   flex-wrap: wrap;
@@ -11429,6 +11487,12 @@ button > .story-spin {
 
 .story-kf-attr-control > .story-kf-seconds {
   min-width: 72px;
+}
+
+.story-kf-title {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
 }
 
 /* The frame's own picture model stands in the same rail as the framing fields:

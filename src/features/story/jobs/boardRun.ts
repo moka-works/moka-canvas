@@ -117,20 +117,40 @@ function fallbackDrafts(chapter: StoryChapter): ActDraft[] {
   ];
 }
 
+/** The deterministic drafts a last answer leaves, before anything is written. */
+function fallbackDraftsFor(
+  chapter: StoryChapter,
+  reading: BoardReading,
+): ActDraft[] {
+  // A planned chapter's acts are the one thing the fallback may not lose, so
+  // its plan is what the last board is written from.
+  const planned = chapterActPlan(chapter) !== undefined;
+  return !planned && reading.drafts !== undefined && reading.drafts.length > 0
+    ? reading.drafts
+    : fallbackDrafts(chapter);
+}
+
 /** The board a last answer leaves: itself when it can be read, else one shot. */
 function fallbackCommands(
   story: StoryDocument,
   chapter: StoryChapter,
   reading: BoardReading,
 ) {
-  // A planned chapter's acts are the one thing the fallback may not lose, so
-  // its plan is what the last board is written from.
-  const planned = chapterActPlan(chapter) !== undefined;
-  const drafts =
-    !planned && reading.drafts !== undefined && reading.drafts.length > 0
-      ? reading.drafts
-      : fallbackDrafts(chapter);
-  return boardCommands(story, chapter.id, drafts);
+  return boardCommands(story, chapter.id, fallbackDraftsFor(chapter, reading));
+}
+
+/** A deterministic board held for the canvas instead of written immediately. */
+export interface BoardFallback {
+  chapterId: string;
+  drafts: ActDraft[];
+  notes: string[];
+  jobIds: string[];
+}
+
+export interface BoardRunResult {
+  asked: boolean;
+  /** Present only when a previewing canvas reached the deterministic fallback. */
+  fallbacks?: BoardFallback[];
 }
 
 /**
@@ -143,10 +163,11 @@ function fallbackCommands(
 export async function runBoards(
   storyId: string,
   chapterIds: string[],
-): Promise<{ asked: boolean }> {
+): Promise<BoardRunResult> {
   const story = liveStory(storyId);
   if (story === undefined) return { asked: false };
   let asked = false;
+  const jobIds = new Map<string, string[]>();
   let pending = new Map<string, StoryJobItemDraft>();
   for (const item of planStoryboard(story, chapterIds)) {
     const chapterId =
@@ -172,6 +193,11 @@ export async function runBoards(
         .start(storyId, "storyboard", wave.items, wave.model);
       if (record === null) return { asked };
       asked = true;
+      for (const item of wave.items) {
+        if (item.target.kind !== "storyboard") continue;
+        const key = item.target.chapterId;
+        jobIds.set(key, [...(jobIds.get(key) ?? []), record.id]);
+      }
       // The batch cannot be looked up any more — the project moved on, or the
       // record was let go. There is nothing left to repair.
       const settled = await waitForJob(record.id).catch(() => null);
@@ -234,6 +260,20 @@ export async function runBoards(
 
   const now = liveStory(storyId);
   if (now === undefined) return { asked };
+  if (useStoryJobStore.getState().boardMode === "preview") {
+    const fallbacks: BoardFallback[] = [];
+    for (const [chapterId, { reading, check }] of lastFailures) {
+      const chapter = now.chapters.find((held) => held.id === chapterId);
+      if (chapter === undefined) continue;
+      fallbacks.push({
+        chapterId,
+        drafts: fallbackDraftsFor(chapter, reading),
+        notes: [...check.errors, ...check.warnings],
+        jobIds: jobIds.get(chapterId) ?? [],
+      });
+    }
+    return { asked, fallbacks };
+  }
   let written = 0;
   for (const [chapterId, { reading }] of lastFailures) {
     const chapter = now.chapters.find((held) => held.id === chapterId);

@@ -78,6 +78,8 @@ export interface ApplyContext {
   holdDescriptionKeys?: Set<string>;
   /** Reads and repairs an outline without writing it; the canvas previews it. */
   previewOutline?: boolean;
+  /** Holds act plans and boards for the canvas's reviewed, single-step write. */
+  previewBoard?: boolean;
 }
 
 /** One answer that was succeeded but could not be read into the story. */
@@ -1053,6 +1055,15 @@ export function applyJobResults(
   }
 
   const report: ApplyReport = { applied: 0, skipped: 0, notes: [] };
+  if (
+    context?.previewBoard === true &&
+    (record.kind === "actPlan" || record.kind === "storyboard")
+  ) {
+    report.previewed = record.items.filter(
+      (item) => item.status === "succeeded",
+    ).length;
+    return report;
+  }
   // A batch's chapters are one table, so they are read as one before anything
   // is written: `outlineCommands` reads every piece that answered and returns
   // the single command the table is written with.
