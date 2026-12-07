@@ -227,6 +227,13 @@ describe("the canvas tree", () => {
       .moka?.canvas.find((canvas) => canvas.name === "Night Train");
     const script = created?.nodes[0];
     expect(created?.storyId).toBeTruthy();
+    // A short drama reads differently from an ordinary board in the tree.
+    const glyphOf = (name: string) =>
+      [...document.querySelectorAll(".tree-row")]
+        .find((row) => row.textContent?.includes(name))
+        ?.querySelector(".tree-glyph")?.textContent;
+    expect(glyphOf("Night Train")).toBe("◆");
+    expect(glyphOf("Canvas 1")).toBe("□");
     expect(script?.kind).toBe("script");
     expect(useProjectStore.getState().activeCanvasId).toBe(created?.id);
     expect(useEditorStore.getState().selection.nodeIds).toEqual([script?.id]);

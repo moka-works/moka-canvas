@@ -47,6 +47,10 @@ import { NewShortDramaDialog } from "../components/NewShortDramaDialog";
 import { FormatDropsDialog } from "../launcher/FormatDropsDialog";
 import { useAppStore } from "../stores/appStore";
 import { useEditorStore } from "../stores/editorStore";
+
+/** The marks a board leads with: one for a board, one for a short drama. */
+const CANVAS_GLYPH = "□";
+const SHORT_DRAMA_GLYPH = "◆";
 import { useProjectStore } from "../stores/projectStore";
 import { canvasAssetsByKind, canvasNodesUsing, shelfOf } from "./canvasAssets";
 import { SHELF_GLYPHS, SHELF_KINDS } from "./shelfFilter";
@@ -371,7 +375,9 @@ function Branch({
               caret
               count={canvas.nodes.length}
               drag={{ kind: "canvas", id: canvas.id }}
-              glyph="□"
+              glyph={
+                canvas.storyId === undefined ? CANVAS_GLYPH : SHORT_DRAMA_GLYPH
+              }
               label={canvas.name}
               maxLength={MAX_CANVAS_NAME_LENGTH}
               onClick={() => openCanvas(canvas.id)}
