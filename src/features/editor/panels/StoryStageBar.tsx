@@ -12,6 +12,7 @@ import {
 } from "../interactions/batchPlan";
 import { useAssemblyStore } from "../interactions/canvasAssembly";
 import { requestStoryProjection } from "../interactions/storyProjection";
+import { warningText } from "../warningText";
 import { projectVoice } from "../interactions/voiceProjection";
 import {
   actVoiceScope,
@@ -128,7 +129,7 @@ function PreviewDetails({
             {plan.markDraft.map(({ id, reason }) => (
               <li key={`draft:${id}`}>
                 <strong>{t("editor:production.diffDraft")}</strong>{" "}
-                <code>{id}</code> — {reason}
+                <code>{id}</code> — {warningText(reason)}
               </li>
             ))}
             {plan.deleteEdges.map((id) => (
@@ -141,7 +142,7 @@ function PreviewDetails({
           {warnings.length > 0 && (
             <details className="production-diff-warnings" open>
               <summary>{t("editor:production.warnings")}</summary>
-              <pre>{warnings.join("\n")}</pre>
+              <pre>{warnings.map(warningText).join("\n")}</pre>
             </details>
           )}
           <div className="dialog-actions">

@@ -14,6 +14,7 @@ import { i18n } from "../../../shared/i18n";
 import { useAppStore } from "../stores/appStore";
 import { saveTrouble, useProjectStore } from "../stores/projectStore";
 import { useStoryProductionStore } from "../stores/storyProductionStore";
+import { warningText } from "../warningText";
 import { fitViewAction } from "./actions";
 import { openCanvas } from "./canvasTree";
 
@@ -112,7 +113,9 @@ async function commitPreview(
           "info",
           i18n.t("editor:menu.projectionCurrent"),
           undefined,
-          preview.warnings.length > 0 ? preview.warnings.join("\n") : undefined,
+          preview.warnings.length > 0
+            ? preview.warnings.map(warningText).join("\n")
+            : undefined,
         );
     }
     return { ok: true, changed: false };
@@ -150,7 +153,9 @@ async function commitPreview(
             : "editor:menu.projectionCurrent",
         ),
         undefined,
-        response.warnings.length > 0 ? response.warnings.join("\n") : undefined,
+        response.warnings.length > 0
+          ? response.warnings.map(warningText).join("\n")
+          : undefined,
       );
   }
   return { ok: true, changed };

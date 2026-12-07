@@ -13,6 +13,7 @@ import {
   type WorkflowNode,
 } from "../../../shared/domain";
 import { i18n } from "../../../shared/i18n";
+import { warningText } from "../warningText";
 import { useAppStore } from "../stores/appStore";
 import { saveTrouble, useProjectStore } from "../stores/projectStore";
 import { chooseResult } from "./actions";
@@ -181,7 +182,9 @@ export async function adoptStoryNodes(
           empty ? "editor:menu.alreadyInStory" : "editor:menu.adoptedIntoStory",
         ),
         undefined,
-        response.warnings.length > 0 ? response.warnings.join("\n") : undefined,
+        response.warnings.length > 0
+          ? response.warnings.map(warningText).join("\n")
+          : undefined,
       );
     return true;
   } catch (error) {
@@ -276,7 +279,9 @@ export async function guardedAdopt(
           empty ? "editor:menu.alreadyInStory" : "editor:menu.adoptedIntoStory",
         ),
         undefined,
-        response.warnings.length > 0 ? response.warnings.join("\n") : undefined,
+        response.warnings.length > 0
+          ? response.warnings.map(warningText).join("\n")
+          : undefined,
       );
     return {
       outcome: empty ? "alreadyCurrent" : "adopted",

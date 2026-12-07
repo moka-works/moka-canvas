@@ -19,6 +19,7 @@ import {
   type SegmentWindow,
 } from "../interactions/segmentRepaint";
 import { segmentCapableModels } from "../modelCapabilities";
+import { warningText } from "../warningText";
 import { useModelStore } from "../../settings/modelStore";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
@@ -552,7 +553,7 @@ export function SegmentRepaintDialog() {
                 </p>
                 <ul className="segment-warnings">
                   {report.warnings.map((warning, at) => (
-                    <li key={`${at}:${warning}`}>{warning}</li>
+                    <li key={`${at}:${warning}`}>{warningText(warning)}</li>
                   ))}
                 </ul>
               </div>
