@@ -60,6 +60,7 @@ import { i18n } from "../../../shared/i18n";
 import { openDirector } from "../../director/stores/directorStore";
 import { useAppStore } from "../stores/appStore";
 import {
+  pointerWorldNow,
   useEditorStore,
   type PortRef,
   type Selection,
@@ -448,9 +449,7 @@ function pasteFragment(fragment: CanvasFragment, anchor: Point) {
 
 /** Paste at a world point, falling back to the view center, then cascade. */
 export async function pasteAt(at?: Point): Promise<void> {
-  const anchor = at ??
-    useEditorStore.getState().pointerWorld ??
-    viewCenterWorld() ?? { x: 0, y: 0 };
+  const anchor = at ?? pointerWorldNow() ?? viewCenterWorld() ?? { x: 0, y: 0 };
 
   const fragment = readMemoryFragment();
   if (fragment) {
@@ -485,9 +484,7 @@ export async function pasteClipboard(
 ): Promise<void> {
   const data = event.clipboardData;
   if (!data) return;
-  const anchor = at ??
-    useEditorStore.getState().pointerWorld ??
-    viewCenterWorld() ?? { x: 0, y: 0 };
+  const anchor = at ?? pointerWorldNow() ?? viewCenterWorld() ?? { x: 0, y: 0 };
 
   const files = [...data.files];
   if (files.length > 0) {

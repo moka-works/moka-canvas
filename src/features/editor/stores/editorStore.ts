@@ -275,6 +275,8 @@ interface EditorState {
   clearSelection: () => void;
   setHoveredNode: (nodeId: NodeId | null) => void;
   setHoveredPort: (port: PortRef | null) => void;
+  /** Both halves of a hover in one write: one wake-up rather than two. */
+  setHover: (nodeId: NodeId | null, port: PortRef | null) => void;
   setGesture: (gesture: ActiveGesture) => void;
   setPointerWorld: (point: Point | null) => void;
   setLeftPanelTab: (tab: LeftPanelTab) => void;
@@ -349,6 +351,30 @@ interface EditorState {
 
 export const EMPTY_SELECTION: Selection = { nodeIds: [], edgeIds: [] };
 
+function samePort(one: PortRef | null, other: PortRef | null): boolean {
+  if (one === other) return true;
+  if (one === null || other === null) return false;
+  return one.nodeId === other.nodeId && one.portId === other.portId;
+}
+
+/**
+ * Where the pointer is in the world, kept outside the store.
+ *
+ * It changes on every move and nothing that draws reads it — a paste asks for
+ * it once — so writing it into the store would wake every subscriber of the
+ * editor, and the scene is rebuilt from those. It is remembered here instead
+ * and read through `pointerWorldNow`.
+ */
+let livePointerWorld: Point | null = null;
+
+export function trackPointerWorld(point: Point | null): void {
+  livePointerWorld = point;
+}
+
+export function pointerWorldNow(): Point | null {
+  return livePointerWorld ?? useEditorStore.getState().pointerWorld;
+}
+
 export const useEditorStore = create<EditorState>()((set) => ({
   tool: "select",
   temporaryTool: null,
@@ -404,10 +430,25 @@ export const useEditorStore = create<EditorState>()((set) => ({
     }),
   clearSelection: () =>
     set({ selection: EMPTY_SELECTION, inspectedAssetId: null }),
-  setHoveredNode: (nodeId) => set({ hoveredNodeId: nodeId }),
-  setHoveredPort: (port) => set({ hoveredPort: port }),
+  setHoveredNode: (nodeId) =>
+    set((state) =>
+      state.hoveredNodeId === nodeId ? state : { hoveredNodeId: nodeId },
+    ),
+  setHoveredPort: (port) =>
+    set((state) =>
+      samePort(state.hoveredPort, port) ? state : { hoveredPort: port },
+    ),
+  setHover: (nodeId, port) =>
+    set((state) =>
+      state.hoveredNodeId === nodeId && samePort(state.hoveredPort, port)
+        ? state
+        : { hoveredNodeId: nodeId, hoveredPort: port },
+    ),
   setGesture: (gesture) => set({ gesture }),
-  setPointerWorld: (point) => set({ pointerWorld: point }),
+  setPointerWorld: (point) =>
+    set((state) =>
+      state.pointerWorld === point ? state : { pointerWorld: point },
+    ),
   setLeftPanelTab: (tab) => set({ leftPanelTab: tab }),
   setAssetKind: (kind) => set({ assetKind: kind }),
   showAssetOnShelf: (assetId, kind, canvasId) => {

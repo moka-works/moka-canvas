@@ -20,7 +20,11 @@ import {
 } from "../interactions/actions";
 import { openScriptNode } from "../interactions/script";
 import { useAppearance } from "../stores/appearance";
-import { useEditorStore, type ContextMenuTarget } from "../stores/editorStore";
+import {
+  trackPointerWorld,
+  useEditorStore,
+  type ContextMenuTarget,
+} from "../stores/editorStore";
 import { openDirector } from "../../director/stores/directorStore";
 import { useProjectStore } from "../stores/projectStore";
 import { nodeRunViews, useRunStore } from "../stores/runStore";
@@ -148,11 +152,9 @@ function createCallbacks(host: () => HTMLElement | null): ControllerCallbacks {
       editor.openContextMenu({ x: client.x, y: client.y, target: menuTarget });
     },
     onHover: (nodeId, port) => {
-      const editor = useEditorStore.getState();
-      editor.setHoveredNode(nodeId);
-      editor.setHoveredPort(port);
+      useEditorStore.getState().setHover(nodeId, port);
     },
-    onPointerWorld: (point) => useEditorStore.getState().setPointerWorld(point),
+    onPointerWorld: (point) => trackPointerWorld(point),
     onGestureChange: (gesture) => useEditorStore.getState().setGesture(gesture),
     checkConnection: (source, target) => checkConnection(source, target),
     wantPan: () => {
@@ -283,7 +285,21 @@ export function CanvasSurface() {
       // hand that clicks again; the words may wait for the end of their frame.
       const words = coalescing(RUN_REDRAW_MS, push);
       const unsubscribeProject = useProjectStore.subscribe(push);
-      const unsubscribeEditor = useEditorStore.subscribe(push);
+      // Only what the scene is drawn from wakes a rebuild. A pointer move
+      // writes three things the scene never reads — the world position, the
+      // menus, the panels — and rebuilding several hundred cards for each of
+      // them is what makes a big board feel frozen under the hand.
+      const unsubscribeEditor = useEditorStore.subscribe((state, previous) => {
+        if (
+          state.camera === previous.camera &&
+          state.selection === previous.selection &&
+          state.hoveredNodeId === previous.hoveredNodeId &&
+          state.inputPick === previous.inputPick
+        ) {
+          return;
+        }
+        push();
+      });
       const unsubscribeRuns = useRunStore.subscribe(words.fire);
       const unsubscribeAppearance = useAppearance.subscribe(push);
       const unsubscribeModels = useModelStore.subscribe(push);
