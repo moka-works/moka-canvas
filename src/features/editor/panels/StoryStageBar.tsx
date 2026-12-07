@@ -267,7 +267,6 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
             const stage = derived.stages[id];
             return (
               <span className="production-stage-item" key={id}>
-                {index > 0 && <span aria-hidden="true">→</span>}
                 <button
                   aria-pressed={view.stage === id}
                   className={view.stage === id ? "is-active" : undefined}
@@ -285,6 +284,7 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
                     })}
                   </small>
                 </button>
+                {index < STAGES.length - 1 && <span aria-hidden="true">→</span>}
               </span>
             );
           })}

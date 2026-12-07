@@ -15087,12 +15087,17 @@ button > .story-spin {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1220px) {
+  /* The board strip stays beside the project it belongs to — the active tab
+     and the count of boards read as one line — and the actions take a row of
+     their own under both, rather than squeezing the strip or splitting it
+     from the name. The two-row band starts where the strip stops fitting the
+     tab, the count and the director's door on one line beside the actions. */
   .editor-topbar {
     grid-template-areas:
-      "identity actions"
-      "center center";
-    grid-template-columns: minmax(0, 1fr) auto;
+      "identity center"
+      "actions actions";
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .editor-topbar-identity {
