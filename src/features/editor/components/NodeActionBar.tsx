@@ -7,9 +7,11 @@ import {
   buildResourceIndex,
   type MediaState,
 } from "../canvas/mediaCards";
+import { isCapturedFrame } from "../interactions/frameCapture";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
 import { TOOL_LABELS, useToolPrefs, type BarEntry } from "../stores/toolPrefs";
+import { CaptureFrameButtons, NextFirstFrameButton } from "./FrameActions";
 
 /** Gap left between the bar and the node, and between it and a canvas edge. */
 const GAP = 6;
@@ -53,6 +55,10 @@ const BROKEN: Record<Exclude<MediaState, "ready">, string> = {
  * Which tools it offers is the reader's to choose and is kept on this machine
  * rather than in the document, so a bar somebody has tidied stays tidied without
  * the tidying travelling to whoever opens the project next.
+ *
+ * A video card is offered the three frames that can be taken out of its film
+ * instead, and a picture taken out of a film is offered the one thing a frame
+ * is for: starting the next shot.
  */
 export function NodeActionBar() {
   const { t } = useTranslation();
@@ -84,7 +90,7 @@ export function NodeActionBar() {
   const node =
     selected.length === 1 && canvas ? findNode(canvas, selected[0]) : null;
 
-  if (!node || !canvas || !indexes || node.kind !== "image") return null;
+  if (!node || !canvas || !indexes) return null;
   // A bar that travels with a node being moved is a bar under the pointer, and
   // the press that ends the move would land on a tool.
   if (gesture.kind === "draggingNodes" || gesture.kind === "resizingNode") {
@@ -95,7 +101,12 @@ export function NodeActionBar() {
   const entry = assetId ? indexes.assets.get(assetId) : undefined;
   if (!assetId || !entry) return null;
   const mime = entry.mime ?? entry.probe?.mime ?? "";
-  if (!mime.startsWith("image/")) return null;
+  const isVideo = node.kind === "video" && mime.startsWith("video/");
+  if (!isVideo && (node.kind !== "image" || !mime.startsWith("image/"))) {
+    return null;
+  }
+  // A picture nothing was taken out of a film has no film to continue from.
+  const captured = !isVideo && isCapturedFrame(entry, indexes.assets);
 
   // The camera is read for its own sake as much as for the zoom: it is what
   // re-renders the bar as the view moves, since worldToClient answers from the
@@ -127,17 +138,24 @@ export function NodeActionBar() {
     >
       {broken ? (
         <span className="node-bar-blocked">{t(BROKEN[broken])}</span>
+      ) : isVideo ? (
+        <CaptureFrameButtons canvasId={canvas.id} nodeId={node.id} />
       ) : (
-        shown.map((tool) => (
-          <button
-            key={tool}
-            onClick={() => ask(tool)}
-            title={t(TOOL_HINTS[tool])}
-            type="button"
-          >
-            {t(TOOL_LABELS[tool])}
-          </button>
-        ))
+        <>
+          {shown.map((tool) => (
+            <button
+              key={tool}
+              onClick={() => ask(tool)}
+              title={t(TOOL_HINTS[tool])}
+              type="button"
+            >
+              {t(TOOL_LABELS[tool])}
+            </button>
+          ))}
+          {captured && (
+            <NextFirstFrameButton assetId={assetId} nodeId={node.id} />
+          )}
+        </>
       )}
     </div>
   );

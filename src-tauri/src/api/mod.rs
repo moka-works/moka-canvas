@@ -346,6 +346,12 @@ pub fn router() -> axum::Router<ApiState> {
             "/api/v1/projects/current/assets/{id}/frame",
             get(routes::stream_asset_frame),
         )
+        // A picture cut out of a film at a place a reader chose, filed on the
+        // shelf as an image of the project rather than served and forgotten.
+        .route(
+            "/api/v1/projects/current/assets/{id}/capture",
+            post(routes::capture_asset_frame),
+        )
         // A low-bitrate copy for the preview, made on request; the file
         // itself answers where no proxy has been made.
         .route(

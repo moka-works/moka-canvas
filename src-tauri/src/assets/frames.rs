@@ -48,6 +48,41 @@ impl FrameEdge {
     }
 }
 
+/// Which picture of a film: one of its ends, or a moment inside it.
+///
+/// The ends keep the names and the cache files they always had, so a preview
+/// that asks for one of them is answered from the pictures a project already
+/// keeps. A moment is its own picture, keyed by the moment itself, and a film
+/// cut at one moment is not cut again for the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameAt {
+    Edge(FrameEdge),
+    /// Milliseconds from the start of the film.
+    Ms(i64),
+}
+
+impl FrameAt {
+    /// What the picture is called and cached under.
+    pub fn tag(self) -> String {
+        match self {
+            Self::Edge(edge) => edge.as_str().to_string(),
+            Self::Ms(ms) => format!("{ms}ms"),
+        }
+    }
+}
+
+/// The head of the digest an entry was filed with, which is what keeps one
+/// file's pictures apart from another's under the same id. An entry carrying
+/// none still gets a name of the same shape.
+fn digest_key(entry: &ResourceEntry) -> &str {
+    entry
+        .sha256
+        .as_deref()
+        .and_then(|sha| sha.get(..8))
+        .filter(|key| key.len() == 8)
+        .unwrap_or("00000000")
+}
+
 /// Taking pictures out of films, with the renderer the deployment resolved.
 #[derive(Debug, Clone)]
 pub struct Frames {
@@ -70,13 +105,20 @@ impl Frames {
 
     /// Where one end of one video lives, as the entry it was taken from.
     fn cached_path(root: &Path, entry: &ResourceEntry, edge: FrameEdge) -> PathBuf {
-        let key = entry
-            .sha256
-            .as_deref()
-            .and_then(|sha| sha.get(..8))
-            .filter(|key| key.len() == 8)
-            .unwrap_or("00000000");
-        Self::folder(root, &entry.id).join(format!("{key}-{}.png", edge.as_str()))
+        Self::folder(root, &entry.id).join(format!("{}-{}.png", digest_key(entry), edge.as_str()))
+    }
+
+    /// Where one picture of one video lives, as the entry it was taken from.
+    ///
+    /// The digest leads the name, so a file replaced under the same id takes
+    /// its pictures again rather than serving the ones the old file left.
+    fn cached_path_at(root: &Path, entry: &ResourceEntry, at: FrameAt) -> PathBuf {
+        match at {
+            FrameAt::Edge(edge) => Self::cached_path(root, entry, edge),
+            FrameAt::Ms(ms) => {
+                Self::folder(root, &entry.id).join(format!("{}-{ms}ms.png", digest_key(entry)))
+            }
+        }
     }
 
     /// The picture of one end, made now if it is not there yet.
@@ -87,9 +129,36 @@ impl Frames {
         source: &Path,
         edge: FrameEdge,
     ) -> Result<PathBuf, ProjectError> {
-        let target = Self::cached_path(root, entry, edge);
+        self.ensure_at(root, entry, source, FrameAt::Edge(edge))
+            .await
+    }
+
+    /// The picture at one place in a film, made now if it is not there yet.
+    ///
+    /// A moment is placed with an input seek, which is the same seek the last
+    /// frame is cut with; the caller is the one that knows what the film's
+    /// length allows, so a moment outside it is refused before it gets here.
+    pub async fn ensure_at(
+        &self,
+        root: &Path,
+        entry: &ResourceEntry,
+        source: &Path,
+        at: FrameAt,
+    ) -> Result<PathBuf, ProjectError> {
+        let target = Self::cached_path_at(root, entry, at);
         if target.is_file() {
             return Ok(target);
+        }
+        if let FrameAt::Ms(ms) = at {
+            if ms < 0 {
+                // A negative seek is not a moment before the start to ffmpeg:
+                // it is a moment counted back from the end, which would cut a
+                // different picture than the one that was asked for.
+                return Err(ProjectError::domain(
+                    "FRAME_OUT_OF_RANGE",
+                    format!("{ms} ms is before the start of \"{}\"", entry.name),
+                ));
+            }
         }
         let program = self.program.as_deref().ok_or_else(|| {
             ProjectError::domain(
@@ -112,23 +181,29 @@ impl Frames {
             .arg("-hide_banner")
             .arg("-loglevel")
             .arg("error");
-        if edge == FrameEdge::Last {
-            // The end of a film is reached from a little before it: seeking to
-            // the exact duration lands past the last frame in most muxers.
-            match entry
-                .probe
-                .as_ref()
-                .and_then(|probe| probe.duration_ms)
-                .filter(|ms| *ms > 150)
-            {
-                Some(ms) => {
-                    command
-                        .arg("-ss")
-                        .arg(format!("{:.3}", (ms - 100) as f64 / 1000.0));
+        match at {
+            FrameAt::Edge(FrameEdge::First) => {}
+            FrameAt::Edge(FrameEdge::Last) => {
+                // The end of a film is reached from a little before it: seeking to
+                // the exact duration lands past the last frame in most muxers.
+                match entry
+                    .probe
+                    .as_ref()
+                    .and_then(|probe| probe.duration_ms)
+                    .filter(|ms| *ms > 150)
+                {
+                    Some(ms) => {
+                        command
+                            .arg("-ss")
+                            .arg(format!("{:.3}", (ms - 100) as f64 / 1000.0));
+                    }
+                    None => {
+                        command.arg("-sseof").arg("-0.15");
+                    }
                 }
-                None => {
-                    command.arg("-sseof").arg("-0.15");
-                }
+            }
+            FrameAt::Ms(ms) => {
+                command.arg("-ss").arg(format!("{:.3}", ms as f64 / 1000.0));
             }
         }
         command
@@ -158,7 +233,7 @@ impl Frames {
                     "FRAME_EXTRACTION_FAILED",
                     format!(
                         "ffmpeg did not cut the {} frame out of \"{}\" within {} seconds",
-                        edge.as_str(),
+                        at.tag(),
                         entry.name,
                         FRAME_TIMEOUT.as_secs()
                     ),
@@ -180,7 +255,7 @@ impl Frames {
                 "FRAME_EXTRACTION_FAILED",
                 format!(
                     "ffmpeg could not cut the {} frame out of \"{}\": {}",
-                    edge.as_str(),
+                    at.tag(),
                     entry.name,
                     crate::clip::runner::tail_message(
                         said.trim(),
@@ -308,23 +383,41 @@ pub fn prune(root: &Path, moka: &MokaFile) {
             .and_then(|sha| sha.get(..8))
             .filter(|key| key.len() == 8)
             .unwrap_or("00000000");
-        let expected = [format!("{key}-first.png"), format!("{key}-last.png")];
         let Ok(files) = std::fs::read_dir(entry.path()) else {
             continue;
         };
         for file in files.flatten() {
             let name = file.file_name();
             let Some(name) = name.to_str() else { continue };
-            if !expected.iter().any(|held| held == name) {
+            if !held_picture(name, key) {
                 let _ = std::fs::remove_file(file.path());
             }
         }
     }
 }
 
+/// Whether a file in a video's folder is a picture the project may still ask
+/// for: one of the two ends, or a moment cut out of the file the entry holds
+/// now. Anything else — a scratch file, or a picture of a file the entry no
+/// longer holds — is what an open collects.
+fn held_picture(name: &str, key: &str) -> bool {
+    let Some(tail) = name
+        .strip_prefix(&format!("{key}-"))
+        .and_then(|tail| tail.strip_suffix(".png"))
+    else {
+        return false;
+    };
+    match tail {
+        "first" | "last" => true,
+        moment => moment
+            .strip_suffix("ms")
+            .is_some_and(|ms| !ms.is_empty() && ms.bytes().all(|byte| byte.is_ascii_digit())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{prune, FrameEdge, Frames};
+    use super::{prune, FrameAt, FrameEdge, Frames};
     use crate::domain::{MokaFile, ProjectMetadata, ResourceEntry, ResourceRegistry};
     use std::path::Path;
 
@@ -396,6 +489,32 @@ mod tests {
     }
 
     #[test]
+    fn a_moment_gets_a_picture_of_its_own_beside_the_two_ends() {
+        let root = Path::new("/tmp/project");
+        let subject = entry("a1", Some("0123456789abcdef"));
+        let moment = Frames::cached_path_at(root, &subject, FrameAt::Ms(1234));
+        assert!(
+            moment.ends_with("cache/frames/a1/01234567-1234ms.png"),
+            "{moment:?}"
+        );
+        // The same moment is the same file, and another moment is another one:
+        // a film cut at one place is not cut again for the next.
+        assert_eq!(
+            moment,
+            Frames::cached_path_at(root, &subject, FrameAt::Ms(1234))
+        );
+        assert_ne!(
+            moment,
+            Frames::cached_path_at(root, &subject, FrameAt::Ms(1235))
+        );
+        // Neither is an end of the film.
+        assert_ne!(
+            moment,
+            Frames::cached_path(root, &subject, FrameEdge::First)
+        );
+    }
+
+    #[test]
     fn forgetting_a_video_takes_its_pictures_with_it() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
@@ -427,5 +546,26 @@ mod tests {
         assert!(dir.join("kept").join("01234567-last.png").is_file());
         assert!(!dir.join("kept").join("deadbeef-first.png").exists());
         assert!(!dir.join("gone").exists());
+    }
+
+    #[test]
+    fn an_open_keeps_the_moments_cut_out_of_the_file_still_held() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let dir = root.join("cache").join("frames").join("kept");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("01234567-1234ms.png"), b"frame").unwrap();
+        // A moment of the file the entry no longer holds, and a name that is
+        // no moment at all, are both pictures nothing will ask for again.
+        std::fs::write(dir.join("deadbeef-1234ms.png"), b"old").unwrap();
+        std::fs::write(dir.join("01234567-halfway.png"), b"never was").unwrap();
+        std::fs::write(dir.join("01234567--5ms.png"), b"never was").unwrap();
+
+        prune(root, &moka_holding(&["kept"]));
+
+        assert!(dir.join("01234567-1234ms.png").is_file());
+        assert!(!dir.join("deadbeef-1234ms.png").exists());
+        assert!(!dir.join("01234567-halfway.png").exists());
+        assert!(!dir.join("01234567--5ms.png").exists());
     }
 }

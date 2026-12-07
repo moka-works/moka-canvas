@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LOW_DETAIL_ZOOM, type WorkflowNode } from "../../../shared/domain";
 import { worldToClient } from "../canvas/canvasControl";
@@ -8,6 +8,7 @@ import {
   mediaInfoForNode,
   type MediaCardInfo,
 } from "../canvas/mediaCards";
+import { playheadProps, useVideoPlayheads } from "../canvas/videoPlayhead";
 import { NODE_HEADER_HEIGHT } from "../canvas/theme";
 import { useEditorStore, type ActiveGesture } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
@@ -63,19 +64,28 @@ function liveBounds(node: WorkflowNode, gesture: ActiveGesture) {
  * Only the button and a playing file take the pointer; the rest lets a press
  * through to the canvas, so the card underneath is still dragged, selected,
  * and wired by its picture.
+ *
+ * Where the face stands is told to the card, since this element is what
+ * decides which frame "the current frame" is: a frame asked for afterwards is
+ * the one this face was left on.
  */
 function VideoFace({
   media,
   name,
+  nodeId,
   style,
 }: {
   media: MediaCardInfo;
   name: string;
+  nodeId: WorkflowNode["id"];
   style: React.CSSProperties;
 }) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState(false);
   const face = useRef<HTMLVideoElement>(null);
+  // A face taken off the card has shown nothing, so the card holds no current
+  // frame rather than the last one this face happened to be on.
+  useEffect(() => () => useVideoPlayheads.getState().forget(nodeId), [nodeId]);
   return (
     <div
       className={playing ? "video-card is-playing" : "video-card"}
@@ -92,6 +102,7 @@ function VideoFace({
         preload="metadata"
         ref={face}
         src={media.playable}
+        {...playheadProps(nodeId)}
       />
       {!playing && (
         <button
@@ -176,6 +187,7 @@ export function VideoCardOverlays() {
             key={`${node.id}:${media.playable}`}
             media={media}
             name={node.title}
+            nodeId={node.id}
             style={style}
           />
         );

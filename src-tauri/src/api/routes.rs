@@ -13,6 +13,7 @@ use super::dto::{
 };
 use super::problem::{json_or_problem, Problem};
 use super::{filesystem, ApiState, ProjectSession};
+use crate::assets::capture::{capture_frame, CaptureAt, CaptureReport, CaptureRequest};
 use crate::assets::frames::FrameEdge;
 use crate::clip::jobs::{drive, ExportRun, ExportTask};
 use crate::clip::locate::ClipCapabilities;
@@ -702,6 +703,43 @@ pub async fn stream_asset_frame(
         query.w,
     )
     .await
+}
+
+/// What a caller asks of a film's picture to keep: which one.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureFrameRequest {
+    pub at: CaptureAt,
+}
+
+/// One picture cut out of a film and filed as an image of the project.
+///
+/// The ends and any moment inside the film are the same ask, and all of them
+/// end on the shelf as an ordinary picture asset that says which film it was
+/// cut from and where. The film is cut once per place: a second ask for the
+/// same picture is answered with the picture the first ask filed rather than
+/// decoding the file again and filing a second copy of it.
+///
+/// Refusals name what is wrong — a file that is not a video, a film whose
+/// length was never read, a moment outside it, a machine with no renderer, a
+/// cut ffmpeg could not make — and none of them files anything.
+pub async fn capture_asset_frame(
+    State(state): State<ApiState>,
+    session: ProjectSession,
+    Path(id): Path<String>,
+    json: Result<Json<CaptureFrameRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<CaptureReport>), Problem> {
+    let Json(request) = json_or_problem(json)?;
+    let report = capture_frame(
+        session.0.as_ref(),
+        state.frames().as_ref(),
+        CaptureRequest {
+            asset_id: id,
+            at: request.at.into(),
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(report)))
 }
 
 /// The picture of one end, made if missing, at the width asked for.

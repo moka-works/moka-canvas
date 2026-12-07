@@ -243,6 +243,16 @@ interface EditorState {
    * made of a picture is written on the candidates themselves.
    */
   gridChoices: Record<NodeId, { rows: number; cols: number }>;
+  /**
+   * The captured frame being offered as the first frame of the next shot, if
+   * one is.
+   *
+   * The picture is named here rather than found again from the card: what is
+   * being continued from is the file the card held when it was asked, and a
+   * card re-filled while the dialog is open must not change the subject under
+   * it.
+   */
+  frameContinuation: { nodeId: NodeId; assetId: AssetId } | null;
   /** The asset picker dialog, and what it was opened for. */
   assetPicker: AssetPickerState | null;
   /** Screen-reader announcement fed to the editor's live region. */
@@ -320,6 +330,8 @@ interface EditorState {
     nodeId: NodeId,
     grid: { rows: number; cols: number },
   ) => void;
+  openFrameContinuation: (ask: { nodeId: NodeId; assetId: AssetId }) => void;
+  closeFrameContinuation: () => void;
   openAssetPicker: (ask: AssetPickerState) => void;
   closeAssetPicker: () => void;
   announce: (message: string) => void;
@@ -353,6 +365,7 @@ export const useEditorStore = create<EditorState>()((set) => ({
   shortcutsOpen: false,
   pictureTool: null,
   gridChoices: {},
+  frameContinuation: null,
   assetPicker: null,
   announcement: "",
 
@@ -433,6 +446,8 @@ export const useEditorStore = create<EditorState>()((set) => ({
   closePictureTool: () => set({ pictureTool: null }),
   rememberGridChoice: (nodeId, grid) =>
     set((state) => ({ gridChoices: { ...state.gridChoices, [nodeId]: grid } })),
+  openFrameContinuation: (ask) => set({ frameContinuation: ask }),
+  closeFrameContinuation: () => set({ frameContinuation: null }),
   openAssetPicker: (ask) => set({ assetPicker: ask }),
   closeAssetPicker: () => set({ assetPicker: null }),
   announce: (message) => set({ announcement: message }),

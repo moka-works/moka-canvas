@@ -68,6 +68,7 @@ import {
   buildResourceIndex,
   mediaInfoForNode,
 } from "../canvas/mediaCards";
+import { playheadProps } from "../canvas/videoPlayhead";
 import { CANVAS_THEME_LABELS, CANVAS_THEME_NAMES } from "../canvas/theme";
 import { useAppearance } from "../stores/appearance";
 import {
@@ -248,7 +249,12 @@ function MediaAssetSection({ node }: { node: WorkflowNode }) {
             <audio controls preload="metadata" src={media.url} />
           )}
           {node.kind === "video" && media.playable && (
-            <video controls preload="metadata" src={media.playable} />
+            <video
+              controls
+              preload="metadata"
+              src={media.playable}
+              {...playheadProps(node.id)}
+            />
           )}
         </>
       )}

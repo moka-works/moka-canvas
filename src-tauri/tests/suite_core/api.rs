@@ -2252,6 +2252,359 @@ async fn a_frame_without_ffmpeg_names_the_missing_renderer() {
         .is_some_and(|message| message.contains("ffmpeg was not found")));
 }
 
+/// The film every capture test cuts a picture out of.
+fn tiny_film() -> &'static [u8] {
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/tiny.mp4"))
+}
+
+/// Bytes that sniff as a video and hold no length at all: a WebM's first four
+/// bytes and nothing a probe can read a duration out of.
+fn film_of_unknown_length() -> Vec<u8> {
+    let mut bytes = vec![0x1A, 0x45, 0xDF, 0xA3];
+    bytes.extend_from_slice(b"a film nobody has measured");
+    bytes
+}
+
+/// A film put on the shelf of a project made for it, and its entry.
+async fn film_on_the_shelf(app: &axum::Router, directory: &Path, name: &str) -> Value {
+    create_project(app, directory, "Capture").await;
+    let response = app
+        .clone()
+        .oneshot(multipart_request(
+            "/api/v1/projects/current/assets",
+            (name, tiny_film()),
+            &[],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    body_json(response).await["entry"].clone()
+}
+
+async fn capture(app: &axum::Router, asset: &str, at: Value) -> axum::http::Response<Body> {
+    app.clone()
+        .oneshot(json_request(
+            "POST",
+            &format!("/api/v1/projects/current/assets/{asset}/capture"),
+            json!({ "at": at }),
+        ))
+        .await
+        .unwrap()
+}
+
+/// A picture cut out of a film lands on the shelf as an image of the project,
+/// whatever place in the film it was cut at.
+#[tokio::test]
+async fn a_frame_cut_out_of_a_film_is_filed_as_a_picture_of_the_project() {
+    let Some(program) = machine_ffmpeg() else {
+        eprintln!("skipped: this machine has no ffmpeg");
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let mut config = parse_test_config(home.path());
+    config.clip.ffmpeg_path = Some(program);
+    let app = moka_canvas::server::router(open_state(config));
+    let film = film_on_the_shelf(&app, &home.path().join("project"), "clip.mp4").await;
+    let clip = film["id"].as_str().expect("an asset id").to_string();
+    let duration = film["probe"]["durationMs"]
+        .as_i64()
+        .expect("the film has a length");
+    assert!(duration > 1, "{duration}");
+    let moment = duration / 2;
+
+    let mut filed = Vec::new();
+    for (at, tail) in [
+        (json!("first"), "first".to_string()),
+        (json!("last"), "last".to_string()),
+        (json!({ "ms": moment }), format!("{moment}ms")),
+    ] {
+        let response = capture(&app, &clip, at.clone()).await;
+        assert_eq!(response.status(), StatusCode::CREATED, "{at}");
+        let body = body_json(response).await;
+
+        // The documented shape: what was filed, and the revision it landed at.
+        assert!(body["revision"].is_number(), "{body}");
+        assert!(body["updatedAt"].is_string(), "{body}");
+        let entry = &body["entry"];
+        assert_eq!(entry["mime"], "image/png", "{at}");
+        assert_eq!(entry["name"], format!("clip-frame-{tail}.png"), "{at}");
+        // A picture the project made, not one it was handed.
+        assert!(entry["origin"].is_null(), "{at}");
+        assert!(entry["probe"]["width"].as_i64().is_some_and(|w| w > 0));
+
+        // It says which film it was cut from and where, and names no run:
+        // nothing was asked of a model.
+        let provenance = &entry["provenance"];
+        assert_eq!(provenance["inputAssetIds"], json!([clip]), "{at}");
+        assert_eq!(provenance["parameterSnapshot"]["tool"], "captureFrame");
+        assert_eq!(provenance["parameterSnapshot"]["sourceAssetId"], clip);
+        assert_eq!(provenance["parameterSnapshot"]["at"], at);
+        assert!(
+            provenance.get("runId").is_none(),
+            "nothing ran: {provenance}"
+        );
+        filed.push(entry.clone());
+    }
+
+    // The document lists them as the pictures they are, and the preview route
+    // still serves the film's own ends without filing anything.
+    let document = served(&app).await;
+    let images = document["moka"]["resources"]["images"]
+        .as_array()
+        .expect("the pictures");
+    let names: Vec<&str> = images
+        .iter()
+        .filter_map(|entry| entry["name"].as_str())
+        .collect();
+    assert_eq!(images.len(), 3, "{names:?}");
+    for entry in &filed {
+        assert!(
+            names.contains(&entry["name"].as_str().unwrap()),
+            "{names:?}"
+        );
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/projects/current/assets/{clip}/frame?edge=first&w=32"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // The file is an ordinary asset: it streams back as the picture it is.
+    let picture = filed[2]["id"].as_str().expect("an asset id");
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/projects/current/assets/{picture}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap_or_default(),
+        "image/png"
+    );
+}
+
+/// An ask a film cannot answer is refused with the reason, and nothing is
+/// filed: a moment outside it, a file that is no film, and a film whose
+/// length was never read.
+#[tokio::test]
+async fn a_capture_that_cannot_be_made_is_refused_and_files_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let app = test_app(home.path());
+    let film = film_on_the_shelf(&app, &home.path().join("project"), "clip.mp4").await;
+    let clip = film["id"].as_str().expect("an asset id").to_string();
+    let duration = film["probe"]["durationMs"]
+        .as_i64()
+        .expect("the film has a length");
+
+    // A moment at or past the end of the film, and one before its start.
+    for ms in [duration, duration + 1000, -1] {
+        let response = capture(&app, &clip, json!({ "ms": ms })).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{ms}");
+        let problem = body_json(response).await;
+        assert_eq!(problem["code"], "FRAME_OUT_OF_RANGE", "{problem}");
+        assert_eq!(problem["details"]["ms"], ms, "{problem}");
+        assert_eq!(problem["details"]["durationMs"], duration, "{problem}");
+        assert!(problem["message"].as_str().unwrap().contains("clip.mp4"));
+    }
+
+    // Something that is not a film at all.
+    let response = app
+        .clone()
+        .oneshot(multipart_request(
+            "/api/v1/projects/current/assets",
+            ("lake.png", &make_test_png()),
+            &[],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let picture = body_json(response).await["entry"]["id"]
+        .as_str()
+        .expect("an asset id")
+        .to_string();
+    let response = capture(&app, &picture, json!("first")).await;
+    assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let problem = body_json(response).await;
+    assert_eq!(problem["code"], "UNSUPPORTED_MEDIA_TYPE");
+    assert_eq!(problem["details"]["mime"], "image/png");
+    assert!(problem["message"]
+        .as_str()
+        .is_some_and(|message| message.contains("image/png")));
+
+    // A film whose length nobody has read: no place in it can be spoken for.
+    let response = app
+        .clone()
+        .oneshot(multipart_request(
+            "/api/v1/projects/current/assets",
+            ("recording.webm", &film_of_unknown_length()),
+            &[],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let unmeasured = body_json(response).await["entry"]["id"]
+        .as_str()
+        .expect("an asset id")
+        .to_string();
+    for at in [json!("first"), json!("last"), json!({ "ms": 0 })] {
+        let response = capture(&app, &unmeasured, at.clone()).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{at}");
+        let problem = body_json(response).await;
+        assert_eq!(problem["code"], "FRAME_DURATION_UNKNOWN", "{problem}");
+        assert!(problem["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("recording.webm")));
+    }
+
+    // Not one refusal filed a picture: the only image on the shelf is the one
+    // this test uploaded itself.
+    let document = served(&app).await;
+    let images = document["moka"]["resources"]["images"]
+        .as_array()
+        .expect("the pictures");
+    assert_eq!(images.len(), 1, "{images:?}");
+    assert_eq!(images[0]["name"], "lake.png");
+    assert!(images
+        .iter()
+        .all(|entry| entry["provenance"].get("parameterSnapshot").is_none()));
+}
+
+/// A machine without the renderer says so when a frame is asked to be kept.
+#[tokio::test]
+async fn a_capture_without_ffmpeg_names_the_missing_renderer() {
+    let home = tempfile::tempdir().unwrap();
+    let mut config = parse_test_config(home.path());
+    config.clip.ffmpeg_path = Some(home.path().join("nowhere").join("ffmpeg"));
+    let app = moka_canvas::server::router(open_state(config));
+    let film = film_on_the_shelf(&app, &home.path().join("project"), "clip.mp4").await;
+    let clip = film["id"].as_str().expect("an asset id").to_string();
+
+    let response = capture(&app, &clip, json!("first")).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let problem = body_json(response).await;
+    assert_eq!(problem["code"], "FFMPEG_UNAVAILABLE");
+    assert!(problem["message"]
+        .as_str()
+        .is_some_and(|message| message.contains("ffmpeg was not found")));
+    assert_eq!(
+        served(&app).await["moka"]["resources"]["images"]
+            .as_array()
+            .map(Vec::len),
+        Some(0)
+    );
+}
+
+/// A stand-in renderer that says what it was asked and writes a picture of its
+/// own wherever it was told to, so a test can count the cuts it made.
+#[cfg(unix)]
+fn stand_in_renderer(dir: &Path, log: &Path, picture: Option<&Path>) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("stand-in-ffmpeg");
+    let mut body = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\n",
+        log.display()
+    );
+    match picture {
+        Some(picture) => body.push_str(&format!(
+            "for last; do :; done\ncp \"{}\" \"$last\"\nexit 0\n",
+            picture.display()
+        )),
+        None => body.push_str("printf 'the decoder gave up on frame 3\\n' >&2\nexit 1\n"),
+    }
+    std::fs::write(&script, body).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+/// The same picture asked for twice is cut once and filed once.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_same_frame_is_cut_once_and_filed_once() {
+    let home = tempfile::tempdir().unwrap();
+    let log = home.path().join("cuts.log");
+    let picture = home.path().join("picture.png");
+    std::fs::write(&picture, make_test_png()).unwrap();
+    let program = stand_in_renderer(home.path(), &log, Some(&picture));
+    let mut config = parse_test_config(home.path());
+    config.clip.ffmpeg_path = Some(program);
+    let app = moka_canvas::server::router(open_state(config));
+    let film = film_on_the_shelf(&app, &home.path().join("project"), "clip.mp4").await;
+    let clip = film["id"].as_str().expect("an asset id").to_string();
+    let duration = film["probe"]["durationMs"]
+        .as_i64()
+        .expect("the film has a length");
+    let moment = duration / 2;
+    let seek = format!("-ss {:.3}", moment as f64 / 1000.0);
+
+    let first = capture(&app, &clip, json!({ "ms": moment })).await;
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let filed = body_json(first).await;
+    let second = capture(&app, &clip, json!({ "ms": moment })).await;
+    assert_eq!(second.status(), StatusCode::CREATED);
+    let again = body_json(second).await;
+
+    // The same picture, not a second copy of it: one entry, and the document
+    // did not move for an ask it had already answered.
+    assert_eq!(again["entry"]["id"], filed["entry"]["id"]);
+    assert_eq!(again["revision"], filed["revision"]);
+    let images = served(&app).await["moka"]["resources"]["images"]
+        .as_array()
+        .expect("the pictures")
+        .len();
+    assert_eq!(images, 1);
+
+    // The film was cut at that place once, however many times it was asked
+    // for. (The two ends the upload keeps in the background are other cuts.)
+    let cuts = std::fs::read_to_string(&log).unwrap_or_default();
+    let at_moment = cuts.lines().filter(|line| line.contains(&seek)).count();
+    assert_eq!(at_moment, 1, "{cuts}");
+}
+
+/// A cut the renderer could not make says what the renderer said.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_capture_that_fails_reports_what_the_renderer_said() {
+    let home = tempfile::tempdir().unwrap();
+    let log = home.path().join("cuts.log");
+    let program = stand_in_renderer(home.path(), &log, None);
+    let mut config = parse_test_config(home.path());
+    config.clip.ffmpeg_path = Some(program);
+    let app = moka_canvas::server::router(open_state(config));
+    let film = film_on_the_shelf(&app, &home.path().join("project"), "clip.mp4").await;
+    let clip = film["id"].as_str().expect("an asset id").to_string();
+
+    let response = capture(&app, &clip, json!("first")).await;
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    let problem = body_json(response).await;
+    assert_eq!(problem["code"], "FRAME_EXTRACTION_FAILED");
+    assert!(
+        problem["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("the decoder gave up on frame 3")),
+        "{problem}"
+    );
+    assert_eq!(
+        served(&app).await["moka"]["resources"]["images"]
+            .as_array()
+            .map(Vec::len),
+        Some(0)
+    );
+}
+
 /// A blocking recording is turned into an MP4 that lands on the shelf.
 #[tokio::test]
 async fn a_video_is_transcoded_into_the_shelf() {

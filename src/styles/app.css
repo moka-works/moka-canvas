@@ -5484,6 +5484,7 @@ button.danger:hover:not(:disabled) {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   position: absolute;
@@ -5507,6 +5508,21 @@ button.danger:hover:not(:disabled) {
   font-size: 11px;
   max-width: 280px;
   padding: 4px 6px;
+}
+
+/* The whole of what a refusal said, under the row that was pressed. Kept whole
+   rather than cut to a line: a frame the server could not take is answered
+   with the numbers it refused on, and it stays until the next press. */
+.node-bar-error {
+  color: var(--danger);
+  flex-basis: 100%;
+  font-size: 11px;
+  max-height: 180px;
+  max-width: 420px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 4px 6px;
+  white-space: pre-wrap;
 }
 
 /* A video node's own face, over the card it belongs to: the first frame the
@@ -5730,6 +5746,47 @@ button.danger:hover:not(:disabled) {
 }
 
 .local-candidate-source {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* The picture a captured frame continues from, and the cards it may start. */
+.frame-dialog-preview {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.frame-dialog-preview img {
+  border-radius: 4px;
+  display: block;
+  height: 56px;
+  object-fit: cover;
+  width: 56px;
+}
+
+.frame-dialog-preview span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-targets {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.frame-target {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.frame-target-note {
   color: var(--muted);
   font-size: 11px;
 }

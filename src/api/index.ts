@@ -8,6 +8,7 @@ export * from "./projects";
 export * from "./assets";
 export * from "./batch";
 export * from "./canvas";
+export * from "./frames";
 export * from "./runs";
 export * from "./models";
 export * from "./generate";

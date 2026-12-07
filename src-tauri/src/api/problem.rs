@@ -121,6 +121,10 @@ pub fn status_for_code(code: &str) -> StatusCode {
         // preview is exactly the fix.
         "SETTINGS_FILE_CHANGED" => StatusCode::CONFLICT,
         "UNSUPPORTED_MEDIA_TYPE" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        // A place inside a film that cannot be cut — before its start, at or
+        // past its end — or a film whose length nobody knows: the request
+        // named something the file cannot give.
+        "FRAME_OUT_OF_RANGE" | "FRAME_DURATION_UNKNOWN" => StatusCode::UNPROCESSABLE_ENTITY,
         "PATH_ESCAPE" => StatusCode::BAD_REQUEST,
         "INTERNAL" => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::UNPROCESSABLE_ENTITY,
@@ -231,6 +235,19 @@ impl From<crate::clip::ClipError> for Problem {
             error.code(),
             error.to_string(),
         )
+    }
+}
+
+/// A frame that could not be cut out of a film, with the numbers a client
+/// needs to say which place was out of range.
+impl From<crate::assets::capture::CaptureError> for Problem {
+    fn from(error: crate::assets::capture::CaptureError) -> Self {
+        let mut problem =
+            Problem::new(status_for_code(error.code()), error.code(), error.message());
+        if let Some(details) = error.details() {
+            problem = problem.with_details(details.clone());
+        }
+        problem
     }
 }
 
