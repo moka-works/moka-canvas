@@ -10,6 +10,7 @@ import {
   chapterBatchScope,
   storyBatchScopes,
 } from "../interactions/batchPlan";
+import { useAssemblyStore } from "../interactions/canvasAssembly";
 import { requestStoryProjection } from "../interactions/storyProjection";
 import { projectVoice } from "../interactions/voiceProjection";
 import {
@@ -30,6 +31,7 @@ import {
   type StoryProductionView,
 } from "../stores/storyProductionStore";
 import { FitShotSection } from "./FitShotSection";
+import { AssemblyDialog } from "./AssemblyDialog";
 import { VoiceBatchDialog } from "./VoiceBatchDialog";
 import { VoiceStatusRow } from "./VoiceStatusRow";
 import {
@@ -445,6 +447,30 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
         </ul>
       </details>
 
+      <details className="production-batch" data-testid="production-assemble">
+        <summary>{t("editor:assemble.entry")}</summary>
+        <ul className="production-batch-list">
+          {chapters.map((chapter) => (
+            <li className="production-batch-row" key={chapter.chapterId}>
+              <strong>{chapter.title}</strong>
+              <button
+                data-testid={`production-assemble-chapter-${chapter.chapterId}`}
+                onClick={() =>
+                  useAssemblyStore.getState().open({
+                    canvasId: canvas.id,
+                    storyId,
+                    chapterId: chapter.chapterId,
+                  })
+                }
+                type="button"
+              >
+                {t("editor:assemble.entryChapter")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
+
       {(view.stage === "pictures" || view.stage === "sound") && (
         <div className="production-filters" data-testid="production-filters">
           <label>
@@ -501,6 +527,7 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
         </details>
       )}
       <PreviewDetails canvasId={canvas.id} view={view} />
+      <AssemblyDialog />
       <VoiceBatchDialog />
     </section>
   );

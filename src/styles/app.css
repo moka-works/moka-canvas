@@ -684,6 +684,65 @@ h2 {
   margin-bottom: 0;
 }
 
+/* The assembly preflight: what would be laid down, what would not, and the
+   hand that goes and deals with each of them. Every row keeps its own words
+   and its own button beside them. */
+.assembly-used,
+.assembly-warnings,
+.assembly-blockers,
+.assembly-unarchived {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.assembly-warnings li,
+.assembly-blockers li,
+.assembly-unarchived li {
+  align-items: baseline;
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.assembly-subtitles {
+  align-items: center;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+}
+
+.assembly-subtitles input {
+  accent-color: var(--primary);
+  flex: none;
+  margin: 0;
+  padding: 0;
+  width: auto;
+}
+
+.assembly-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.assembly-action {
+  border-top: 1px solid var(--stroke);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding-top: 10px;
+}
+
+.assembly-action label {
+  display: grid;
+  font-size: 13px;
+  gap: 4px;
+}
+
 .dialog-actions button[type="submit"],
 .dialog-actions button.primary {
   background: var(--primary);

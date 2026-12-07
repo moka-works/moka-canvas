@@ -170,7 +170,7 @@ function lengthOf(resource: ResourceEntry, plannedMs: number): number {
  * would be a piece of the telling the film has not got to yet — so it is left
  * out.
  */
-function soundCues(
+export function soundCues(
   story: StoryDocument,
   plan: AssemblyPlan,
 ): Array<{

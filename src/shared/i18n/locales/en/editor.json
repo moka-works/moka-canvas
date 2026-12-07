@@ -1522,5 +1522,94 @@
     "history": {
       "staleCandidate": "Keep a stale reading as a candidate"
     }
+  },
+  "assemble": {
+    "entry": "Assemble",
+    "entryChapter": "Assemble this episode",
+    "title": "Assemble this episode",
+    "scope": "Episode {{chapter}} · {{title}}",
+    "place": {
+      "chapter": "Episode {{chapter}}"
+    },
+    "units_one": "{{count}} clip",
+    "units_other": "{{count}} clips",
+    "seconds": "runs {{seconds}} s",
+    "subtitles": "Write the lines on the cut as a caption track",
+    "tracksTitle": "What the cut would carry",
+    "track": {
+      "pictures_one": "{{count}} picture clip",
+      "pictures_other": "{{count}} picture clips",
+      "voices_one": "{{count}} reading",
+      "voices_other": "{{count}} readings",
+      "music_one": "{{count}} score",
+      "music_other": "{{count}} scores",
+      "captionsOn_one": "captions on, from {{count}} line",
+      "captionsOn_other": "captions on, from {{count}} lines",
+      "captionsOff": "captions off"
+    },
+    "usedTitle": "What this cut will use",
+    "usedNote": "Only the story's current takes are laid down; nothing else on the board reaches the film.",
+    "target": {
+      "actVideo": "Act clip",
+      "keyframeVideo": "Shot clip",
+      "lineVoice": "Line reading",
+      "actVoice": "Whole-act reading",
+      "actMusic": "Score"
+    },
+    "blockersTitle": "This episode cannot be assembled yet",
+    "warningsTitle": "Worth knowing before assembling",
+    "warningsNote": "None of these stops the assembly: what is already finished is still laid down.",
+    "unarchivedTitle": "On the board, not in this cut",
+    "unarchivedNote": "Listed so that nothing is mixed into the film by accident.",
+    "openCard": "Open this card",
+    "goHandle": "Go and handle it",
+    "goDub": "Open this shot's dubbing",
+    "refused": "The assembly was refused",
+    "actionsTitle": "What to do",
+    "working": "Assembling…",
+    "preview": {
+      "label": "Assemble and preview",
+      "note": "Lays the story's current takes onto the timeline this episode owns and opens it. That timeline is written again the next time this episode is assembled."
+    },
+    "fineCut": {
+      "label": "Assemble and fine-cut",
+      "name": "Name of the copy",
+      "defaultName": "{{name}} · Episode {{chapter}} · Fine cut",
+      "note": "Assembles, then copies that cut into a timeline of your own and opens the cutting room on it. A later assembly of this episode never touches the copy.",
+      "refused": "The copy was not written: the document refused the change and said why on the message that just appeared."
+    },
+    "reassemble": {
+      "label": "Re-assemble",
+      "note": "Updates only the cut this episode owns: the clips the story laid down are replaced, and clips you added by hand are kept.",
+      "handClips_one": "{{count}} clip on that cut was added by hand and is kept.",
+      "handClips_other": "{{count}} clips on that cut were added by hand and are kept.",
+      "trimmed_one": "{{count}} clip the story laid down no longer stands the way an assembly writes it. If you trimmed it there, copy the cut as a fine cut first — re-assembling replaces it.",
+      "trimmed_other": "{{count}} clips the story laid down no longer stand the way an assembly writes them. If you trimmed them there, copy the cut as a fine cut first — re-assembling replaces them.",
+      "instead": "Copy it as a fine cut instead"
+    },
+    "exportNote": "Exporting stays in the cutting room: the canvas assembles and opens a cut, and the cutting room asks where the file should go.",
+    "cancel": "Cancel",
+    "assembled_one": "Episode {{chapter}} assembled: {{count}} clip, {{seconds}} s",
+    "assembled_other": "Episode {{chapter}} assembled: {{count}} clips, {{seconds}} s",
+    "storyGone": "This story is no longer in the project.",
+    "chapterGone": "This episode is no longer in the story.",
+    "issue": {
+      "nothingToAssemble": "Nothing to assemble: no shot of this episode has a clip yet.",
+      "noVideo": "This shot has no clip yet, so the cut leaves it out.",
+      "assetMissing": "A file this take is made of is no longer in the project, so it cannot be laid down.",
+      "soundAssetMissing": "A sound file this take is made of is no longer in the project, so it cannot be laid down.",
+      "noDuration": "This clip's length was never measured, so its planned length is used.",
+      "lineMissing": "This line has no recording yet: {{line}}",
+      "lineOverrun": "A reading runs {{over}} s past the window of its shot.",
+      "lineUnmeasured": "A reading was never measured, so it is laid at the length of its shot."
+    },
+    "unarchived": {
+      "draft": "A draft card: a draft is never laid into the film.",
+      "targetGone": "The place in the story this card was linked to is gone, so it is treated as a draft.",
+      "pending_one": "The story is waiting for you to choose between {{count}} drawing.",
+      "pending_other": "The story is waiting for you to choose between {{count}} drawings.",
+      "anotherTake": "The story is using another take of this place, not the result this card shows.",
+      "notInStory": "This result has not been put into the story yet."
+    }
   }
 }

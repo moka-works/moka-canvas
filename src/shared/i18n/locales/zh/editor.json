@@ -1516,5 +1516,94 @@
     "history": {
       "staleCandidate": "把过期录音保留为候选"
     }
+  },
+  "assemble": {
+    "entry": "装配",
+    "entryChapter": "装配这一集",
+    "title": "装配这一集",
+    "scope": "第 {{chapter}} 集 · {{title}}",
+    "place": {
+      "chapter": "第 {{chapter}} 集"
+    },
+    "units_one": "{{count}} 段片段",
+    "units_other": "{{count}} 段片段",
+    "seconds": "全长 {{seconds}} 秒",
+    "subtitles": "把台词写成字幕轨",
+    "tracksTitle": "这条剪辑会带上什么",
+    "track": {
+      "pictures_one": "画面 {{count}} 段",
+      "pictures_other": "画面 {{count}} 段",
+      "voices_one": "配音 {{count}} 句",
+      "voices_other": "配音 {{count}} 句",
+      "music_one": "配乐 {{count}} 段",
+      "music_other": "配乐 {{count}} 段",
+      "captionsOn_one": "字幕开着，取自 {{count}} 句台词",
+      "captionsOn_other": "字幕开着，取自 {{count}} 句台词",
+      "captionsOff": "字幕关着"
+    },
+    "usedTitle": "这一集将用到什么",
+    "usedNote": "只铺入故事当前的 take，画布上的其他内容都不会进成片。",
+    "target": {
+      "actVideo": "整幕片段",
+      "keyframeVideo": "单镜片段",
+      "lineVoice": "单句配音",
+      "actVoice": "整幕配音",
+      "actMusic": "配乐"
+    },
+    "blockersTitle": "这一集还不能装配",
+    "warningsTitle": "装配前值得知道的事",
+    "warningsNote": "这些都不会拦住装配：已经做完的内容照样铺入。",
+    "unarchivedTitle": "画布上有、但不进这一集的内容",
+    "unarchivedNote": "逐条列出，免得哪一项被误当成进了成片。",
+    "openCard": "打开这张卡片",
+    "goHandle": "去处理",
+    "goDub": "打开这一镜的配音",
+    "refused": "装配被拒绝",
+    "actionsTitle": "要做什么",
+    "working": "正在装配…",
+    "preview": {
+      "label": "装配并预览",
+      "note": "把故事当前的 take 铺到这一集自己的时间线上并打开它。下次装配这一集时，这条时间线会被重写。"
+    },
+    "fineCut": {
+      "label": "装配并精剪",
+      "name": "副本的名字",
+      "defaultName": "{{name}} · 第 {{chapter}} 集 · 精剪",
+      "note": "先装配，再把这条剪辑复制成一条由你命名的时间线，并在剪辑室打开它。之后再装配这一集，不会动这份副本。",
+      "refused": "副本没有写成：文档拒绝了这次改动，原因在刚刚弹出的那条消息里。"
+    },
+    "reassemble": {
+      "label": "重新装配",
+      "note": "只更新这一集自己的剪辑：故事铺上去的片段会被替换，你手工添加的片段会保留。",
+      "handClips_one": "这条剪辑上有 {{count}} 段是你手工添加的，会保留。",
+      "handClips_other": "这条剪辑上有 {{count}} 段是你手工添加的，会保留。",
+      "trimmed_one": "故事铺上去的片段里有 {{count}} 段已经不是装配写下的样子。如果你在那里修剪过它，先复制成精剪——重新装配会把它替换掉。",
+      "trimmed_other": "故事铺上去的片段里有 {{count}} 段已经不是装配写下的样子。如果你在那里修剪过它们，先复制成精剪——重新装配会把它们替换掉。",
+      "instead": "改为复制成精剪"
+    },
+    "exportNote": "导出留在剪辑室：画布只负责装配并打开剪辑，文件存到哪里由剪辑室来问。",
+    "cancel": "取消",
+    "assembled_one": "第 {{chapter}} 集装好了：{{count}} 段片段，共 {{seconds}} 秒",
+    "assembled_other": "第 {{chapter}} 集装好了：{{count}} 段片段，共 {{seconds}} 秒",
+    "storyGone": "这个故事已经不在项目里了。",
+    "chapterGone": "这一集已经不在故事里了。",
+    "issue": {
+      "nothingToAssemble": "没有可装配的内容：这一集还没有任何镜头片段。",
+      "noVideo": "这一镜还没有片段，剪辑里会空着这一处。",
+      "assetMissing": "这条 take 用到的文件已不在项目里，无法铺入。",
+      "soundAssetMissing": "这条声音 take 用到的文件已不在项目里，无法铺入。",
+      "noDuration": "这段素材没有测出时长，按计划时长拼入。",
+      "lineMissing": "这句还没有录音：{{line}}",
+      "lineOverrun": "有一句念得比它那一格的窗口多出 {{over}} 秒。",
+      "lineUnmeasured": "有一句录音没有测出时长，按所在格的长度摆放。"
+    },
+    "unarchived": {
+      "draft": "试稿卡：试稿不会进成片。",
+      "targetGone": "这张卡片链接的故事位置已经不存在，按试稿处理。",
+      "pending_one": "故事正在等你从 {{count}} 张图里选定主图。",
+      "pending_other": "故事正在等你从 {{count}} 张图里选定主图。",
+      "anotherTake": "故事在这一处用的是另一条 take，不是这张卡片显示的结果。",
+      "notInStory": "这个结果还没有进入故事。"
+    }
   }
 }
