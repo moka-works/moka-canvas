@@ -195,7 +195,7 @@ const RULES: Rule[] = [
   },
   {
     match:
-      /^Adopting into (?<key>.+) evicts oldest take\(s\) (?<takes>.+) to keep at most (?<max>\d+) takes$/,
+      /^Adopting into (?<key>.+) evicts oldest take\(s\) (?<evicted>.+) to keep at most (?<max>\d+) takes$/,
     key: "editor:warningText.adoptEvicts",
     params: groups,
   },

@@ -443,13 +443,13 @@
     "title": "卡片新鲜度",
     "storyDrift": "分镜已更新",
     "resultStale": "结果需重算",
-    "archiveDrift": "故事使用另一 take",
+    "archiveDrift": "故事使用另一条剧情元素",
     "syncStory": "同步分镜",
     "rerun": "重算结果",
     "dismiss": "忽略",
     "dismissHint": "只隐藏当前输入的警告；输入再次变化后会重新显示，批量计划仍会将此结果视为过期。",
     "viewTask": "查看当前任务",
-    "viewStoryTake": "查看故事当前 take",
+    "viewStoryTake": "查看故事当前使用的剧情元素",
     "useThisTake": "设为故事当前使用",
     "alreadyRunning": "该镜头正在生成，请查看当前任务，不会重复发起扣费请求。",
     "rerunFailed": "无法重算此结果",
@@ -541,14 +541,14 @@
     "draftKindChanged": "目标媒体类型已变",
     "draftDuplicateEarliest": "重复的生产卡片；{{id}} 是最早的一张",
     "draftDuplicate": "重复的生产卡片",
-    "draftTakeGone": "这个 take 已不在当前投影里",
+    "draftTakeGone": "这个剧情元素已不在当前投影里",
     "draftTargetGone": "故事目标已不在这个范围里",
-    "adoptEvicts": "归入 {{key}} 时放出最早的 take：{{takes}}，以保持最多 {{max}} 个",
-    "settleEvicts_one": "落定等待中的画面时放出最早的 {{count}} 个 take，以保持最多 {{max}} 个",
-    "settleEvicts_other": "落定等待中的画面时放出最早的 {{count}} 个 take，以保持最多 {{max}} 个",
+    "adoptEvicts": "归入 {{key}} 时放出最早的剧情元素：{{evicted}}，以保持最多 {{max}} 个剧情元素",
+    "settleEvicts_one": "落定等待中的画面时放出最早的 {{count}} 个剧情元素，以保持最多 {{max}} 个剧情元素",
+    "settleEvicts_other": "落定等待中的画面时放出最早的 {{count}} 个剧情元素，以保持最多 {{max}} 个剧情元素",
     "cardDrawings_one": "卡片 {{card}} 一次画了 {{count}} 张；故事只等前 {{kept}} 张，其余留作画布上的候选",
     "cardDrawings_other": "卡片 {{card}} 一次画了 {{count}} 张；故事只等前 {{kept}} 张，其余留作画布上的候选",
-    "archiveEvicts": "归档到 {{key}} 时放出最早的 take，以保持最多 {{max}} 个",
+    "archiveEvicts": "归档到 {{key}} 时放出最早的剧情元素，以保持最多 {{max}} 个剧情元素",
     "repaintNoPrompt": "这张卡没有提示词，重绘只能依据要改的那一段本身。",
     "repaintNoLength": "这个模型无法指定时长，重绘出的片段可能比原来长或短；除非要求重定时，拼接会拒绝这样的片段。",
     "repaintOwnSound": "重绘的片段保留自己的声音，成片原有的音轨不会盖在上面。"
@@ -569,9 +569,9 @@
     "adoptIntoStory": "采纳到故事",
     "adoptSelection": "将选中的 {{count}} 张卡采纳到故事",
     "adoptTakeSet": "整组采纳（{{count}} 段）",
-    "selectCurrentInStory": "设为故事当前使用（历史 take）",
-    "selectSelectionCurrent": "将选中的 {{count}} 个历史 take 设为当前",
-    "selectTakeSetCurrent": "将整组历史 take 设为当前（{{count}} 段）",
+    "selectCurrentInStory": "设为故事当前使用（历史剧情元素）",
+    "selectSelectionCurrent": "将选中的 {{count}} 个历史剧情元素设为当前",
+    "selectTakeSetCurrent": "将整组历史剧情元素设为当前（{{count}} 段）",
     "currentInStory": "故事当前使用",
     "takeSetCurrent": "故事当前使用 · 整组（{{count}} 段）",
     "alreadyInStory": "故事已在使用这些结果",
@@ -777,7 +777,7 @@
     "descriptionNoRedraw": "修改描述会保存到故事，但不会自动重画资产。",
     "artPreflightTitle": "确认整批资产生成",
     "artPreflightBody": "共 {{places}} 项视图、{{pictures}} 张图片、{{waves}} 个模型 wave。启动前逐项列出如下。",
-    "artPreflightNote": "一次确认后按预检分波启动。已有 take 均保留；多图结果按现有 slot 规则先进入候选。",
+    "artPreflightNote": "一次确认后按预检分波启动。已有剧情元素均保留；多图结果按现有 slot 规则先进入候选。",
     "artPreflightConfirm": "生成 {{count}} 张图片",
     "artElement": "元素 / 变体",
     "artView": "视图",
@@ -1343,7 +1343,7 @@
   "archive": {
     "title": "故事归档",
     "notArchived": "已生成，未归档",
-    "driftReason": "故事当前使用的是另一条 take，不是这张卡的结果。",
+    "driftReason": "故事当前使用的是另一条剧情元素，不是这张卡的结果。",
     "retry": "重新归档",
     "refused": "该结果未归档到故事",
     "pendingCount_other": "{{count}} 张候选图等待选主图"
@@ -1368,7 +1368,7 @@
     "gridHint": "只问一次模型，得到一张被均分成若干格的整体图，没有额外的规划。整图只作为候选；拆分后每格各成一个候选。",
     "gridConstraint": "宫格构图 {{rows}} × {{cols}}：一张图片均分为 {{rows}} 行 {{cols}} 列，每格各自是一张独立的图片。",
     "splitIntoCells": "拆成单格",
-    "splitHint": "每格在这张卡上归档为一个候选。整张宫格图不会因此成为故事的当前 take。"
+    "splitHint": "每格在这张卡上归档为一个候选。整张宫格图不会因此成为故事的当前剧情元素。"
   },
   "frames": {
     "captureCurrent": "截取当前帧",
@@ -1441,7 +1441,7 @@
     "confirm": "重拍这个片段",
     "working": "正在重拍…",
     "filed": "完整的新影片已作为这张卡上的候选归档。卡片当前显示的影片没有变化。",
-    "filedNote": "完整的新影片——区间之前的部分、重拍后的区间、区间之后的部分——已作为这张卡上的候选归档。卡片当前显示的影片没有变化，故事仍然保持原来的 take；只有候选下方的选择才会让新影片成为故事的 take。",
+    "filedNote": "完整的新影片——区间之前的部分、重拍后的区间、区间之后的部分——已作为这张卡上的候选归档。卡片当前显示的影片没有变化，故事仍然保持原来的剧情元素；只有候选下方的选择才会让新影片成为故事的剧情元素。",
     "mismatchTitle": "重拍结果的长度与区间不一致",
     "mismatchNote": "尚未进行任何拼接，卡片上的影片保持原样。请选择要怎么处理：保持区间原有的时长，把重拍部分拉伸到它；或者让影片保持原样。",
     "retime": "保持区间原有时长",
@@ -1587,7 +1587,7 @@
       "captionsOff": "字幕关着"
     },
     "usedTitle": "这一集将用到什么",
-    "usedNote": "只铺入故事当前的 take，画布上的其他内容都不会进成片。",
+    "usedNote": "只铺入故事当前使用的剧情元素，画布上的其他内容都不会进成片。",
     "target": {
       "actVideo": "整幕片段",
       "keyframeVideo": "单镜片段",
@@ -1608,7 +1608,7 @@
     "working": "正在装配…",
     "preview": {
       "label": "装配并预览",
-      "note": "把故事当前的 take 铺到这一集自己的时间线上并打开它。下次装配这一集时，这条时间线会被重写。"
+      "note": "把故事当前使用的剧情元素铺到这一集自己的时间线上并打开它。下次装配这一集时，这条时间线会被重写。"
     },
     "fineCut": {
       "label": "装配并精剪",
@@ -1635,8 +1635,8 @@
     "issue": {
       "nothingToAssemble": "没有可装配的内容：这一集还没有任何镜头片段。",
       "noVideo": "这一镜还没有片段，剪辑里会空着这一处。",
-      "assetMissing": "这条 take 用到的文件已不在项目里，无法铺入。",
-      "soundAssetMissing": "这条声音 take 用到的文件已不在项目里，无法铺入。",
+      "assetMissing": "这个剧情元素用到的文件已不在项目里，无法铺入。",
+      "soundAssetMissing": "这个声音剧情元素用到的文件已不在项目里，无法铺入。",
       "noDuration": "这段素材没有测出时长，按计划时长拼入。",
       "lineMissing": "这句还没有录音：{{line}}",
       "lineOverrun": "有一句念得比它那一格的窗口多出 {{over}} 秒。",
@@ -1647,7 +1647,7 @@
       "targetGone": "这张卡片链接的故事位置已经不存在，按试稿处理。",
       "pending_one": "故事正在等你从 {{count}} 张图里选定主图。",
       "pending_other": "故事正在等你从 {{count}} 张图里选定主图。",
-      "anotherTake": "故事在这一处用的是另一条 take，不是这张卡片显示的结果。",
+      "anotherTake": "故事在这一处用的是另一条剧情元素，不是这张卡片显示的结果。",
       "notInStory": "这个结果还没有进入故事。"
     }
   }

@@ -543,7 +543,7 @@
     "draftDuplicate": "duplicate production",
     "draftTakeGone": "take part is no longer in the current projection",
     "draftTargetGone": "story target no longer exists in this scope",
-    "adoptEvicts": "Adopting into {{key}} evicts oldest take(s) {{takes}} to keep at most {{max}} takes",
+    "adoptEvicts": "Adopting into {{key}} evicts oldest take(s) {{evicted}} to keep at most {{max}} takes",
     "settleEvicts_one": "Settling the waiting drawings lets go of {{count}} oldest take to keep at most {{max}} takes",
     "settleEvicts_other": "Settling the waiting drawings lets go of {{count}} oldest takes to keep at most {{max}} takes",
     "cardDrawings_one": "Card {{card}} made {{count}} drawing at once; the story waits on the first {{kept}} and the rest stay candidates on the canvas",

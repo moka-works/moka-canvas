@@ -92,12 +92,12 @@ describe("the production warnings in the reader's language", () => {
       warningText(
         "Adopting into actVideo:chapter-1:act-1 evicts oldest take(s) take-0 to keep at most 12 takes",
       ),
-    ).toContain("放出最早的 take：take-0");
+    ).toContain("放出最早的剧情元素：take-0");
     expect(
       warningText(
         "Settling the waiting drawings lets go of 2 oldest take(s) to keep at most 12 takes",
       ),
-    ).toContain("放出最早的 2 个 take");
+    ).toContain("放出最早的 2 个剧情元素");
     expect(
       warningText(
         "Card node-1 made 3 drawings at once; the story waits on the first 1 and the rest stay candidates on the canvas",

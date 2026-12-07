@@ -138,7 +138,7 @@
   "extensionPreflightFailed": "扩展节点预检未通过",
   "extensionNodeInvalid": "扩展节点数据无效",
   "inputMissing": "必填输入未连接",
-  "canvasAdoptNotProduction": "这张卡是试稿，不能成为故事当前使用的 take",
+  "canvasAdoptNotProduction": "这张卡是试稿，不能成为故事当前使用的剧情元素",
   "canvasAdoptSlotInvalid": "该结果不在这张卡上，或并未成功",
   "canvasAdoptStale": "该结果由这张卡已经不再具备的输入生成",
   "canvasAdoptDigestUnknown": "无法解析这张卡当前的输入，因此无法证明该结果仍然是最新的",
