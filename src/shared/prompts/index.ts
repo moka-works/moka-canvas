@@ -229,7 +229,16 @@ export function storyFactsPrompt(facts: StoryFacts): string {
 
 /** The premise written into chapters, which is the outline step's ask. */
 export function storyOutlinePrompt(
-  input: StoryFacts & { idea: string; chapters: number },
+  input: StoryFacts & {
+    idea: string;
+    chapters: number;
+    mode?: "generate" | "continue" | "adapt";
+    existingChapters?: Array<{
+      number: number;
+      title: string;
+      synopsis: string;
+    }>;
+  },
 ): string {
   return [storyFactsPrompt(input), render(storyOutline, input)].join("\n\n");
 }

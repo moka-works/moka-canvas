@@ -3,7 +3,18 @@ The brief, in the author's own words:
 {{ idea }}
 
 Write this telling as {{ chapters }} chapters. A chapter is one episode of it: a title, and a synopsis of what happens in it — a paragraph, not a treatment. Keep them in order, keep the whole inside the running time, and let each chapter carry the story forward.
-
+{% if mode == "continue" %}
+Continue the existing outline below. Keep its chapters and their order, then carry the story forward through the requested total of {{ chapters }} chapters. Return the complete table, including the chapters kept.
+{% elif mode == "adapt" %}
+Adapt the existing outline below into the requested telling. Keep its order and chapter count unless the premise requires a deliberate change. Return the complete adapted table.
+{% endif %}
+{% if existingChapters %}
+The existing outline:
+{% for chapter in existingChapters %}
+{{ chapter.number }}. {{ chapter.title }}
+{{ chapter.synopsis }}
+{% endfor %}
+{% endif %}
 Answer with a single fenced json block and nothing else:
 
 ```json

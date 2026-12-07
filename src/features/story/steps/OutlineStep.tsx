@@ -15,12 +15,10 @@ import {
   createChapter,
   defaultChapterCount,
   formatDuration,
-  mergeChaptersAt,
   reviseChapter,
   type StoryChapter,
   type StoryDocument,
 } from "../../../shared/domain";
-import type { DocumentCommand } from "../../../shared/domain/types";
 import { execute } from "../../editor/commands/execute";
 import { useAppStore } from "../../editor/stores/appStore";
 import { saveTrouble, useProjectStore } from "../../editor/stores/projectStore";
@@ -30,6 +28,7 @@ import { StoryModelPicks } from "../components/StoryModelPicks";
 import { StoryImportButton } from "../components/StoryImportButton";
 import { StepConfirm } from "../components/StepConfirm";
 import { planOutline, storySplitChars } from "../jobs/plan";
+import { planManuscriptApplication } from "../jobs/outlineApplication";
 import { pendingRevision, revisionRuns } from "../jobs/revision";
 import { SplitCancelled, runManuscriptSplit } from "../jobs/split";
 import { readTextAsset } from "../readText";
@@ -178,35 +177,8 @@ export function OutlineStep({ story }: { story: StoryDocument }) {
         useProjectStore
           .getState()
           .moka?.stories?.find((held) => held.id === story.id) ?? story;
-      const table = mergeChaptersAt(
-        current.chapters,
-        cut.chapters.map((draft, at) => ({ at, draft })),
-        true,
-      );
-      // The chapters now hold the manuscript's words. The brief lets the file
-      // go at the same moment: it is no longer what any chapter is read from,
-      // and keeping a stale reference would keep the file itself.
-      const patch: {
-        sourceSplit?: boolean;
-        sourceAssetId: null;
-        sourceName: null;
-      } = { sourceAssetId: null, sourceName: null };
-      if (current.brief.sourceSplit !== true) patch.sourceSplit = true;
-      const commands: DocumentCommand[] = [];
-      // Matter before chapter one is kept as the overview, unless there was
-      // none: a re-cut without it does not throw away overview words already
-      // written by hand.
-      if (cut.overview !== undefined)
-        commands.push({
-          type: "setStoryOverview",
-          storyId: story.id,
-          overview: cut.overview,
-        });
-      commands.push(
-        { type: "updateStoryBrief", storyId: story.id, patch },
-        { type: "setStoryChapters", storyId: story.id, chapters: table },
-      );
-      const done = execute(t("story:history.apply.outline"), commands);
+      const planned = planManuscriptApplication(current, cut);
+      const done = execute(t("story:history.apply.outline"), planned.commands);
       if (done === null) {
         setSplitError(t("story:page.saveConflict"));
         return;

@@ -113,6 +113,19 @@ function isRunning(status: StoryJobRecord["status"]): boolean {
   return status === "queued" || status === "running";
 }
 
+/** Whether this record carries outline prose rather than split boundaries. */
+function hasOutlineAnswer(record: StoryJobRecord): boolean {
+  return (
+    record.kind === "outline" &&
+    record.items.some(
+      (item) =>
+        item.status === "succeeded" &&
+        item.target.kind === "outline" &&
+        !item.id.startsWith("outline:split:"),
+    )
+  );
+}
+
 /**
  * The batches a look leaves in the room's hands.
  *
@@ -314,8 +327,13 @@ interface StoryJobState {
    * is asked for again and fails afresh.
    */
   ignored: string[];
+  /** How outline answers are consumed by the page watching this story. */
+  outlineMode: "apply" | "preview";
   /** Lists the story's batches and reads in whatever has come back. */
-  load: (storyId: string | null) => Promise<void>;
+  load: (
+    storyId: string | null,
+    options?: { outline?: "apply" | "preview" },
+  ) => Promise<void>;
   start: (
     storyId: string,
     kind: StoryJobKind,
@@ -564,6 +582,12 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
       const fresh = record.items.filter(
         (item) => item.status === "succeeded" && !known.pieces.has(item.id),
       );
+      const previewed =
+        get().outlineMode === "preview" && hasOutlineAnswer(record);
+      // A readable answer belongs to the canvas until its diff is accepted or
+      // dismissed. A later poll must not mark it read merely because its pieces
+      // were already inspected by the first one.
+      if (previewed && fresh.length === 0) return [];
       const ending = !isRunning(record.status);
       // A batch still going with nothing new to write has nothing to say; one
       // that has ended is seen to even with nothing new in it, since the
@@ -617,11 +641,18 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
     try {
       const settled: string[] = [];
       for (const { record, known, fresh, ending } of waiting) {
+        let heldForPreview = false;
         if (fresh.length > 0) {
+          const previewOutline =
+            get().outlineMode === "preview" && hasOutlineAnswer(record);
           const report = applyJobResults(
             { ...record, items: fresh },
-            { holdDescriptionKeys: heldDescriptionKeys(get().jobs, record) },
+            {
+              holdDescriptionKeys: heldDescriptionKeys(get().jobs, record),
+              previewOutline,
+            },
           );
+          heldForPreview = (report.previewed ?? 0) > 0;
           if (report.unreadable !== undefined && report.unreadable.length > 0) {
             const story = useProjectStore
               .getState()
@@ -746,7 +777,7 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
             );
           }
         }
-        if (ending && !starting) settled.push(record.id);
+        if (ending && !starting && !heldForPreview) settled.push(record.id);
       }
       // A batch is written down as read only once what it answered is really
       // in the story: nothing of this look's may still be waiting to be saved,
@@ -864,13 +895,15 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
   return {
     storyId: null,
     jobs: [],
+    outlineMode: "apply",
     starting: false,
     error: null,
     applying: [],
     cancelling: [],
     ignored: [],
 
-    async load(storyId) {
+    async load(storyId, options) {
+      set({ outlineMode: options?.outline ?? "apply" });
       if (storyId === null) {
         get().reset();
         return;
@@ -1043,6 +1076,7 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
       set({
         storyId: null,
         jobs: [],
+        outlineMode: "apply",
         starting: false,
         error: null,
         applying: [],

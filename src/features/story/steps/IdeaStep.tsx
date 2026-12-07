@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { assetsApi } from "../../../api";
 import {
   ASPECT_LABELS,
   MAX_CHAPTER_MS,
@@ -10,7 +9,6 @@ import {
   MIN_TOTAL_DURATION_MS,
   STORY_ASPECTS,
   STORY_IDEA_MAX,
-  STORY_SOURCE_TEXT_MAX,
   defaultChapterCount,
   formatDuration,
   timelineSizeForAspect,
@@ -21,14 +19,11 @@ import {
 import { i18n } from "../../../shared/i18n";
 import { execute } from "../../editor/commands/execute";
 import { useAppStore } from "../../editor/stores/appStore";
-import { saveTrouble, useProjectStore } from "../../editor/stores/projectStore";
+import { useProjectStore } from "../../editor/stores/projectStore";
 import { StepConfirm } from "../components/StepConfirm";
 import { readTextAsset } from "../readText";
-
-/** What a manuscript may be, and how big it may be. */
-const ACCEPTED_TEXT = /\.(txt|md|markdown)$/i;
-const SUGGESTED_TEXT = ".txt,.md,.markdown,text/plain,text/markdown";
-const STORY_SOURCE_BYTES_MAX = 8 * 1024 * 1024;
+import { Dropzone } from "./StorySource";
+import { importStorySource } from "./sourceImport";
 
 /** How much of a manuscript the "start from the opening" button lifts. */
 const OPENING_CHARS = 800;
@@ -110,48 +105,10 @@ export function IdeaStep({ story }: { story: StoryDocument }) {
   };
 
   const take = async (file: File) => {
-    if (!ACCEPTED_TEXT.test(file.name)) {
-      toast("error", t("story:idea.badType"));
-      return;
-    }
-    if (file.size > STORY_SOURCE_BYTES_MAX) {
-      toast("error", t("story:idea.tooBig"));
-      return;
-    }
     setUploading(true);
     try {
-      // Filing a manuscript writes to the document on the server, so anything
-      // still on its way there goes first: a pending premise saved afterwards
-      // would be refused for resting on a revision the upload has replaced.
-      await useProjectStore.getState().flush();
-      if (useProjectStore.getState().pending.length > 0) {
-        const blocked = saveTrouble();
-        useAppStore
-          .getState()
-          .pushToast("error", blocked.message, undefined, blocked.detail);
-        return;
-      }
-      const filed = await assetsApi.upload(file, { categoryHint: "texts" });
-      useProjectStore.getState().integrateAssetEntry(filed.entry, {
-        revision: filed.revision,
-        updatedAt: filed.updatedAt,
-      });
-      const text = await readTextAsset(filed.entry.id);
-      if (text.length > STORY_SOURCE_TEXT_MAX) {
-        toast("error", t("story:idea.tooLong"));
-        setUploading(false);
-        return;
-      }
-      setSourceText(text);
-      writeBrief({
-        sourceAssetId: filed.entry.id,
-        sourceName: filed.entry.name,
-      });
-    } catch (problem) {
-      toast(
-        "error",
-        problem instanceof Error ? problem.message : String(problem),
-      );
+      const filed = await importStorySource(story.id, file);
+      if (filed !== null) setSourceText(filed.text);
     } finally {
       setUploading(false);
     }
@@ -430,58 +387,6 @@ function useIdeaDraft(story: StoryDocument): {
   }, [storyId]);
 
   return { draft, setDraft, commit };
-}
-
-function Dropzone({
-  busy,
-  onFile,
-}: {
-  busy: boolean;
-  onFile: (file: File) => void;
-}) {
-  const { t } = useTranslation();
-  const [over, setOver] = useState(false);
-  const picker = useRef<HTMLInputElement | null>(null);
-  return (
-    <div
-      className={`story-drop${over ? " is-over" : ""}`}
-      data-testid="story-drop"
-      onDragLeave={() => setOver(false)}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        const file = event.dataTransfer.files[0];
-        if (file) onFile(file);
-      }}
-    >
-      <p>{busy ? t("story:idea.uploading") : t("story:idea.dropHere")}</p>
-      <button
-        className="link"
-        data-testid="story-choose-file"
-        onClick={() => picker.current?.click()}
-        type="button"
-      >
-        {t("story:idea.chooseFile")}
-      </button>
-      <input
-        accept={SUGGESTED_TEXT}
-        className="story-file"
-        data-testid="story-file"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) onFile(file);
-          event.target.value = "";
-        }}
-        ref={picker}
-        type="file"
-      />
-      <p className="story-hint">{t("story:idea.accepted")}</p>
-    </div>
-  );
 }
 
 /** A frame drawn to its own proportions, which is what the choice is about. */

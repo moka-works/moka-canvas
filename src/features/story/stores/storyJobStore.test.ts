@@ -937,6 +937,48 @@ describe("a batch coming back", () => {
     expect(calls.length).toBeGreaterThan(after);
   });
 
+  it("collects an external outline without StoryPage and leaves it for the canvas diff", async () => {
+    const external = job({
+      id: "job-external-outline",
+      kind: "outline",
+      status: "succeeded",
+      items: [
+        {
+          id: "outline",
+          target: { kind: "outline" },
+          capability: "text",
+          prompt: "write the outline",
+          inputs: [],
+          params: {},
+          status: "succeeded",
+          text: JSON.stringify({
+            chapters: [
+              { title: "A new first chapter", synopsis: "Not written yet." },
+            ],
+          }),
+        },
+      ],
+    });
+    serving({ "/api/v1/projects/current/story/jobs": [external] });
+    const before = useProjectStore.getState().moka?.stories?.[0]?.chapters;
+
+    // This is the production canvas lifecycle: no StoryPage is mounted.
+    await useStoryJobStore.getState().load(ids.story, { outline: "preview" });
+    await useStoryJobStore.getState().load(ids.story, { outline: "preview" });
+
+    expect(useStoryJobStore.getState().jobs[0]?.id).toBe(external.id);
+    expect(useStoryJobStore.getState().jobs[0]?.readAt).toBeUndefined();
+    expect(useProjectStore.getState().moka?.stories?.[0]?.chapters).toEqual(
+      before,
+    );
+    expect(useHistoryStore.getState().undoStack).toHaveLength(0);
+    expect(calls.filter((call) => call.url.endsWith("/read"))).toHaveLength(0);
+    useStoryJobStore.getState().stopWatching();
+    const looked = calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(calls).toHaveLength(looked);
+  });
+
   it("finds a batch another client started while the room was open", async () => {
     serving({ "/api/v1/projects/current/story/jobs": [] });
     await useStoryJobStore.getState().load(ids.story);

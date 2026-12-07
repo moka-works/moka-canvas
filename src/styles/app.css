@@ -2925,6 +2925,100 @@ body.is-dragging-panel {
   cursor: pointer;
 }
 
+.script-panel h4 {
+  color: var(--ink);
+  font-size: 12px;
+  margin: 0;
+}
+
+.script-source,
+.script-generation,
+.script-outline-preview {
+  border-top: 1px solid var(--stroke);
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.script-generation-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.script-generation-actions button {
+  justify-self: start;
+}
+
+.script-outline-preview {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.script-outline-diff {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.script-outline-diff > li {
+  border-left: 3px solid var(--stroke);
+  display: grid;
+  gap: 6px;
+  padding-left: 8px;
+}
+
+.script-outline-diff > li.script-diff-added {
+  border-left-color: var(--primary);
+}
+
+.script-outline-diff > li.script-diff-deleted {
+  border-left-color: var(--coral);
+}
+
+.script-diff-columns {
+  display: grid;
+  gap: 8px;
+}
+
+.script-diff-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.script-diff-text p,
+.script-proposal-notes pre,
+.script-error pre {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.script-diff-text p,
+.script-diff-text small {
+  color: var(--muted);
+}
+
+.script-error pre,
+.script-proposal-notes pre {
+  color: var(--coral);
+  font-family: inherit;
+  font-size: 12px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.script-chapters {
+  margin: 0;
+  padding: 0;
+}
+
 .inspector-row {
   display: flex;
   flex-wrap: wrap;

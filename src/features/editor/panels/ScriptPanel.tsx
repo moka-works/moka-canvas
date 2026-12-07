@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ASPECT_LABELS,
+  MAX_CHAPTERS_PER_STORY,
   MAX_CHAPTER_MS,
   MAX_TOTAL_DURATION_MS,
   MIN_CHAPTER_MS,
@@ -9,13 +10,36 @@ import {
   STORY_ASPECTS,
   STORY_IDEA_MAX,
   STORY_NAME_MAX,
+  defaultChapterCount,
   type StoryAspect,
   type StoryBriefPatch,
   type StoryId,
 } from "../../../shared/domain";
 import { i18n } from "../../../shared/i18n";
+import { StepConfirm } from "../../story/components/StepConfirm";
+import { StoryModelPicks } from "../../story/components/StoryModelPicks";
+import { planOutline, storySplitChars } from "../../story/jobs/plan";
+import { SplitCancelled, runManuscriptSplit } from "../../story/jobs/split";
+import { readTextAsset } from "../../story/readText";
+import { Dropzone } from "../../story/steps/StorySource";
+import { importStorySource } from "../../story/steps/sourceImport";
+import {
+  kindJob,
+  useStoryJobs,
+  useStoryJobStore,
+} from "../../story/stores/storyJobStore";
 import { execute } from "../commands/execute";
+import { useAppStore } from "../stores/appStore";
 import { useProjectStore } from "../stores/projectStore";
+import { ScriptChapters } from "./ScriptChapters";
+import { ScriptOutlineProposal } from "./ScriptOutlineProposal";
+import {
+  acceptCanvasOutlineProposal,
+  dismissCanvasOutlineProposal,
+  outlineProposalFromJob,
+  outlineProposalFromManuscript,
+  type CanvasOutlineProposal,
+} from "./scriptOutline";
 
 /** A field commits on leaving it, and on unmount so a selection change saves it. */
 function AutoField({
@@ -100,15 +124,60 @@ function patchBrief(storyId: StoryId, patch: StoryBriefPatch): boolean {
   );
 }
 
-/**
- * The native script editor keeps the premise and brief on the story document.
- * Every accepted edit goes straight through document commands and autosaves.
- */
+function stayOnCanvas(): void {
+  // Confirming a canvas step must never navigate into StoryPage.
+}
+
+function messageOf(problem: unknown): string {
+  return problem instanceof Error ? problem.message : String(problem);
+}
+
+/** The complete C05 script flow, native to a production canvas. */
 export function ScriptPanel({ storyId }: { storyId: StoryId }) {
   const { t } = useTranslation();
   const story = useProjectStore((state) =>
     state.moka?.stories?.find((held) => held.id === storyId),
   );
+  const jobs = useStoryJobs(storyId);
+  const writing = kindJob(jobs, "outline");
+  const jobError = useStoryJobStore((state) => state.error);
+  const [wanted, setWanted] = useState(() =>
+    defaultChapterCount(
+      story?.brief.totalDurationMs ?? 180_000,
+      story?.brief.chapterMs ?? 60_000,
+    ),
+  );
+  const [proposal, setProposal] = useState<CanvasOutlineProposal | null>(null);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [accepting, setAccepting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [sourceText, setSourceText] = useState<string | null>(null);
+  const [splitting, setSplitting] = useState(false);
+  const [splitPart, setSplitPart] = useState(0);
+  const [splitFound, setSplitFound] = useState(0);
+  const [splitError, setSplitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setProposal(null);
+    setDismissed(new Set());
+    setSourceText(null);
+    setSplitError(null);
+  }, [storyId]);
+
+  // A completed answer found without StoryPage is collected into exactly one
+  // local proposal. Dismissal is remembered until the record's read marker lands.
+  useEffect(() => {
+    if (story === undefined || proposal !== null) return;
+    for (const record of jobs) {
+      if (dismissed.has(record.id)) continue;
+      const next = outlineProposalFromJob(story, record);
+      if (next !== null) {
+        setProposal(next);
+        return;
+      }
+    }
+  }, [dismissed, jobs, proposal, story]);
+
   if (!story) {
     return (
       <section className="inspector-section" data-testid="script-panel">
@@ -142,6 +211,85 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
     if (next === current) return true;
     return patchBrief(story.id, { [key]: next });
   };
+  const currentStory = () =>
+    useProjectStore
+      .getState()
+      .moka?.stories?.find((held) => held.id === story.id) ?? story;
+
+  const generate = (mode: "generate" | "continue" | "adapt") => {
+    setSplitError(null);
+    const held = currentStory();
+    const chapters =
+      mode === "continue"
+        ? held.chapters.length + 1
+        : mode === "adapt"
+          ? Math.max(1, held.chapters.length)
+          : wanted;
+    void useStoryJobStore
+      .getState()
+      .start(held.id, "outline", planOutline(held, { chapters, mode }));
+  };
+
+  const split = async () => {
+    const held = currentStory();
+    const sourceId = held.brief.sourceAssetId;
+    if (sourceId === undefined) {
+      setSplitError(t("story:outline.splitNoSource"));
+      return;
+    }
+    setSplitError(null);
+    setSplitting(true);
+    setSplitPart(1);
+    setSplitFound(0);
+    try {
+      const text = sourceText ?? (await readTextAsset(sourceId));
+      setSourceText(text);
+      const cut = await runManuscriptSplit(held, text, {
+        budget: storySplitChars(),
+        onProgress: ({ part, chapters: found }) => {
+          setSplitPart(part);
+          setSplitFound(found);
+        },
+      });
+      setProposal(outlineProposalFromManuscript(currentStory(), cut));
+    } catch (problem) {
+      if (problem instanceof SplitCancelled) return;
+      const reason = messageOf(problem);
+      setSplitError(reason);
+      useAppStore.getState().pushToast("error", reason);
+    } finally {
+      setSplitting(false);
+      setSplitPart(0);
+    }
+  };
+
+  const accept = async () => {
+    if (proposal === null) return;
+    setAccepting(true);
+    try {
+      if (await acceptCanvasOutlineProposal(proposal)) setProposal(null);
+    } finally {
+      setAccepting(false);
+    }
+  };
+  const cancel = () => {
+    if (proposal === null) return;
+    const held = proposal;
+    if (held.kind === "job") {
+      setDismissed((known) => new Set(known).add(held.jobId));
+    }
+    setProposal(null);
+    void dismissCanvasOutlineProposal(held);
+  };
+
+  const busy =
+    writing !== null ||
+    uploading ||
+    splitting ||
+    accepting ||
+    proposal !== null;
+  const sourceId = story.brief.sourceAssetId;
+  const sourceName = story.brief.sourceName;
 
   return (
     <section
@@ -223,6 +371,222 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
         }
         value={story.brief.style}
       />
+
+      <section
+        className="script-source"
+        aria-label={t("editor:scriptPanel.source")}
+      >
+        <h4>{t("editor:scriptPanel.source")}</h4>
+        {sourceId === undefined ? (
+          <Dropzone
+            busy={uploading}
+            onFile={(file) => {
+              setUploading(true);
+              void importStorySource(story.id, file)
+                .then((filed) => {
+                  if (filed !== null) setSourceText(filed.text);
+                })
+                .finally(() => setUploading(false));
+            }}
+          />
+        ) : (
+          <div className="story-source" data-testid="script-source">
+            <div className="story-source-line">
+              <span className="story-source-name">
+                {sourceName ?? t("story:idea.sourceUnnamed")}
+              </span>
+              {sourceText !== null && (
+                <span className="story-source-size">
+                  {t("story:idea.sourceChars", { count: sourceText.length })}
+                </span>
+              )}
+              <button
+                className="link"
+                data-testid="script-source-remove"
+                onClick={() => {
+                  setSourceText(null);
+                  patchBrief(story.id, {
+                    sourceAssetId: null,
+                    sourceName: null,
+                    sourceSplit: null,
+                  });
+                }}
+                type="button"
+              >
+                {t("story:idea.removeSource")}
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="story-step-bar">
+          <span className="story-hint">
+            {t("editor:scriptPanel.ideaConfirmHint")}
+          </span>
+          <StepConfirm goStep={stayOnCanvas} step="idea" story={story} />
+        </div>
+      </section>
+
+      <section
+        className="script-generation"
+        aria-label={t("editor:scriptPanel.generation")}
+      >
+        <h4>{t("editor:scriptPanel.generation")}</h4>
+        <StoryModelPicks places={["text"]} />
+        <label className="dialog-field script-chapter-count">
+          <span>{t("story:outline.chapters")}</span>
+          <input
+            aria-label={t("story:outline.chapters")}
+            data-testid="script-outline-chapters"
+            max={MAX_CHAPTERS_PER_STORY}
+            min={1}
+            onChange={(event) => {
+              const value = Math.round(Number(event.target.value));
+              if (Number.isFinite(value)) {
+                setWanted(Math.min(MAX_CHAPTERS_PER_STORY, Math.max(1, value)));
+              }
+            }}
+            type="number"
+            value={wanted}
+          />
+        </label>
+        <div className="script-generation-actions">
+          <button
+            className={story.chapters.length === 0 ? "primary" : undefined}
+            data-testid="script-generate-outline"
+            disabled={busy}
+            onClick={() => generate("generate")}
+            type="button"
+          >
+            {t("editor:scriptPanel.generate")}
+          </button>
+          <span className="story-hint" data-testid="script-generate-scope">
+            {t("editor:scriptPanel.generateScope", { count: wanted })}
+          </span>
+          <button
+            data-testid="script-continue-outline"
+            disabled={busy || story.chapters.length >= MAX_CHAPTERS_PER_STORY}
+            onClick={() => generate("continue")}
+            type="button"
+          >
+            {t("editor:scriptPanel.continue")}
+          </button>
+          <span className="story-hint" data-testid="script-continue-scope">
+            {t("editor:scriptPanel.continueScope", {
+              count: story.chapters.length + 1,
+            })}
+          </span>
+          <button
+            data-testid="script-adapt-outline"
+            disabled={busy || story.chapters.length === 0}
+            onClick={() => generate("adapt")}
+            type="button"
+          >
+            {t("editor:scriptPanel.adapt")}
+          </button>
+          <span className="story-hint" data-testid="script-adapt-scope">
+            {t("editor:scriptPanel.adaptScope", {
+              count: story.chapters.length,
+            })}
+          </span>
+          <button
+            data-testid="script-split-manuscript"
+            disabled={busy || sourceId === undefined}
+            onClick={() => void split()}
+            type="button"
+          >
+            {splitting
+              ? t("story:outline.splittingButton", { part: splitPart })
+              : t("editor:scriptPanel.split")}
+          </button>
+          <span className="story-hint" data-testid="script-split-scope">
+            {t("editor:scriptPanel.splitScope")}
+          </span>
+        </div>
+        {splitting && (
+          <p
+            className="story-hint"
+            data-testid="script-splitting"
+            role="status"
+          >
+            {t("story:outline.splitting", {
+              part: splitPart,
+              found: splitFound,
+            })}
+          </p>
+        )}
+        {writing !== null && (
+          <div
+            className="story-running"
+            data-testid="script-outline-running"
+            role="status"
+          >
+            <span>
+              {t("story:jobs.busy", {
+                done: writing.items.filter(
+                  (item) =>
+                    item.status !== "queued" && item.status !== "running",
+                ).length,
+                total: writing.items.length,
+              })}
+            </span>
+            <button
+              className="link"
+              data-testid="script-outline-stop"
+              onClick={() =>
+                void useStoryJobStore.getState().cancel(writing.id)
+              }
+              type="button"
+            >
+              {t("story:outline.cancel")}
+            </button>
+          </div>
+        )}
+        {(splitError !== null || jobError !== null) && (
+          <details
+            className="script-error"
+            data-testid="script-outline-error"
+            open
+          >
+            <summary>{t("editor:scriptPanel.generationError")}</summary>
+            <pre>{splitError ?? jobError}</pre>
+          </details>
+        )}
+      </section>
+
+      {proposal !== null && (
+        <ScriptOutlineProposal
+          busy={accepting}
+          onAccept={() => void accept()}
+          onCancel={cancel}
+          proposal={proposal}
+        />
+      )}
+
+      <ScriptChapters jobs={jobs} story={story} />
+      <div className="story-step-bar script-outline-confirm">
+        <span className="story-hint">
+          {t("editor:scriptPanel.outlineConfirmHint")}
+        </span>
+        <StepConfirm
+          goStep={stayOnCanvas}
+          settle={(held) =>
+            held.chapters.every((chapter) => chapter.outlineLocked === true)
+              ? []
+              : [
+                  {
+                    type: "setStoryChapters",
+                    storyId: story.id,
+                    chapters: held.chapters.map((chapter) => ({
+                      ...chapter,
+                      outlineLocked: true,
+                    })),
+                  },
+                ]
+          }
+          step="outline"
+          story={story}
+        />
+      </div>
     </section>
   );
 }

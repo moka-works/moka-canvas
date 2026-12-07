@@ -29,28 +29,21 @@ import {
   foldPendingTakes,
   keyframeAt,
   mergeActs,
-  mergeChaptersAt,
   mergeElements,
   recognizeKeyframeReferences,
   slotAt,
   syncChapterBoard,
   withTake,
   type ActDraft,
-  type ChapterWrite,
-  type StoryChapterDraft,
   type StoryElementDraft,
   type StoryGuess,
 } from "../../../shared/domain/story";
-import { chapterTargetMs } from "../../../shared/domain/factories";
 import {
-  parseChapter,
   parseElements,
-  parseOutline,
   parseStoryboard,
 } from "../../../shared/domain/parse/story";
 import { parseStoryJson } from "../../../shared/domain/parse/json";
 import type {
-  StoryChapter,
   StoryDocument,
   StorySlot,
   StorySlotTarget,
@@ -71,6 +64,10 @@ import {
 import { checkBoard, type BoardAnswer } from "./board";
 import { applyContinuity } from "./continuity";
 import { applyActPlan } from "./actPlan";
+import { planOutlineApplication } from "./outlineApplication";
+
+export { readOutlineAnswer } from "./outlineApplication";
+export type { OutlineReading } from "./outlineApplication";
 
 /** What the room knows about a batch that the record alone does not say. */
 export interface ApplyContext {
@@ -79,6 +76,8 @@ export interface ApplyContext {
    * words are held for the merge rather than written over them.
    */
   holdDescriptionKeys?: Set<string>;
+  /** Reads and repairs an outline without writing it; the canvas previews it. */
+  previewOutline?: boolean;
 }
 
 /** One answer that was succeeded but could not be read into the story. */
@@ -108,6 +107,8 @@ export interface ApplyReport {
    * the story asked for and did not get, and is one to ask for again.
    */
   refused?: boolean;
+  /** Successful outline pieces held for a preview rather than written. */
+  previewed?: number;
 }
 
 /** The label one batch's answers go into the history under. */
@@ -447,32 +448,6 @@ function slotTargetOf(item: StoryJobItem): StorySlotTarget | undefined {
 // The written steps
 // -----------------------------------------------------------------------------
 
-/**
- * What one piece's answer said, read the way both shapes of the outline ask
- * are read: a premise answers with the whole table, a manuscript's part with
- * one chapter of it.
- *
- * Read here rather than in the step so that the words a reader is shown when
- * an answer cannot be read are the same words the reading failed on, and a
- * reader fixing one by hand is judged by the same rules as the batch was.
- */
-export interface OutlineReading {
-  drafts?: StoryChapterDraft[];
-  warnings: string[];
-  /** Why it could not be read, when it could not. */
-  error?: string;
-}
-
-export function readOutlineAnswer(text: string): OutlineReading {
-  const read = parseStoryJson(text);
-  if (!read.ok) return { warnings: [], error: read.error };
-  const many = parseOutline(read.value);
-  if (many.ok) return { drafts: many.value, warnings: many.warnings };
-  const one = parseChapter(read.value);
-  if (one.ok) return { drafts: [one.value], warnings: one.warnings };
-  return { warnings: [], error: one.error };
-}
-
 /** What one elements answer said, as the reading of it came out. */
 export interface ElementsReading {
   drafts?: StoryElementDraft[];
@@ -649,125 +624,30 @@ export function chapterGuesses(
   return marks;
 }
 
-/**
- * The place in the table an outline piece's answer belongs.
- *
- * `outline` is the whole table, `outline:N` is the Nth part of a manuscript
- * cut one chapter at a time, and `outline:rewrite:N` is the Nth chapter asked
- * for again — all three name a place, so the reading is the same.
- */
-const PART = /^outline:(?:rewrite:)?(\d+)$/;
-
-/** One part of a telling's chapters, when a reading was asked for one. */
+/** One part of a telling's elements reading: `elements:1`, `elements:2`… */
 const PART_ELEMENTS = /^elements:\d+$/;
 
-/** The place in the table an outline piece's answer belongs. */
-function partAt(itemId: string): number {
-  const part = PART.exec(itemId);
-  return part === null ? 0 : Number(part[1]) - 1;
-}
-
-/** Every chapter this piece's answer holds, at the places it asked for. */
-function chapterWrites(item: StoryJobItem):
-  | {
-      writes: ChapterWrite[];
-      warnings: string[];
-    }
-  | undefined {
-  const read = readOutlineAnswer(item.text ?? "");
-  if (read.drafts === undefined) return undefined;
-  const first = partAt(item.id);
-  return {
-    writes: read.drafts.map((draft, index) => ({ at: first + index, draft })),
-    warnings: read.warnings,
-  };
-}
-
-/**
- * The chapters a batch of outline answers makes of the story.
- *
- * Every piece that answered is read, and the whole lot goes into the table at
- * once: a manuscript's parts are chapters of one telling, so writing them one
- * command at a time would leave the story holding whichever part came home
- * last.
- */
+/** Plans one outline table, or holds it for the canvas's diff preview. */
 function outlineCommands(
   story: StoryDocument,
   record: StoryJobRecord,
   report: ApplyReport,
+  preview: boolean,
 ): DocumentCommand[] {
-  const pieces = record.items.filter(
-    (item) =>
-      item.target.kind === "outline" &&
-      // A manuscript's cut is found by {@link runManuscriptSplit} from its own
-      // records: its answer names boundaries rather than chapters, and is not
-      // a table to write.
-      !item.id.startsWith("outline:split:"),
-  );
-  if (pieces.length === 0) return [];
-  // One ask for every chapter answers with the table itself, and the chapters
-  // it left out are dropped; a manuscript's parts each answer for their own
-  // place, and the places nobody answered for are left as they stand.
-  const whole = pieces.some((item) => PART.exec(item.id) === null);
-  const writes: ChapterWrite[] = [];
-  let read = 0;
-  for (const item of pieces) {
-    if (item.status !== "succeeded") continue;
-    const found = chapterWrites(item);
-    if (found === undefined) {
-      report.unreadable = [
-        ...(report.unreadable ?? []),
-        { id: item.id, kind: "outline" },
-      ];
-      report.notes.push(i18n.t("story:jobs.unreadableAnswer", { at: item.id }));
-      continue;
-    }
-    if (found.warnings.length > 0) {
-      report.notes.push(
-        i18n.t("story:jobs.answerNotes", {
-          at: item.id,
-          notes: found.warnings.join(" "),
-        }),
-      );
-    }
-    read += 1;
-    writes.push(...found.writes);
-  }
-  if (writes.length === 0) return [];
-  const chapters = spreadTargets(
-    story,
-    mergeChaptersAt(story.chapters, writes, whole),
-  );
-  // The table these answers make is the table the story already holds: reading
-  // the same batch again is not a second telling, and having nothing to write
-  // is not a step of the history.
-  if (sameChapters(chapters, story.chapters)) {
-    report.skipped += read;
+  const planned = planOutlineApplication(story, record.items);
+  report.unreadable = [...(report.unreadable ?? []), ...planned.unreadable];
+  report.notes.push(...planned.notes);
+  if (planned.read === 0) return [];
+  if (preview) {
+    report.previewed = planned.read;
     return [];
   }
-  report.applied += read;
-  return [{ type: "setStoryChapters", storyId: story.id, chapters }];
-}
-
-/** Whether two chapter tables say the same thing, word for word. */
-function sameChapters(one: StoryChapter[], other: StoryChapter[]): boolean {
-  return JSON.stringify(one) === JSON.stringify(other);
-}
-
-/**
- * A chapter the answer gave no running time for takes an even share of the
- * telling, which is what the outline step offered before the model was asked.
- */
-function spreadTargets(
-  story: StoryDocument,
-  chapters: StoryChapter[],
-): StoryChapter[] {
-  const share = chapterTargetMs(story.brief.totalDurationMs, chapters.length);
-  return chapters.map((chapter) =>
-    chapter.targetDurationMs > 0
-      ? chapter
-      : { ...chapter, targetDurationMs: share },
-  );
+  if (!planned.changed) {
+    report.skipped += planned.read;
+    return [];
+  }
+  report.applied += planned.read;
+  return planned.commands;
 }
 
 /**
@@ -1176,7 +1056,12 @@ export function applyJobResults(
   // A batch's chapters are one table, so they are read as one before anything
   // is written: `outlineCommands` reads every piece that answered and returns
   // the single command the table is written with.
-  const commands: DocumentCommand[] = outlineCommands(story, record, report);
+  const commands: DocumentCommand[] = outlineCommands(
+    story,
+    record,
+    report,
+    context?.previewOutline === true,
+  );
   // An act's pieces are one clip for the same reason, and are read the same way.
   commands.push(...actVideoCommands(story, record, report));
   // A place's drawings asked for together are one choice, so they are read as

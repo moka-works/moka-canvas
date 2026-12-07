@@ -650,7 +650,10 @@ function lookOf(story: StoryDocument): StoryLook {
  */
 export function planOutline(
   story: StoryDocument,
-  options: { chapters: number },
+  options: {
+    chapters: number;
+    mode?: "generate" | "continue" | "adapt";
+  },
 ): StoryJobItemDraft[] {
   return [
     {
@@ -662,6 +665,16 @@ export function planOutline(
         ...factsOf(story),
         idea: story.brief.idea,
         chapters: options.chapters,
+        ...(options.mode === undefined ? {} : { mode: options.mode }),
+        ...(options.mode === "continue" || options.mode === "adapt"
+          ? {
+              existingChapters: story.chapters.map((chapter, index) => ({
+                number: index + 1,
+                title: chapter.title,
+                synopsis: chapterWordsOf(chapter).slice(0, 1200),
+              })),
+            }
+          : {}),
       }),
     },
   ];

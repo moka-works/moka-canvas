@@ -37,9 +37,12 @@ export function StepConfirm({
   step,
   prepare,
   settle,
+  goStep,
 }: {
   story: StoryDocument;
   step: StoryStep;
+  /** Story-room navigation by default; the canvas passes a no-op. */
+  goStep?: (step: StoryStep) => void;
   /**
    * Words a step holds as a draft rather than in the document, written down
    * before the press reads it: a check that ran on a step behind the reader's
@@ -92,7 +95,9 @@ export function StepConfirm({
     if (commands.length > 0) {
       execute(i18n.t("story:history.confirm"), commands);
     }
-    if (next !== undefined) useStoryStore.getState().goStep(next);
+    if (next !== undefined) {
+      (goStep ?? useStoryStore.getState().goStep)(next);
+    }
   };
 
   return (

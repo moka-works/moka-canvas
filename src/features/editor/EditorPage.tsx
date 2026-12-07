@@ -22,6 +22,7 @@ import { usePanelWidths } from "./stores/panelWidths";
 import { useActiveCanvas, useProjectStore } from "./stores/projectStore";
 import { useRunStore, useRunsInFlight } from "./stores/runStore";
 import { useDescribeSessions } from "./stores/describeSessions";
+import { useProductionStoryJobs } from "./useProductionStoryJobs";
 import { ContextMenu } from "./panels/ContextMenu";
 import { NodeMenu } from "./panels/NodeMenu";
 import { RightPanel } from "./panels/RightPanel";
@@ -93,6 +94,7 @@ export function EditorPage() {
   const inFlight = useRunsInFlight();
   useEditorKeyboard();
   useExclusiveNarrowPanels();
+  useProductionStoryJobs(activeCanvas?.storyId ?? null);
 
   useEffect(() => {
     void useRunStore.getState().load();
