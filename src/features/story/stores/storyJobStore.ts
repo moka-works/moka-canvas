@@ -35,6 +35,7 @@ import { failureText } from "../../../shared/i18n/problems";
 import type { StoryDocument } from "../../../shared/domain/types";
 import {
   actAt,
+  chapterReadingWaves,
   chunkWaves,
   elementKey,
   keyframeAt,
@@ -48,6 +49,7 @@ import { saveTrouble, useProjectStore } from "../../editor/stores/projectStore";
 import { useModelStore } from "../../settings/modelStore";
 import {
   applyJobResults,
+  collectElementRepeats,
   pendingArtSetId,
   readElementsAnswer,
   settlePendingArt,
@@ -64,12 +66,16 @@ import {
   planActVideoWaves,
   planChapterRewrite,
   planElementArtWaves,
+  planElementMergeWaves,
+  planElements,
   planKeyframeArtWaves,
   planKeyframeVideoWaves,
   planOutlineRevision,
+  storySplitChars,
 } from "../jobs/plan";
 import { storyAskModel } from "./storyModels";
 import { storyParallel } from "./storyBatch";
+import { chapterText } from "../readText";
 import { useStoryStore } from "./storyStore";
 
 /** How often a batch that is running is looked at. It runs for minutes. */
@@ -299,9 +305,27 @@ export async function saveEverything(): Promise<boolean> {
   return useProjectStore.getState().pending.length === 0;
 }
 
+/**
+ * A whole element reading, rather than only its batch currently on the server.
+ *
+ * The production canvas can put its elements area away while a long telling is
+ * read. The remaining waves and the one merge that follows them therefore live
+ * with the story job lifecycle, not with a panel's refs or effects. `runId`
+ * also makes a reset or a deliberate later reading unable to advance this one.
+ */
+export interface ElementExtractionRun {
+  storyId: string;
+  runId: string;
+  wave: number;
+  totalWaves: number;
+  merging: boolean;
+}
+
 interface StoryJobState {
   /** The story these batches belong to, which is the one being looked at. */
   storyId: string | null;
+  /** The multi-wave reading owned by the job lifecycle, if one is active. */
+  elementRun: ElementExtractionRun | null;
   /** That story's batches, newest first. */
   jobs: StoryJobRecord[];
   starting: boolean;
@@ -343,6 +367,8 @@ interface StoryJobState {
     /** The recognition run this batch is part of, where it is one. */
     run?: string,
   ) => Promise<StoryJobRecord | null>;
+  /** Reads every chapter wave serially, then merges repeated elements once. */
+  extractElements: (story: StoryDocument) => Promise<void>;
   /**
    * Asks one wave of pieces after another, each wave settled before the next
    * is sent: a telling's lines may be read by several models, and a batch
@@ -895,6 +921,7 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
   return {
     storyId: null,
     jobs: [],
+    elementRun: null,
     outlineMode: "apply",
     starting: false,
     error: null,
@@ -932,6 +959,111 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
         set({
           error: problem instanceof Error ? problem.message : String(problem),
         });
+      }
+    },
+
+    async extractElements(story) {
+      // A second press must neither write over the first reading nor schedule a
+      // second merge beside it. This guard is synchronous, before the first
+      // await, so a fast double click cannot pass it twice.
+      if (get().elementRun !== null || kindRunning(get().jobs, "elements")) {
+        return;
+      }
+      const pieces = chapterReadingWaves(
+        story.chapters,
+        storySplitChars(),
+        chapterText,
+      );
+      const cut = pieces.length === 0 ? [[]] : pieces;
+      const runId = newId();
+      const partIds: string[] = [];
+      set({
+        elementRun: {
+          storyId: story.id,
+          runId,
+          wave: 1,
+          totalWaves: cut.length,
+          merging: false,
+        },
+        error: null,
+      });
+      const ownsRun = () => get().elementRun?.runId === runId;
+      const liveStory = () =>
+        useProjectStore
+          .getState()
+          .moka?.stories?.find((held) => held.id === story.id);
+      try {
+        for (let index = 0; index < cut.length; index += 1) {
+          if (!ownsRun()) return;
+          const live = liveStory();
+          if (live === undefined) return;
+          set({
+            elementRun: {
+              storyId: story.id,
+              runId,
+              wave: index + 1,
+              totalWaves: cut.length,
+              merging: false,
+            },
+          });
+          const record = await get().start(
+            story.id,
+            "elements",
+            planElements(live, {
+              pieces: cut[index] ?? [],
+              ...(cut.length <= 1
+                ? {}
+                : { part: index + 1, total: cut.length }),
+            }),
+            undefined,
+            runId,
+          );
+          if (record === null || !ownsRun()) return;
+          if (cut.length > 1) partIds.push(record.id);
+          const settled = await waitForJob(record.id);
+          if (!ownsRun() || settled.status === "cancelled") return;
+        }
+
+        if (cut.length <= 1 || !ownsRun()) return;
+        const final = get().jobs.find((job) => job.id === partIds.at(-1));
+        const last = final?.items.find((item) => ELEMENT_PART.test(item.id));
+        // Without the final part there is no complete set of descriptions to
+        // merge. Earlier answers remain filed and can be read again explicitly.
+        if (
+          final === undefined ||
+          last === undefined ||
+          last.status !== "succeeded" ||
+          (last.text ?? "").trim() === ""
+        ) {
+          return;
+        }
+        const reads = partIds.flatMap((id) => {
+          const record = get().jobs.find((job) => job.id === id);
+          return record === undefined ? [] : [record];
+        });
+        const repeats = collectElementRepeats(reads);
+        if (repeats.length === 0) return;
+        const live = liveStory();
+        if (live === undefined) return;
+        const merges = planElementMergeWaves(live, repeats);
+        if (merges.length === 0) return;
+        set({
+          elementRun: {
+            storyId: story.id,
+            runId,
+            wave: cut.length,
+            totalWaves: cut.length,
+            merging: true,
+          },
+        });
+        await get().startWaves(story.id, "elements", merges);
+      } catch (problem) {
+        if (!ownsRun()) return;
+        const said = errorText(problem);
+        set({ error: said.message });
+        toast("error", said.message, undefined, said.detail);
+      } finally {
+        if (ownsRun()) set({ elementRun: null });
       }
     },
 
@@ -1076,6 +1208,7 @@ export const useStoryJobStore = create<StoryJobState>()((set, get) => {
       set({
         storyId: null,
         jobs: [],
+        elementRun: null,
         outlineMode: "apply",
         starting: false,
         error: null,

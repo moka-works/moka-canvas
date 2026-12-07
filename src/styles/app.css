@@ -2949,6 +2949,73 @@ body.is-dragging-panel {
   justify-self: start;
 }
 
+.script-panel-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.script-elements,
+.script-element-groups,
+.script-elements-tools,
+.script-art-controls,
+.script-voice-narrator {
+  display: grid;
+  gap: 10px;
+}
+
+.script-elements-tools,
+.script-art-controls,
+.script-voice-narrator,
+.script-element-groups > section {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+
+.script-element-groups .story-elements {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.script-element-groups .story-element-pictures {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.script-error pre {
+  max-height: 320px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.script-art-preflight {
+  max-height: min(82vh, 760px);
+  overflow: auto;
+  width: min(1080px, calc(100vw - 32px));
+}
+
+.script-art-preflight-list {
+  overflow-x: auto;
+}
+
+.script-art-preflight table {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: 100%;
+}
+
+.script-art-preflight th,
+.script-art-preflight td {
+  border-bottom: 1px solid var(--stroke);
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.script-art-preflight th:last-child,
+.script-art-preflight td:last-child {
+  text-align: right;
+}
+
 .script-outline-preview {
   background: var(--surface);
   border: 1px solid var(--stroke);

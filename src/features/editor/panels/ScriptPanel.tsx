@@ -33,6 +33,7 @@ import { useAppStore } from "../stores/appStore";
 import { useProjectStore } from "../stores/projectStore";
 import { ScriptChapters } from "./ScriptChapters";
 import { ScriptOutlineProposal } from "./ScriptOutlineProposal";
+import { ScriptElements } from "./ScriptElements";
 import {
   acceptCanvasOutlineProposal,
   dismissCanvasOutlineProposal,
@@ -139,6 +140,7 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
     state.moka?.stories?.find((held) => held.id === storyId),
   );
   const jobs = useStoryJobs(storyId);
+  const [area, setArea] = useState<"script" | "elements">("script");
   const writing = kindJob(jobs, "outline");
   const jobError = useStoryJobStore((state) => state.error);
   const [wanted, setWanted] = useState(() =>
@@ -158,6 +160,7 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
   const [splitError, setSplitError] = useState<string | null>(null);
 
   useEffect(() => {
+    setArea("script");
     setProposal(null);
     setDismissed(new Set());
     setSourceText(null);
@@ -297,295 +300,330 @@ export function ScriptPanel({ storyId }: { storyId: StoryId }) {
       data-testid="script-panel"
     >
       <h3>{t("editor:scriptPanel.title")}</h3>
-      {story.chapters.length === 0 && (
-        <p className="inspector-empty" data-testid="script-empty">
-          {t("editor:scriptPanel.empty")}
-        </p>
-      )}
-      <AutoField
-        label={t("editor:scriptPanel.name")}
-        maxLength={STORY_NAME_MAX}
-        onCommit={rename}
-        value={story.name}
-      />
-      <AutoField
-        label={t("editor:scriptPanel.idea")}
-        maxLength={STORY_IDEA_MAX}
-        multiline
-        onCommit={(idea) =>
-          idea === story.brief.idea || patchBrief(story.id, { idea })
-        }
-        value={story.brief.idea}
-      />
-      <div className="settings-columns">
-        <AutoField
-          label={t("editor:scriptPanel.totalDuration")}
-          max={MAX_TOTAL_DURATION_MS / 60_000}
-          min={MIN_TOTAL_DURATION_MS / 60_000}
-          onCommit={(value) => writeMinutes(value, "totalDurationMs")}
-          step={0.5}
-          type="number"
-          value={String(story.brief.totalDurationMs / 60_000)}
-        />
-        <AutoField
-          label={t("editor:scriptPanel.chapterDuration")}
-          max={MAX_CHAPTER_MS / 60_000}
-          min={MIN_CHAPTER_MS / 60_000}
-          onCommit={(value) => writeMinutes(value, "chapterMs")}
-          step={0.5}
-          type="number"
-          value={String(story.brief.chapterMs / 60_000)}
-        />
-      </div>
-      <label className="dialog-field">
-        <span>{t("editor:scriptPanel.aspect")}</span>
-        <select
-          aria-label={t("editor:scriptPanel.aspect")}
-          onChange={(event) =>
-            patchBrief(story.id, {
-              aspect: event.target.value as StoryAspect,
-            })
-          }
-          value={story.brief.aspect}
+      <div
+        aria-label={t("editor:scriptPanel.areas")}
+        className="story-chips script-panel-areas"
+        role="tablist"
+      >
+        <button
+          aria-selected={area === "script"}
+          className={`story-choice${area === "script" ? " is-on" : ""}`}
+          data-testid="script-area-script"
+          onClick={() => setArea("script")}
+          role="tab"
+          type="button"
         >
-          {STORY_ASPECTS.map((aspect) => (
-            <option key={aspect} value={aspect}>
-              {t(ASPECT_LABELS[aspect])}
-            </option>
-          ))}
-        </select>
-      </label>
-      <AutoField
-        label={t("editor:scriptPanel.genre")}
-        maxLength={40}
-        onCommit={(genre) =>
-          genre === story.brief.genre || patchBrief(story.id, { genre })
-        }
-        value={story.brief.genre}
-      />
-      <AutoField
-        label={t("editor:scriptPanel.style")}
-        maxLength={60}
-        onCommit={(style) =>
-          style === story.brief.style || patchBrief(story.id, { style })
-        }
-        value={story.brief.style}
-      />
-
-      <section
-        className="script-source"
-        aria-label={t("editor:scriptPanel.source")}
-      >
-        <h4>{t("editor:scriptPanel.source")}</h4>
-        {sourceId === undefined ? (
-          <Dropzone
-            busy={uploading}
-            onFile={(file) => {
-              setUploading(true);
-              void importStorySource(story.id, file)
-                .then((filed) => {
-                  if (filed !== null) setSourceText(filed.text);
-                })
-                .finally(() => setUploading(false));
-            }}
-          />
-        ) : (
-          <div className="story-source" data-testid="script-source">
-            <div className="story-source-line">
-              <span className="story-source-name">
-                {sourceName ?? t("story:idea.sourceUnnamed")}
-              </span>
-              {sourceText !== null && (
-                <span className="story-source-size">
-                  {t("story:idea.sourceChars", { count: sourceText.length })}
-                </span>
-              )}
-              <button
-                className="link"
-                data-testid="script-source-remove"
-                onClick={() => {
-                  setSourceText(null);
-                  patchBrief(story.id, {
-                    sourceAssetId: null,
-                    sourceName: null,
-                    sourceSplit: null,
-                  });
-                }}
-                type="button"
-              >
-                {t("story:idea.removeSource")}
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="story-step-bar">
-          <span className="story-hint">
-            {t("editor:scriptPanel.ideaConfirmHint")}
-          </span>
-          <StepConfirm goStep={stayOnCanvas} step="idea" story={story} />
-        </div>
-      </section>
-
-      <section
-        className="script-generation"
-        aria-label={t("editor:scriptPanel.generation")}
-      >
-        <h4>{t("editor:scriptPanel.generation")}</h4>
-        <StoryModelPicks places={["text"]} />
-        <label className="dialog-field script-chapter-count">
-          <span>{t("story:outline.chapters")}</span>
-          <input
-            aria-label={t("story:outline.chapters")}
-            data-testid="script-outline-chapters"
-            max={MAX_CHAPTERS_PER_STORY}
-            min={1}
-            onChange={(event) => {
-              const value = Math.round(Number(event.target.value));
-              if (Number.isFinite(value)) {
-                setWanted(Math.min(MAX_CHAPTERS_PER_STORY, Math.max(1, value)));
-              }
-            }}
-            type="number"
-            value={wanted}
-          />
-        </label>
-        <div className="script-generation-actions">
-          <button
-            className={story.chapters.length === 0 ? "primary" : undefined}
-            data-testid="script-generate-outline"
-            disabled={busy}
-            onClick={() => generate("generate")}
-            type="button"
-          >
-            {t("editor:scriptPanel.generate")}
-          </button>
-          <span className="story-hint" data-testid="script-generate-scope">
-            {t("editor:scriptPanel.generateScope", { count: wanted })}
-          </span>
-          <button
-            data-testid="script-continue-outline"
-            disabled={busy || story.chapters.length >= MAX_CHAPTERS_PER_STORY}
-            onClick={() => generate("continue")}
-            type="button"
-          >
-            {t("editor:scriptPanel.continue")}
-          </button>
-          <span className="story-hint" data-testid="script-continue-scope">
-            {t("editor:scriptPanel.continueScope", {
-              count: story.chapters.length + 1,
-            })}
-          </span>
-          <button
-            data-testid="script-adapt-outline"
-            disabled={busy || story.chapters.length === 0}
-            onClick={() => generate("adapt")}
-            type="button"
-          >
-            {t("editor:scriptPanel.adapt")}
-          </button>
-          <span className="story-hint" data-testid="script-adapt-scope">
-            {t("editor:scriptPanel.adaptScope", {
-              count: story.chapters.length,
-            })}
-          </span>
-          <button
-            data-testid="script-split-manuscript"
-            disabled={busy || sourceId === undefined}
-            onClick={() => void split()}
-            type="button"
-          >
-            {splitting
-              ? t("story:outline.splittingButton", { part: splitPart })
-              : t("editor:scriptPanel.split")}
-          </button>
-          <span className="story-hint" data-testid="script-split-scope">
-            {t("editor:scriptPanel.splitScope")}
-          </span>
-        </div>
-        {splitting && (
-          <p
-            className="story-hint"
-            data-testid="script-splitting"
-            role="status"
-          >
-            {t("story:outline.splitting", {
-              part: splitPart,
-              found: splitFound,
-            })}
+          {t("editor:scriptPanel.scriptArea")}
+        </button>
+        <button
+          aria-selected={area === "elements"}
+          className={`story-choice${area === "elements" ? " is-on" : ""}`}
+          data-testid="script-area-elements"
+          onClick={() => setArea("elements")}
+          role="tab"
+          type="button"
+        >
+          {t("editor:scriptPanel.elementsArea", {
+            count: story.elements.length,
+          })}
+        </button>
+      </div>
+      <div hidden={area !== "script"} data-testid="script-area-body">
+        {story.chapters.length === 0 && (
+          <p className="inspector-empty" data-testid="script-empty">
+            {t("editor:scriptPanel.empty")}
           </p>
         )}
-        {writing !== null && (
-          <div
-            className="story-running"
-            data-testid="script-outline-running"
-            role="status"
+        <AutoField
+          label={t("editor:scriptPanel.name")}
+          maxLength={STORY_NAME_MAX}
+          onCommit={rename}
+          value={story.name}
+        />
+        <AutoField
+          label={t("editor:scriptPanel.idea")}
+          maxLength={STORY_IDEA_MAX}
+          multiline
+          onCommit={(idea) =>
+            idea === story.brief.idea || patchBrief(story.id, { idea })
+          }
+          value={story.brief.idea}
+        />
+        <div className="settings-columns">
+          <AutoField
+            label={t("editor:scriptPanel.totalDuration")}
+            max={MAX_TOTAL_DURATION_MS / 60_000}
+            min={MIN_TOTAL_DURATION_MS / 60_000}
+            onCommit={(value) => writeMinutes(value, "totalDurationMs")}
+            step={0.5}
+            type="number"
+            value={String(story.brief.totalDurationMs / 60_000)}
+          />
+          <AutoField
+            label={t("editor:scriptPanel.chapterDuration")}
+            max={MAX_CHAPTER_MS / 60_000}
+            min={MIN_CHAPTER_MS / 60_000}
+            onCommit={(value) => writeMinutes(value, "chapterMs")}
+            step={0.5}
+            type="number"
+            value={String(story.brief.chapterMs / 60_000)}
+          />
+        </div>
+        <label className="dialog-field">
+          <span>{t("editor:scriptPanel.aspect")}</span>
+          <select
+            aria-label={t("editor:scriptPanel.aspect")}
+            onChange={(event) =>
+              patchBrief(story.id, {
+                aspect: event.target.value as StoryAspect,
+              })
+            }
+            value={story.brief.aspect}
           >
-            <span>
-              {t("story:jobs.busy", {
-                done: writing.items.filter(
-                  (item) =>
-                    item.status !== "queued" && item.status !== "running",
-                ).length,
-                total: writing.items.length,
+            {STORY_ASPECTS.map((aspect) => (
+              <option key={aspect} value={aspect}>
+                {t(ASPECT_LABELS[aspect])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <AutoField
+          label={t("editor:scriptPanel.genre")}
+          maxLength={40}
+          onCommit={(genre) =>
+            genre === story.brief.genre || patchBrief(story.id, { genre })
+          }
+          value={story.brief.genre}
+        />
+        <AutoField
+          label={t("editor:scriptPanel.style")}
+          maxLength={60}
+          onCommit={(style) =>
+            style === story.brief.style || patchBrief(story.id, { style })
+          }
+          value={story.brief.style}
+        />
+
+        <section
+          className="script-source"
+          aria-label={t("editor:scriptPanel.source")}
+        >
+          <h4>{t("editor:scriptPanel.source")}</h4>
+          {sourceId === undefined ? (
+            <Dropzone
+              busy={uploading}
+              onFile={(file) => {
+                setUploading(true);
+                void importStorySource(story.id, file)
+                  .then((filed) => {
+                    if (filed !== null) setSourceText(filed.text);
+                  })
+                  .finally(() => setUploading(false));
+              }}
+            />
+          ) : (
+            <div className="story-source" data-testid="script-source">
+              <div className="story-source-line">
+                <span className="story-source-name">
+                  {sourceName ?? t("story:idea.sourceUnnamed")}
+                </span>
+                {sourceText !== null && (
+                  <span className="story-source-size">
+                    {t("story:idea.sourceChars", { count: sourceText.length })}
+                  </span>
+                )}
+                <button
+                  className="link"
+                  data-testid="script-source-remove"
+                  onClick={() => {
+                    setSourceText(null);
+                    patchBrief(story.id, {
+                      sourceAssetId: null,
+                      sourceName: null,
+                      sourceSplit: null,
+                    });
+                  }}
+                  type="button"
+                >
+                  {t("story:idea.removeSource")}
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="story-step-bar">
+            <span className="story-hint">
+              {t("editor:scriptPanel.ideaConfirmHint")}
+            </span>
+            <StepConfirm goStep={stayOnCanvas} step="idea" story={story} />
+          </div>
+        </section>
+
+        <section
+          className="script-generation"
+          aria-label={t("editor:scriptPanel.generation")}
+        >
+          <h4>{t("editor:scriptPanel.generation")}</h4>
+          <StoryModelPicks places={["text"]} />
+          <label className="dialog-field script-chapter-count">
+            <span>{t("story:outline.chapters")}</span>
+            <input
+              aria-label={t("story:outline.chapters")}
+              data-testid="script-outline-chapters"
+              max={MAX_CHAPTERS_PER_STORY}
+              min={1}
+              onChange={(event) => {
+                const value = Math.round(Number(event.target.value));
+                if (Number.isFinite(value)) {
+                  setWanted(
+                    Math.min(MAX_CHAPTERS_PER_STORY, Math.max(1, value)),
+                  );
+                }
+              }}
+              type="number"
+              value={wanted}
+            />
+          </label>
+          <div className="script-generation-actions">
+            <button
+              className={story.chapters.length === 0 ? "primary" : undefined}
+              data-testid="script-generate-outline"
+              disabled={busy}
+              onClick={() => generate("generate")}
+              type="button"
+            >
+              {t("editor:scriptPanel.generate")}
+            </button>
+            <span className="story-hint" data-testid="script-generate-scope">
+              {t("editor:scriptPanel.generateScope", { count: wanted })}
+            </span>
+            <button
+              data-testid="script-continue-outline"
+              disabled={busy || story.chapters.length >= MAX_CHAPTERS_PER_STORY}
+              onClick={() => generate("continue")}
+              type="button"
+            >
+              {t("editor:scriptPanel.continue")}
+            </button>
+            <span className="story-hint" data-testid="script-continue-scope">
+              {t("editor:scriptPanel.continueScope", {
+                count: story.chapters.length + 1,
               })}
             </span>
             <button
-              className="link"
-              data-testid="script-outline-stop"
-              onClick={() =>
-                void useStoryJobStore.getState().cancel(writing.id)
-              }
+              data-testid="script-adapt-outline"
+              disabled={busy || story.chapters.length === 0}
+              onClick={() => generate("adapt")}
               type="button"
             >
-              {t("story:outline.cancel")}
+              {t("editor:scriptPanel.adapt")}
             </button>
+            <span className="story-hint" data-testid="script-adapt-scope">
+              {t("editor:scriptPanel.adaptScope", {
+                count: story.chapters.length,
+              })}
+            </span>
+            <button
+              data-testid="script-split-manuscript"
+              disabled={busy || sourceId === undefined}
+              onClick={() => void split()}
+              type="button"
+            >
+              {splitting
+                ? t("story:outline.splittingButton", { part: splitPart })
+                : t("editor:scriptPanel.split")}
+            </button>
+            <span className="story-hint" data-testid="script-split-scope">
+              {t("editor:scriptPanel.splitScope")}
+            </span>
           </div>
-        )}
-        {(splitError !== null || jobError !== null) && (
-          <details
-            className="script-error"
-            data-testid="script-outline-error"
-            open
-          >
-            <summary>{t("editor:scriptPanel.generationError")}</summary>
-            <pre>{splitError ?? jobError}</pre>
-          </details>
-        )}
-      </section>
+          {splitting && (
+            <p
+              className="story-hint"
+              data-testid="script-splitting"
+              role="status"
+            >
+              {t("story:outline.splitting", {
+                part: splitPart,
+                found: splitFound,
+              })}
+            </p>
+          )}
+          {writing !== null && (
+            <div
+              className="story-running"
+              data-testid="script-outline-running"
+              role="status"
+            >
+              <span>
+                {t("story:jobs.busy", {
+                  done: writing.items.filter(
+                    (item) =>
+                      item.status !== "queued" && item.status !== "running",
+                  ).length,
+                  total: writing.items.length,
+                })}
+              </span>
+              <button
+                className="link"
+                data-testid="script-outline-stop"
+                onClick={() =>
+                  void useStoryJobStore.getState().cancel(writing.id)
+                }
+                type="button"
+              >
+                {t("story:outline.cancel")}
+              </button>
+            </div>
+          )}
+          {(splitError !== null || jobError !== null) && (
+            <details
+              className="script-error"
+              data-testid="script-outline-error"
+              open
+            >
+              <summary>{t("editor:scriptPanel.generationError")}</summary>
+              <pre>{splitError ?? jobError}</pre>
+            </details>
+          )}
+        </section>
 
-      {proposal !== null && (
-        <ScriptOutlineProposal
-          busy={accepting}
-          onAccept={() => void accept()}
-          onCancel={cancel}
-          proposal={proposal}
-        />
-      )}
+        {proposal !== null && (
+          <ScriptOutlineProposal
+            busy={accepting}
+            onAccept={() => void accept()}
+            onCancel={cancel}
+            proposal={proposal}
+          />
+        )}
 
-      <ScriptChapters jobs={jobs} story={story} />
-      <div className="story-step-bar script-outline-confirm">
-        <span className="story-hint">
-          {t("editor:scriptPanel.outlineConfirmHint")}
-        </span>
-        <StepConfirm
-          goStep={stayOnCanvas}
-          settle={(held) =>
-            held.chapters.every((chapter) => chapter.outlineLocked === true)
-              ? []
-              : [
-                  {
-                    type: "setStoryChapters",
-                    storyId: story.id,
-                    chapters: held.chapters.map((chapter) => ({
-                      ...chapter,
-                      outlineLocked: true,
-                    })),
-                  },
-                ]
-          }
-          step="outline"
-          story={story}
-        />
+        <ScriptChapters jobs={jobs} story={story} />
+        <div className="story-step-bar script-outline-confirm">
+          <span className="story-hint">
+            {t("editor:scriptPanel.outlineConfirmHint")}
+          </span>
+          <StepConfirm
+            goStep={stayOnCanvas}
+            settle={(held) =>
+              held.chapters.every((chapter) => chapter.outlineLocked === true)
+                ? []
+                : [
+                    {
+                      type: "setStoryChapters",
+                      storyId: story.id,
+                      chapters: held.chapters.map((chapter) => ({
+                        ...chapter,
+                        outlineLocked: true,
+                      })),
+                    },
+                  ]
+            }
+            step="outline"
+            story={story}
+          />
+        </div>
+      </div>
+      <div hidden={area !== "elements"} data-testid="script-elements-area-body">
+        <ScriptElements story={story} />
       </div>
     </section>
   );
