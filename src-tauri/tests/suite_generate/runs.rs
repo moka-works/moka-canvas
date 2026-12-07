@@ -971,3 +971,114 @@ async fn a_step_records_the_job_it_is_waiting_on() {
         "a record carrying the newer fields is still listed: {listed}"
     );
 }
+
+async fn plan(
+    app: &axum::Router,
+    canvas_id: &str,
+    scope: Value,
+    mode: &str,
+) -> axum::http::Response<Body> {
+    app.clone()
+        .oneshot(json_request(
+            "POST",
+            "/api/v1/projects/current/canvas/batch/plan",
+            json!({ "canvasId": canvas_id, "scope": scope, "mode": mode }),
+        ))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_batch_plan_is_a_reading_that_starts_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = test_app(temp.path());
+    let created = create_project(&app, &temp.path().join("projects"), "Plans").await;
+    let canvas_id = created["moka"]["canvas"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    build_text_flow(&app, &canvas_id, json!({})).await;
+
+    let response = plan(
+        &app,
+        &canvas_id,
+        json!({ "kind": "nodes", "nodeIds": ["n-op"] }),
+        "all",
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let answer = body_json(response).await;
+
+    assert_eq!(answer["canvasId"], json!(canvas_id));
+    assert_eq!(answer["mode"], json!("all"));
+    assert_eq!(answer["scope"]["kind"], json!("nodes"));
+    assert!(!answer["planId"].as_str().unwrap().is_empty());
+    assert!(answer["planDigest"]
+        .as_str()
+        .unwrap()
+        .starts_with("fnv1a64:"));
+    assert!(answer["documentRevision"].as_i64().unwrap() > 0);
+    assert!(
+        answer["modelsRevision"].as_u64().is_some(),
+        "the plan answers with a model configuration revision: {answer}"
+    );
+    assert!(answer["maxConcurrentRuns"].as_u64().unwrap() >= 1);
+
+    let items = answer["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "one node asked for, one item: {answer}");
+    assert_eq!(items[0]["nodeId"], json!("n-op"));
+    assert_eq!(items[0]["reason"], json!("requested"));
+    assert_eq!(items[0]["kind"], json!("operation"));
+    assert!(items[0]["digest"].as_str().is_some(), "{}", items[0]);
+    assert_eq!(items[0]["dependencies"], json!([]));
+    assert_eq!(items[0]["model"], json!(null));
+    assert_eq!(items[0]["extensionId"], json!(null));
+    assert_eq!(answer["addedUpstream"], json!(0));
+    assert_eq!(answer["nativeCallsByModel"], json!([]));
+    assert_eq!(answer["extensionNodes"], json!([]));
+    assert_eq!(answer["blocked"], json!([]));
+
+    // Nothing was started: the run list is still empty.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/projects/current/runs")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(body_json(response).await, json!([]));
+}
+
+#[tokio::test]
+async fn a_plan_with_nothing_to_do_is_still_an_answer() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = test_app(temp.path());
+    let created = create_project(&app, &temp.path().join("projects"), "Plans").await;
+    let canvas_id = created["moka"]["canvas"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    build_text_flow(&app, &canvas_id, json!({})).await;
+
+    let response = plan(
+        &app,
+        &canvas_id,
+        json!({ "kind": "nodes", "nodeIds": ["n-text", "n-gone"] }),
+        "all",
+    )
+    .await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "an empty execution set is an answer, not a failure"
+    );
+    let answer = body_json(response).await;
+    assert_eq!(answer["items"], json!([]));
+    let blocked = answer["blocked"].as_array().unwrap();
+    assert_eq!(blocked.len(), 1);
+    assert_eq!(blocked[0]["nodeId"], json!("n-gone"));
+    assert_eq!(blocked[0]["reason"], json!("NODE_NOT_FOUND"));
+}

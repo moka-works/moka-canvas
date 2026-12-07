@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { AgentDock } from "../../assistant/agent/AgentDock";
 import { PanelFold } from "../components/PanelFold";
 import { useEditorStore } from "../stores/editorStore";
+import { BatchPanel } from "./BatchPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { InspectorPanel } from "./InspectorPanel";
 
@@ -61,6 +62,16 @@ export function RightPanel() {
         >
           {t("editor:rightPanel.history")}
         </button>
+        <button
+          aria-selected={tab === "batch"}
+          className={tab === "batch" ? "is-active" : ""}
+          data-testid="right-tab-batch"
+          onClick={() => setTab("batch")}
+          role="tab"
+          type="button"
+        >
+          {t("editor:batchRun.title")}
+        </button>
       </div>
       {tab === "assistant" ? (
         <div className="assistant-host">
@@ -68,6 +79,8 @@ export function RightPanel() {
         </div>
       ) : tab === "history" ? (
         <HistoryPanel />
+      ) : tab === "batch" ? (
+        <BatchPanel />
       ) : (
         <InspectorPanel />
       )}

@@ -30,6 +30,12 @@ interface PageTopBarProps {
   /** The middle of the bar: what the page is made of. */
   tabs?: ReactNode;
   /**
+   * What the page itself offers beside the shared controls, for a page that
+   * acts on its own subject — the canvas runs a batch over the chapter it
+   * shows. Pages with nothing of their own leave it out.
+   */
+  actions?: ReactNode;
+  /**
    * The answers under the Export button, which differs by page. A page with
    * none — the files room — keeps the button standing in the corner every page
    * wears one in, grayed, rather than opening a menu with nothing in it.
@@ -57,6 +63,7 @@ export function PageTopBar({
   onHome,
   onGo,
   tabs,
+  actions,
   exportItems,
 }: PageTopBarProps) {
   const { t } = useTranslation();
@@ -98,6 +105,7 @@ export function PageTopBar({
       </div>
       <div className="editor-topbar-center">{tabs}</div>
       <div className="editor-topbar-actions">
+        {actions}
         <span
           className={`save-status save-status-${saveStatus}`}
           title={saveError ?? undefined}

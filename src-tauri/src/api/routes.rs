@@ -1829,6 +1829,54 @@ pub struct CanvasRunDigestResponse {
     pub digests: std::collections::BTreeMap<String, String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasBatchPlanRequest {
+    pub canvas_id: String,
+    pub scope: crate::workflow::batch::BatchScope,
+    pub mode: crate::workflow::batch::BatchMode,
+}
+
+/// What a batch over one canvas would do, read from the open document and the
+/// current model configuration.
+///
+/// Beside the digest route for the same reason that one is beside the
+/// generation routes: nothing is reserved, nothing is started and no provider
+/// is asked anything. An execution set that turns out to be empty is an answer
+/// like any other — there is nothing to do, and saying so is not a failure.
+pub async fn canvas_batch_plan(
+    State(state): State<ApiState>,
+    session: ProjectSession,
+    json: Result<Json<CanvasBatchPlanRequest>, JsonRejection>,
+) -> Result<Json<crate::workflow::batch::CanvasBatchPlan>, Problem> {
+    let Json(request) = json_or_problem(json)?;
+    let opened = session.0.current().await?.ok_or_else(project_not_open)?;
+    let mut plan = state
+        .runs
+        .canvas_batch_plan(
+            &opened.moka,
+            &request.canvas_id,
+            request.scope,
+            request.mode,
+        )
+        .await
+        .map_err(start_run_problem)?;
+    // A plan whose nodes never reach a model still answers with the model
+    // configuration's revision, so a caller can tell a plan computed before a
+    // settings change from one computed after it.
+    if plan.models_revision.is_none() {
+        plan.models_revision = Some(
+            state
+                .models
+                .snapshot()
+                .await
+                .map_err(Problem::from)?
+                .revision,
+        );
+    }
+    Ok(Json(plan))
+}
+
 /// One reference, described from what the project recorded about its asset.
 async fn preview_input(
     session: &FsProjectStore,

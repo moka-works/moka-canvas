@@ -414,6 +414,13 @@ pub fn router() -> axum::Router<ApiState> {
             "/api/v1/projects/current/generate/digest",
             post(routes::canvas_run_digest),
         )
+        // What a batch would do, computed from the same document and the same
+        // model configuration. A plan is a reading; only a confirmed plan is
+        // executed, and executing one goes through the ordinary run routes.
+        .route(
+            "/api/v1/projects/current/canvas/batch/plan",
+            post(routes::canvas_batch_plan),
+        )
         .merge(model_router())
         .merge(settings_router())
         .merge(ui_router())

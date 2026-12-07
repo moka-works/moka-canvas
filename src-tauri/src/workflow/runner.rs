@@ -156,6 +156,10 @@ pub struct RunManager {
     /// be told it is waiting. The driver is still the only writer of the record
     /// it is driving, so two runs driving are two runs, not two writers of one.
     gate: tokio::sync::Semaphore,
+    /// The size the gate was built with, kept so a plan can say how many runs
+    /// this server drives at once without asking the gate for a number it
+    /// cannot give back.
+    concurrent_runs: usize,
     /// Serializes status transitions between the driver and cancel requests.
     transitions: tokio::sync::Mutex<()>,
     cancel_requests: Mutex<HashSet<RunId>>,
@@ -192,6 +196,12 @@ pub struct NodeInputDigest {
     /// itself numbers it.
     pub document_revision: i32,
     pub models_revision: Option<u64>,
+    /// The model this node would be routed to right now, when it asks one.
+    pub model: Option<String>,
+    /// The capability that routing was made for, in the gateway's own word.
+    pub capability: Option<String>,
+    /// The installed definition an extension node runs, when it has one.
+    pub extension_id: Option<String>,
     pub run: Option<RunStamp>,
     pub run_dismissed: Option<String>,
 }
@@ -688,12 +698,22 @@ impl RunManager {
             executors,
             enabled_executors,
             gate: tokio::sync::Semaphore::new(concurrent_runs),
+            concurrent_runs,
             transitions: tokio::sync::Mutex::new(()),
             cancel_requests: Mutex::new(HashSet::new()),
             active_nodes: Arc::new(ActiveNodeRuns::default()),
             events: RunEvents::default(),
             frames,
         })
+    }
+
+    /// How many runs this manager drives at once.
+    ///
+    /// A batch submits no more than this: the gate is what the plan is
+    /// promising about, and reading the number back off a semaphore would
+    /// answer with what is free now rather than what was configured.
+    pub fn max_concurrent_runs(&self) -> usize {
+        self.concurrent_runs
     }
 
     /// What the runs being driven are saying.
@@ -758,6 +778,19 @@ impl RunManager {
                 .prepared_generation
                 .as_ref()
                 .map(|prepared| prepared.models_revision),
+            model: request
+                .prepared_generation
+                .as_ref()
+                .map(|prepared| prepared.model.model.clone()),
+            capability: request
+                .prepared_generation
+                .as_ref()
+                .map(|prepared| prepared.request.capability.as_str().to_string()),
+            extension_id: node
+                .data
+                .extension
+                .as_ref()
+                .map(|extension| extension.extension_id.clone()),
             run: node.run.clone(),
             run_dismissed: node.run_dismissed.clone(),
         })
@@ -807,6 +840,23 @@ impl RunManager {
             models_revision,
             digests,
         })
+    }
+
+    /// What a batch over one canvas would do, computed from the stored document
+    /// and the current model configuration.
+    ///
+    /// A reading rather than a reservation: nothing is held, nothing is
+    /// started, and no provider is asked anything. Every node the plan names is
+    /// prepared through the same pass a run uses, so a digest in a plan
+    /// describes the request a run would actually send.
+    pub async fn canvas_batch_plan(
+        &self,
+        moka: &MokaFile,
+        canvas_id: &str,
+        scope: super::batch::BatchScope,
+        mode: super::batch::BatchMode,
+    ) -> Result<super::batch::CanvasBatchPlan, StartRunError> {
+        super::batch::plan(self, moka, canvas_id, scope, mode).await
     }
 
     /// What one step says about how far along it is.

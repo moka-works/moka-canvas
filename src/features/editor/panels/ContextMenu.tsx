@@ -29,6 +29,13 @@ import {
   adoptStoryNodes,
   storyAdoptionView,
 } from "../interactions/storyAdoption";
+import {
+  BATCH_ENTRY_MODES,
+  BATCH_MODE_LABEL,
+  groupBatchScope,
+  nodesBatchScope,
+} from "../interactions/batchPlan";
+import { useBatchPlanStore } from "../stores/batchPlanStore";
 import { errorText } from "../../../api/client";
 import { useEditorStore } from "../stores/editorStore";
 import { i18n } from "../../../shared/i18n";
@@ -248,6 +255,30 @@ export function ContextMenu() {
           action: () => void adoptStoryNodes(canvas.id, adoption.nodeIds),
         });
       }
+    }
+    // A batch is asked about what the menu was opened on: a group card, or the
+    // set of cards chosen when the pointer is on one of them. The server
+    // expands either, so the entry names the scope rather than the cards.
+    const batchScope =
+      canvas === null
+        ? null
+        : targetNode?.kind === "group"
+          ? groupBatchScope(targetId)
+          : selectedCount > 1 && editor.selection.nodeIds.includes(targetId)
+            ? nodesBatchScope(editor.selection.nodeIds)
+            : null;
+    if (canvas !== null && batchScope !== null) {
+      items.push(
+        ...BATCH_ENTRY_MODES.map((mode, at) => ({
+          // One heading over the three, not one over each.
+          ...(at === 0 ? { title: t("editor:batch.title") } : {}),
+          label: t(BATCH_MODE_LABEL[mode]),
+          action: () =>
+            useBatchPlanStore
+              .getState()
+              .open({ canvasId: canvas.id, scope: batchScope, mode }),
+        })),
+      );
     }
     items.push(
       {

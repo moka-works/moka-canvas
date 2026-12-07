@@ -618,6 +618,72 @@ h2 {
   justify-content: flex-end;
 }
 
+/* The batch plan: what would run, what would not, and what the server said
+   about what cannot. Read rather than answered, so the lists keep their own
+   words — a refusal's detail is shown whole. */
+.batch-plan {
+  gap: 12px;
+}
+
+.batch-plan-scope {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.batch-plan-counts,
+.batch-plan-calls,
+.batch-plan-extensions,
+.batch-plan-blocked {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.batch-plan-section {
+  display: grid;
+  gap: 6px;
+}
+
+.batch-plan-section h3 {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.batch-plan-calls li,
+.batch-plan-blocked li,
+.batch-plan-extensions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.batch-plan-blocked li {
+  border-top: 1px solid var(--stroke);
+  padding-top: 6px;
+}
+
+.batch-plan-detail {
+  background: var(--canvas);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  flex-basis: 100%;
+  font-size: 12px;
+  margin: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+}
+
+.batch-plan-extensions .dialog-note {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+
 .dialog-actions button[type="submit"],
 .dialog-actions button.primary {
   background: var(--primary);
@@ -1883,6 +1949,39 @@ button.room-choice:hover .room-choice-arrow,
 .production-filters select {
   min-height: 30px;
   width: min(260px, 45vw);
+}
+
+/* What a batch over one chapter or one act would do. Folded away until it is
+   asked for: it is one row per act, and a story has many. */
+.production-batch > summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.production-batch-list,
+.production-batch-acts {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.production-batch-acts {
+  margin-left: 14px;
+}
+
+.production-batch-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.production-batch-row > strong,
+.production-batch-row > span {
+  min-width: 140px;
 }
 
 .production-diff,

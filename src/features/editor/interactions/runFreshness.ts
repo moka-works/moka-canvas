@@ -15,7 +15,7 @@ import { useRunStore } from "../stores/runStore";
  * details it answered with — the run id of a task already in progress, for
  * one — and a reader deciding what to do next needs those as much as the title.
  */
-function failureDetail(error: unknown): string {
+export function failureDetail(error: unknown): string {
   const said = errorText(error);
   const original = error instanceof ApiError ? error.rawMessage : undefined;
   const details =

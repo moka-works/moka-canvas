@@ -424,7 +424,10 @@ pub async fn validate_run(
     Ok(snapshot)
 }
 
-fn kind_label(kind: NodeKind) -> &'static str {
+/// The word a validation message names a node kind by. Shared with the batch
+/// planner, which reports a missing material upstream in the same words a run
+/// would refuse it in.
+pub(crate) fn kind_label(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::Text => "Text",
         NodeKind::Image => "Image",

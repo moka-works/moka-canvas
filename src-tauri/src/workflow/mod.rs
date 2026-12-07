@@ -6,6 +6,7 @@
 //! run reaches the gateway. [`events`] is what a run says while it is going, to
 //! anybody watching.
 
+pub mod batch;
 pub mod digest;
 pub mod events;
 pub mod executor;

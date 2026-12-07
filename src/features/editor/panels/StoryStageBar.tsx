@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { BatchMode, BatchScope } from "../../../api/batch";
 import type { CanvasDocument } from "../../../shared/domain";
 import { focusNodes } from "../interactions/actions";
+import {
+  BATCH_ENTRY_MODES,
+  BATCH_MODE_LABEL,
+  actBatchScope,
+  chapterBatchScope,
+  storyBatchScopes,
+} from "../interactions/batchPlan";
 import { requestStoryProjection } from "../interactions/storyProjection";
+import { useBatchPlanStore } from "../stores/batchPlanStore";
 import { useEditorStore } from "../stores/editorStore";
 import { useProjectStore } from "../stores/projectStore";
 import {
@@ -169,6 +178,12 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
     return null;
   }
   const storyId = canvas.storyId;
+  const chapters = storyBatchScopes(moka, storyId);
+
+  /** Asks what a batch over one act or one chapter would do. */
+  const askBatch = (scope: BatchScope, mode: BatchMode) => {
+    useBatchPlanStore.getState().open({ canvasId: canvas.id, scope, mode });
+  };
 
   const chooseStage = (stage: StoryProductionStage) => {
     useStoryProductionStore.getState().updateView(canvas.id, { stage });
@@ -247,6 +262,64 @@ export function StoryStageBar({ canvas }: { canvas: CanvasDocument }) {
             : t("editor:production.sync")}
         </button>
       </div>
+
+      {chapters.length > 0 && (
+        <details className="production-batch" data-testid="production-batch">
+          <summary>{t("editor:batch.title")}</summary>
+          <ul className="production-batch-list">
+            {chapters.map((chapter) => (
+              <li key={chapter.chapterId}>
+                <div className="production-batch-row">
+                  <strong>{chapter.title}</strong>
+                  {BATCH_ENTRY_MODES.map((mode) => (
+                    <button
+                      data-testid={`production-batch-chapter-${chapter.chapterId}-${mode}`}
+                      key={mode}
+                      onClick={() =>
+                        askBatch(
+                          chapterBatchScope(storyId, chapter.chapterId),
+                          mode,
+                        )
+                      }
+                      type="button"
+                    >
+                      {t(BATCH_MODE_LABEL[mode])}
+                    </button>
+                  ))}
+                </div>
+                {chapter.acts.length > 0 && (
+                  <ul className="production-batch-acts">
+                    {chapter.acts.map((act) => (
+                      <li className="production-batch-row" key={act.actId}>
+                        <span>{act.title}</span>
+                        {BATCH_ENTRY_MODES.map((mode) => (
+                          <button
+                            data-testid={`production-batch-act-${act.actId}-${mode}`}
+                            key={mode}
+                            onClick={() =>
+                              askBatch(
+                                actBatchScope(
+                                  storyId,
+                                  chapter.chapterId,
+                                  act.actId,
+                                ),
+                                mode,
+                              )
+                            }
+                            type="button"
+                          >
+                            {t(BATCH_MODE_LABEL[mode])}
+                          </button>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {(view.stage === "pictures" || view.stage === "sound") && (
         <div className="production-filters" data-testid="production-filters">

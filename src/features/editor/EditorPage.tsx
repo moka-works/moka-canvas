@@ -26,6 +26,7 @@ import { useDescribeSessions } from "./stores/describeSessions";
 import { useProductionStoryJobs } from "./useProductionStoryJobs";
 import { ContextMenu } from "./panels/ContextMenu";
 import { NodeMenu } from "./panels/NodeMenu";
+import { BatchPlanDialog } from "./panels/BatchPlanDialog";
 import { RightPanel } from "./panels/RightPanel";
 import { SidePanel } from "./panels/SidePanel";
 import { TopBar } from "./panels/TopBar";
@@ -333,6 +334,7 @@ export function EditorPage() {
 
       <ContextMenu />
       <NodeMenu />
+      <BatchPlanDialog />
       <AssetDeleteDialog />
       <AssetPickerModal />
       <AssetPreviewDialog />

@@ -26,7 +26,7 @@ export type EditorTool = "select" | "pan";
  * resources column, an inspector, a conversation and a history beside it has
  * very little of itself left to look at.
  */
-export type SidePanelTab = "inspector" | "assistant" | "history";
+export type SidePanelTab = "inspector" | "assistant" | "history" | "batch";
 
 /**
  * What the column on the other side of the canvas is showing.

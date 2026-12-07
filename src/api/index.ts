@@ -6,6 +6,7 @@ export * from "./extensions";
 export * from "./filesystem";
 export * from "./projects";
 export * from "./assets";
+export * from "./batch";
 export * from "./runs";
 export * from "./models";
 export * from "./generate";
