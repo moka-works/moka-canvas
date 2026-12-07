@@ -1737,9 +1737,12 @@ fn write_back(canvas_id: &str, node_id: &str, data: NodeData) -> DocumentCommand
 mod tests {
     use super::*;
     use crate::config::parse_test_config;
+    use crate::domain::commands::apply_commands;
+    use crate::domain::story::StorySlotTarget;
     use crate::domain::{
         derive_ports, generation_capability_for, now_iso, GenerationSpec, NodeData,
-        ProjectMetadata, Rect, ResourceRegistry, MOKA_FILE_VERSION,
+        ProjectMetadata, Rect, ResourceRegistry, RunStamp, StoryLinkMode, StoryNodeLink,
+        MOKA_FILE_VERSION,
     };
     use crate::project::CreateProject;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2048,6 +2051,44 @@ mod tests {
         assert_eq!(slots[0].asset_id.as_deref(), Some("asset-1"));
         assert!(slots[0].text.is_none());
         assert!(slots[0].is_primary);
+    }
+
+    #[test]
+    fn promotion_preserves_story_and_run_fields_through_write_back_and_undo() {
+        let mut poster = asking(NodeKind::Image, "poster");
+        poster.story = Some(StoryNodeLink {
+            story_id: "story-1".into(),
+            target: StorySlotTarget::Element {
+                element_id: "element-1".into(),
+                view: crate::domain::story::StoryElementView::Main,
+                variant_id: None,
+            },
+            mode: StoryLinkMode::Production,
+            take_set: None,
+            projected_digest: Some("projection".into()),
+        });
+        poster.run = Some(RunStamp {
+            digest: "old-input".into(),
+            at: "2026-01-01T00:00:00Z".into(),
+        });
+        poster.run_dismissed = Some("dismissed-input".into());
+        let mut moka = document(vec![poster]);
+        moka.canvas[0].story_id = Some("story-1".into());
+        let expected = &moka.canvas[0].nodes[0];
+        let story = expected.story.clone();
+        let run = expected.run.clone();
+        let dismissed = expected.run_dismissed.clone();
+
+        let commands = written(&moka, "poster", &onto(media(&["asset-new"])));
+        let (promoted, inverse) = apply_commands(&moka, &commands).unwrap();
+        let node = &promoted.canvas[0].nodes[0];
+        assert_eq!(node.data.asset_id.as_deref(), Some("asset-new"));
+        assert_eq!(node.story, story);
+        assert_eq!(node.run, run);
+        assert_eq!(node.run_dismissed, dismissed);
+
+        let (undone, _) = apply_commands(&promoted, &inverse).unwrap();
+        assert_eq!(undone, moka);
     }
 
     #[test]

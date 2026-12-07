@@ -58,6 +58,7 @@ import {
   updateNodeView,
   type NodeView,
 } from "./nodeRenderers";
+import { sameStory, type NodeStoryVisual } from "./storyVisual";
 import { mediaInfoForNode, mediaSignature } from "./mediaCards";
 import { applyCanvasTheme, canvasTheme, type CanvasThemeName } from "./theme";
 
@@ -146,6 +147,8 @@ export interface SceneState {
   maskHidden: ReadonlySet<NodeId>;
   /** Image nodes whose model takes no mask, so no new mask wire may land. */
   maskBlocked: ReadonlySet<NodeId>;
+  /** Effective draft/target-invalid presentation derived from the live story. */
+  storyLinks: ReadonlyMap<NodeId, NodeStoryVisual>;
   /** Inspector input-replace pick mode; candidates are the allowed sources. */
   pick: {
     nodeId: NodeId;
@@ -412,6 +415,7 @@ export class LeaferEditorController {
           pickDimmed ||
           (scene.pick === null && relatedDimmed(relatedNodes, node.id)),
         run,
+        story: scene.storyLinks.get(node.id) ?? null,
       };
       let view = this.nodeViews.get(node.id);
       const media = mediaInfoForNode(node, scene.resources, scene.issues);
@@ -430,7 +434,8 @@ export class LeaferEditorController {
         view.visual.hovered !== visual.hovered ||
         view.visual.lowDetail !== visual.lowDetail ||
         view.visual.dimmed !== visual.dimmed ||
-        !sameRun(view.visual.run, visual.run)
+        !sameRun(view.visual.run, visual.run) ||
+        !sameStory(view.visual.story, visual.story)
       ) {
         updateNodeView(view, node, visual, media, hideMask);
         this.stats.nodeUpdates += 1;

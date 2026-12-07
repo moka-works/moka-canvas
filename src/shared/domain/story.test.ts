@@ -15,6 +15,7 @@ import {
 import { decodeMokaFile, encodeMokaFile } from "./codec";
 import { i18n } from "../i18n";
 import {
+  buildCanvasStoryMokaFile,
   buildEmptyStory,
   buildStoryMokaFile,
   storyIds,
@@ -38,6 +39,7 @@ import {
   chapterRevision,
   chunkWaves,
   currentTake,
+  effectiveStoryLink,
   elementComplete,
   elementOf,
   formatDuration,
@@ -57,6 +59,7 @@ import {
   stepGaps,
   stepReachable,
   storyMentions,
+  strictStoryTarget,
   STORY_STEPS,
   storyProgress,
   stripStoryMentions,
@@ -86,6 +89,7 @@ import type {
   StoryKeyframe,
   StoryPictureReference,
   StorySlot,
+  StorySlotTarget,
   StoryVoiceProfile,
 } from "./types";
 
@@ -1089,6 +1093,184 @@ describe("withTake", () => {
     expect(currentTake(slot)?.assetIds[0]).toBe(
       `asset-${MAX_TAKES_PER_SLOT + 1}`,
     );
+  });
+});
+
+describe("strict story targets and effective links", () => {
+  const ids = storyIds();
+  const actTarget: StorySlotTarget = {
+    kind: "actVideo",
+    chapterId: ids.chapterFirst,
+    actId: ids.act,
+  };
+  const frameTarget: StorySlotTarget = {
+    kind: "keyframe",
+    chapterId: ids.chapterFirst,
+    actId: ids.act,
+    keyframeId: ids.frameFirst,
+  };
+  const elementTarget: StorySlotTarget = {
+    kind: "element",
+    elementId: ids.hero,
+    view: "main",
+  };
+  const lineTarget: StorySlotTarget = {
+    kind: "lineVoice",
+    chapterId: ids.chapterFirst,
+    actId: ids.act,
+    keyframeId: ids.frameFirst,
+    lineId: ids.lineFirst,
+  };
+
+  it.each([
+    {
+      name: "story",
+      target: actTarget,
+      reason: "storyMissing",
+      command: (): DocumentCommand => ({
+        type: "removeStory",
+        storyId: ids.story,
+      }),
+    },
+    {
+      name: "chapter",
+      target: actTarget,
+      reason: "chapterMissing",
+      command: (moka: MokaFile): DocumentCommand => ({
+        type: "setStoryChapters",
+        storyId: ids.story,
+        chapters: moka.stories![0].chapters.filter(
+          (chapter) => chapter.id !== ids.chapterFirst,
+        ),
+      }),
+    },
+    {
+      name: "act",
+      target: actTarget,
+      reason: "actMissing",
+      command: (): DocumentCommand => ({
+        type: "setStoryActs",
+        storyId: ids.story,
+        chapterId: ids.chapterFirst,
+        acts: [],
+      }),
+    },
+    {
+      name: "keyframe",
+      target: frameTarget,
+      reason: "keyframeMissing",
+      command: (moka: MokaFile): DocumentCommand => ({
+        type: "setStoryActs",
+        storyId: ids.story,
+        chapterId: ids.chapterFirst,
+        acts: moka.stories![0].chapters[0].acts.map((act) =>
+          act.id === ids.act
+            ? {
+                ...act,
+                keyframes: act.keyframes.filter(
+                  (keyframe) => keyframe.id !== ids.frameFirst,
+                ),
+              }
+            : act,
+        ),
+      }),
+    },
+    {
+      name: "element",
+      target: elementTarget,
+      reason: "elementMissing",
+      command: (moka: MokaFile): DocumentCommand => ({
+        type: "setStoryElements",
+        storyId: ids.story,
+        elements: moka.stories![0].elements.filter(
+          (element) => element.id !== ids.hero,
+        ),
+      }),
+    },
+    {
+      name: "dialogue line",
+      target: lineTarget,
+      reason: "lineMissing",
+      command: (): DocumentCommand => ({
+        type: "updateStoryKeyframe",
+        storyId: ids.story,
+        chapterId: ids.chapterFirst,
+        actId: ids.act,
+        keyframeId: ids.frameFirst,
+        patch: { dialogue: [] },
+      }),
+    },
+  ])(
+    "keeps the original link through $name deletion and undo",
+    ({ target, reason, command }) => {
+      const moka = buildCanvasStoryMokaFile();
+      const story = moka.stories![0];
+      if (target.kind === "lineVoice") {
+        // The old recording survives as history. strictStoryTarget must reject
+        // the deleted live line even though slotAt still finds this take.
+        story.chapters[0].acts[0].keyframes[0].voices = [
+          {
+            lineId: ids.lineFirst,
+            text: "old words",
+            voice: "voice-1",
+            slot: { takes: [{ assetIds: ["old-voice"], createdAt: NOW }] },
+          },
+        ];
+      }
+      const node = moka.canvas[0].nodes.find(
+        (held) => held.story?.target.kind === "element",
+      )!;
+      node.story = { storyId: ids.story, target, mode: "production" };
+      const originalLink = structuredClone(node.story);
+      expect(strictStoryTarget(story, target)).toEqual({ ok: true });
+      expect(effectiveStoryLink(moka, node.story)?.mode).toBe("production");
+
+      const removed = apply(moka, command(moka));
+      const afterNode = removed.next.canvas[0].nodes.find(
+        (held) => held.id === node.id,
+      )!;
+      expect(afterNode.story).toEqual(originalLink);
+      const effective = effectiveStoryLink(removed.next, afterNode.story)!;
+      expect(effective.mode).toBe("draft");
+      expect(effective.invalidReason).toBe(reason);
+      const afterStory = removed.next.stories?.[0];
+      if (afterStory) {
+        expect(strictStoryTarget(afterStory, target)).toEqual({
+          ok: false,
+          reason,
+        });
+      }
+      if (target.kind === "lineVoice") {
+        expect(slotAt(afterStory!, target)?.takes).toHaveLength(1);
+      }
+
+      const restored = apply(removed.next, ...removed.inverse).next;
+      const restoredNode = restored.canvas[0].nodes.find(
+        (held) => held.id === node.id,
+      )!;
+      expect(restoredNode.story).toEqual(originalLink);
+      expect(effectiveStoryLink(restored, restoredNode.story)).toEqual({
+        ...originalLink,
+        mode: "production",
+      });
+    },
+  );
+
+  it("distinguishes a missing variant and an unsupported turnaround", () => {
+    const story = buildStoryMokaFile().stories![0];
+    expect(
+      strictStoryTarget(story, {
+        ...elementTarget,
+        variantId: "deleted-variant",
+      }),
+    ).toEqual({ ok: false, reason: "variantMissing" });
+    expect(
+      strictStoryTarget(story, {
+        kind: "element",
+        elementId: ids.prop,
+        view: "turnaround",
+      }),
+    ).toEqual({ ok: false, reason: "turnaroundMissing" });
   });
 });
 

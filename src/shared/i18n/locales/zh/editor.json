@@ -438,6 +438,23 @@
     "didNotFinishOneWith": "运行未完成：{{reason}}",
     "didNotFinishManyWith": "{{count}} 次运行未完成：{{reason}}"
   },
+  "storyLink": {
+    "title": "故事链接",
+    "target": "原目标",
+    "production": "生产卡",
+    "draft": "试稿卡",
+    "cardInvalid": "试稿 · {{reason}}",
+    "menuInvalid": "试稿 · {{target}} — {{reason}}",
+    "invalid": "原故事目标已失效，此卡按试稿卡处理：{{reason}}。原链接仍保留，撤销删除后可自然恢复。",
+    "storyMissing": "故事不存在",
+    "chapterMissing": "章节已删除",
+    "actMissing": "幕已删除",
+    "keyframeMissing": "镜头已删除",
+    "elementMissing": "元素已删除",
+    "variantMissing": "元素变体已删除",
+    "turnaroundMissing": "该四视图目标不存在",
+    "lineMissing": "台词已删除"
+  },
   "menu": {
     "contextMenu": "右键菜单",
     "generate": "生成…",
@@ -851,6 +868,8 @@
     "selectedAll": "已选中全部 {{count}} 个节点",
     "deleted": "已删除 {{nodes}} 个节点、{{edges}} 条连线",
     "copied": "已复制 {{count}} 个节点",
+    "scriptCopyRejected": "剧本卡不能复制，请单独复制其他卡片。",
+    "scriptCutRejected": "选区包含剧本卡，不能剪切。未删除任何节点，剪贴板也保持原样。",
     "pasted": "已粘贴 {{count}} 个节点",
     "pastedMissingOne": "1 个素材引用在此项目中缺失",
     "pastedMissingMany": "{{count}} 个素材引用在此项目中缺失",

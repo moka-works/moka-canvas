@@ -706,11 +706,28 @@ fn duplicate_nodes(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, Tool
         .opt_object("offset")
         .and_then(|offset| offset.get("y").and_then(Value::as_f64))
         .unwrap_or(40.0);
+
+    // Finish every refusal before allocating ids or planning a command. A script
+    // is the controller of its production canvas, not an ordinary media card:
+    // copying it would create a second controller for the same story.
+    let originals = node_ids
+        .iter()
+        .map(|id| {
+            let node = node_of(canvas, id)?;
+            if node.kind == NodeKind::Script {
+                return Err(ToolError::validation(format!(
+                    "script node {id} cannot be duplicated"
+                ))
+                .details(json!({"nodeId": id})));
+            }
+            Ok(node)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
     let mut commands = Vec::new();
     let mut id_map = BTreeMap::new();
     let now = now_iso();
-    for id in &node_ids {
-        let original = node_of(canvas, id)?;
+    for original in originals {
         let mut copy = original.clone();
         copy.id = crate::domain::new_id();
         copy.title = format!("{} (copy)", original.title);
@@ -718,8 +735,16 @@ fn duplicate_nodes(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, Tool
         copy.bounds.y += offset_y;
         copy.created_at = now.clone();
         copy.updated_at = now.clone();
+        copy.story = None;
+        copy.run = None;
+        copy.run_dismissed = None;
         copy.data.result_slots = None;
         copy.data.result_node_ids = None;
+        if let Some(extension) = copy.data.extension.as_mut() {
+            extension.outputs = None;
+            extension.run_id = None;
+            extension.outputs_updated_at = None;
+        }
         id_map.insert(original.id.clone(), copy.id.clone());
         commands.push(DocumentCommand::AddNode {
             canvas_id: canvas.id.clone(),
@@ -803,8 +828,11 @@ pub async fn effect(
 mod tests {
     use super::*;
     use crate::domain::commands::apply_commands;
+    use crate::domain::story::StorySlotTarget;
     use crate::domain::{
-        CanvasDocument, ProjectMetadata, ResourceRegistry, RunStamp, MOKA_FILE_VERSION,
+        CanvasDocument, ExtensionOutputValue, ExtensionState, ProjectMetadata, ResourceRegistry,
+        ResultSlot, ResultSlotStatus, RunStamp, StoryLinkMode, StoryNodeLink, StoryTakeSet,
+        MOKA_FILE_VERSION,
     };
 
     fn project(node: Option<WorkflowNode>) -> MokaFile {
@@ -893,5 +921,223 @@ mod tests {
         let args = Args::new("canvas.update_node", &input).unwrap();
         let outcome = update_node(&moka, &args).unwrap();
         assert!(apply_commands(&moka, &outcome.commands).is_err());
+    }
+
+    fn linked_story() -> StoryNodeLink {
+        StoryNodeLink {
+            story_id: "story-1".into(),
+            target: StorySlotTarget::ActVideo {
+                chapter_id: "chapter-1".into(),
+                act_id: "act-1".into(),
+            },
+            mode: StoryLinkMode::Production,
+            take_set: Some(StoryTakeSet {
+                id: "take-set-1".into(),
+                expected_parts: 1,
+                part: 0,
+            }),
+            projected_digest: Some("projected".into()),
+        }
+    }
+
+    fn successful_slot(asset_id: &str) -> ResultSlot {
+        ResultSlot {
+            id: "result".into(),
+            status: ResultSlotStatus::Succeeded,
+            asset_id: Some(asset_id.into()),
+            text: None,
+            error: None,
+            is_primary: true,
+            run_id: Some("run-1".into()),
+            digest: Some("digest".into()),
+        }
+    }
+
+    #[test]
+    fn duplicate_preflights_the_whole_selection_and_rejects_a_script() {
+        let image = make_node(NodeKind::Image, "Image".into(), 0.0, 0.0);
+        let image_id = image.id.clone();
+        let mut moka = project(Some(image));
+        let mut script = make_node(NodeKind::Script, "Script".into(), 100.0, 0.0);
+        script.id = "script-1".into();
+        script.data.story_id = Some("story-1".into());
+        moka.canvas[0].nodes.push(script);
+        let before = moka.clone();
+        let input = json!({
+            "canvasId": "canvas-1",
+            "nodeIds": [image_id, "script-1"]
+        });
+        let args = Args::new("canvas.duplicate_nodes", &input).unwrap();
+        let error = duplicate_nodes(&moka, &args).unwrap_err();
+        assert_eq!(error.code, "VALIDATION_FAILED");
+        assert_eq!(error.details.unwrap()["nodeId"], "script-1");
+        assert_eq!(moka, before, "a refused batch writes no commands or nodes");
+
+        let input = json!({
+            "canvasId": "canvas-1",
+            "nodeIds": [image_id, "missing"]
+        });
+        let args = Args::new("canvas.duplicate_nodes", &input).unwrap();
+        assert_eq!(
+            duplicate_nodes(&moka, &args).unwrap_err().code,
+            "NODE_NOT_FOUND"
+        );
+        assert_eq!(moka, before);
+    }
+
+    #[test]
+    fn duplicate_makes_plain_cards_and_remaps_only_internal_edges() {
+        let mut first = make_node(NodeKind::Image, "First".into(), 0.0, 0.0);
+        first.id = "first".into();
+        first.data.asset_id = Some("asset-1".into());
+        first.data.result_slots = Some(vec![successful_slot("asset-1")]);
+        first.data.result_node_ids = Some(vec!["old-result-card".into()]);
+        first.story = Some(linked_story());
+        first.run = Some(RunStamp {
+            digest: "digest".into(),
+            at: "2026-01-01T00:00:00Z".into(),
+        });
+        first.run_dismissed = Some("dismissed".into());
+        let mut second = make_node(NodeKind::Image, "Second".into(), 300.0, 0.0);
+        second.id = "second".into();
+        second.data.asset_id = Some("asset-2".into());
+        let mut outside = make_node(NodeKind::Image, "Outside".into(), 600.0, 0.0);
+        outside.id = "outside".into();
+        let mut moka = project(Some(first));
+        moka.canvas[0].nodes.extend([second, outside]);
+        moka.canvas[0].edges = vec![
+            WorkflowEdge {
+                id: "internal-edge".into(),
+                source: EdgeEndpoint {
+                    node_id: "first".into(),
+                    port_id: "out".into(),
+                },
+                target: EdgeEndpoint {
+                    node_id: "second".into(),
+                    port_id: "images".into(),
+                },
+                created_at: "2026-01-01T00:00:00Z".into(),
+            },
+            WorkflowEdge {
+                id: "external-edge".into(),
+                source: EdgeEndpoint {
+                    node_id: "first".into(),
+                    port_id: "out".into(),
+                },
+                target: EdgeEndpoint {
+                    node_id: "outside".into(),
+                    port_id: "images".into(),
+                },
+                created_at: "2026-01-01T00:00:00Z".into(),
+            },
+        ];
+        let input = json!({
+            "canvasId": "canvas-1",
+            "nodeIds": ["first", "second"],
+            "offset": {"x": 25, "y": 35}
+        });
+        let args = Args::new("canvas.duplicate_nodes", &input).unwrap();
+        let outcome = duplicate_nodes(&moka, &args).unwrap();
+        assert_eq!(
+            outcome.commands.len(),
+            3,
+            "two cards and their internal edge"
+        );
+
+        let copies: Vec<&WorkflowNode> = outcome
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                DocumentCommand::AddNode { node, .. } => Some(node),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(copies.len(), 2);
+        for copy in copies {
+            assert!(copy.story.is_none());
+            assert!(copy.run.is_none());
+            assert!(copy.run_dismissed.is_none());
+            assert!(copy.data.result_slots.is_none());
+            assert!(copy.data.result_node_ids.is_none());
+            assert_eq!(
+                copy.data.asset_id,
+                moka.canvas[0]
+                    .node(if copy.title == "First (copy)" {
+                        "first"
+                    } else {
+                        "second"
+                    })
+                    .unwrap()
+                    .data
+                    .asset_id
+            );
+        }
+        let DocumentCommand::AddEdge { edge, .. } = &outcome.commands[2] else {
+            panic!("the internal edge was not copied");
+        };
+        assert_ne!(edge.id, "internal-edge");
+        assert!(outcome.data["edgeIds"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(edge.id)));
+        let new_ids: Vec<&str> = outcome.commands[..2]
+            .iter()
+            .map(|command| {
+                let DocumentCommand::AddNode { node, .. } = command else {
+                    unreachable!()
+                };
+                node.id.as_str()
+            })
+            .collect();
+        assert!(new_ids.contains(&edge.source.node_id.as_str()));
+        assert!(new_ids.contains(&edge.target.node_id.as_str()));
+        assert!(!new_ids.contains(&"outside"));
+
+        let (next, inverse) = apply_commands(&moka, &outcome.commands).unwrap();
+        assert_eq!(next.canvas[0].nodes.len(), 5);
+        assert_eq!(next.canvas[0].edges.len(), 3);
+        let (undone, _) = apply_commands(&next, &inverse).unwrap();
+        assert_eq!(undone, moka);
+    }
+
+    #[test]
+    fn duplicate_clears_extension_outputs_without_dropping_its_asset() {
+        let mut node = make_node(NodeKind::Extension, "Extension".into(), 0.0, 0.0);
+        node.id = "extension".into();
+        node.data.asset_id = Some("asset-current".into());
+        node.data.result_slots = Some(vec![successful_slot("asset-old")]);
+        node.data.result_node_ids = Some(vec!["result-card".into()]);
+        node.data.extension = Some(ExtensionState {
+            extension_id: "example".into(),
+            definition_version: 1,
+            api_version: 1,
+            contract_hash: "hash".into(),
+            bindings: BTreeMap::new(),
+            outputs: Some(BTreeMap::from([(
+                "out".into(),
+                vec![ExtensionOutputValue {
+                    data_type: crate::domain::DataType::Image,
+                    text: None,
+                    asset_id: Some("asset-output".into()),
+                }],
+            )])),
+            run_id: Some("run-1".into()),
+            outputs_updated_at: Some("2026-01-01T00:00:00Z".into()),
+        });
+        let moka = project(Some(node));
+        let input = json!({"canvasId": "canvas-1", "nodeIds": ["extension"]});
+        let args = Args::new("canvas.duplicate_nodes", &input).unwrap();
+        let outcome = duplicate_nodes(&moka, &args).unwrap();
+        let DocumentCommand::AddNode { node: copy, .. } = &outcome.commands[0] else {
+            panic!("duplication returned another command");
+        };
+        assert_eq!(copy.data.asset_id.as_deref(), Some("asset-current"));
+        assert!(copy.data.result_slots.is_none());
+        assert!(copy.data.result_node_ids.is_none());
+        let extension = copy.data.extension.as_ref().unwrap();
+        assert!(extension.outputs.is_none());
+        assert!(extension.run_id.is_none());
+        assert!(extension.outputs_updated_at.is_none());
+        assert_eq!(extension.extension_id, "example");
     }
 }

@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::commands::CommandError;
 use super::{
-    AssetId, ClipId, DocumentCommand, IsoTimestamp, MokaFile, TimelineId, ValidationIssue,
+    AssetId, ClipId, DocumentCommand, IsoTimestamp, MokaFile, StoryLinkMode, StoryNodeLink,
+    TimelineId, ValidationIssue,
 };
 
 pub const STORY_SCHEMA_VERSION: i32 = 1;
@@ -1456,6 +1457,15 @@ impl StoryDocument {
         Ok(slot)
     }
 
+    /// Whether a target still names the live object a card may produce for.
+    ///
+    /// This is the same strict lookup adoption uses, including the dialogue-line
+    /// check for a line voice. It deliberately does not alter a stored link:
+    /// deleting and undoing a story object must be able to restore production.
+    pub fn strict_target(&self, target: &StorySlotTarget) -> Result<(), CommandError> {
+        self.strict_slot(target).map(|_| ())
+    }
+
     /// The take a line-voice target names, with the words it was read as.
     fn voice_take(&self, target: &StorySlotTarget) -> Option<StoryVoiceTake> {
         let StorySlotTarget::LineVoice {
@@ -1627,6 +1637,26 @@ impl StoryDocument {
             }
         }
         next
+    }
+}
+
+/// A link's live production eligibility, derived rather than written back.
+///
+/// A draft never becomes production merely because its target exists. A
+/// production claim becomes an effective draft when its story is absent, names
+/// another document, or its strict target has gone away. The original link stays
+/// intact so undoing that deletion restores the claim with it.
+pub fn effective_link_mode(story: Option<&StoryDocument>, link: &StoryNodeLink) -> StoryLinkMode {
+    if link.mode == StoryLinkMode::Draft {
+        return StoryLinkMode::Draft;
+    }
+    let Some(story) = story.filter(|story| story.id == link.story_id) else {
+        return StoryLinkMode::Draft;
+    };
+    if story.strict_target(&link.target).is_ok() {
+        StoryLinkMode::Production
+    } else {
+        StoryLinkMode::Draft
     }
 }
 
@@ -2596,16 +2626,30 @@ pub fn apply_story_command(
                     ..chapter.clone()
                 })
                 .collect();
+            let removed: Vec<StoryChapter> = story
+                .chapters
+                .iter()
+                .filter(|chapter| !chapters.iter().any(|held| held.id == chapter.id))
+                .cloned()
+                .collect();
             let mut next = story.clone();
             next.chapters = merged;
             check_story(&next)?;
-            Ok((
-                replace_story(moka, next),
-                vec![DocumentCommand::SetStoryChapters {
-                    story_id: story_id.clone(),
-                    chapters: story.chapters.clone(),
-                }],
-            ))
+            let mut inverse = vec![DocumentCommand::SetStoryChapters {
+                story_id: story_id.clone(),
+                chapters: story.chapters.clone(),
+            }];
+            inverse.extend(
+                removed
+                    .into_iter()
+                    .filter(|chapter| !chapter.acts.is_empty())
+                    .map(|chapter| DocumentCommand::SetStoryActs {
+                        story_id: story_id.clone(),
+                        chapter_id: chapter.id,
+                        acts: chapter.acts,
+                    }),
+            );
+            Ok((replace_story(moka, next), inverse))
         }
         DocumentCommand::SetStoryElements { story_id, elements } => {
             let story = story_of(moka, story_id)?;
@@ -3661,6 +3705,239 @@ mod target_key_tests {
                 act_id: "a".into(),
             }),
             "actMusic:c:a"
+        );
+    }
+}
+
+#[cfg(test)]
+mod effective_link_tests {
+    use super::*;
+    use crate::commands::make_node;
+    use crate::{
+        CanvasDocument, NodeKind, ProjectMetadata, ResourceRegistry, WorkflowNode,
+        MOKA_FILE_VERSION,
+    };
+
+    const NOW: &str = "2026-01-01T00:00:00Z";
+
+    fn line_target() -> StorySlotTarget {
+        StorySlotTarget::LineVoice {
+            chapter_id: "chapter-1".into(),
+            act_id: "act-1".into(),
+            keyframe_id: "frame-1".into(),
+            line_id: "line-1".into(),
+        }
+    }
+
+    fn story() -> StoryDocument {
+        StoryDocument {
+            id: "story-1".into(),
+            name: "Story".into(),
+            schema_version: STORY_SCHEMA_VERSION,
+            brief: StoryBrief {
+                idea: "Idea".into(),
+                source_asset_id: None,
+                source_name: None,
+                source_split: None,
+                total_duration_ms: 60_000,
+                chapter_ms: 60_000,
+                aspect: StoryAspect::Widescreen,
+                genre: String::new(),
+                style: String::new(),
+            },
+            overview: None,
+            chapters: vec![StoryChapter {
+                id: "chapter-1".into(),
+                title: "Chapter".into(),
+                synopsis: "Synopsis".into(),
+                target_duration_ms: 60_000,
+                acts: vec![StoryAct {
+                    id: "act-1".into(),
+                    title: "Act".into(),
+                    summary: String::new(),
+                    plan: None,
+                    continue_from_previous: false,
+                    character_ids: Vec::new(),
+                    scene_id: None,
+                    prop_ids: Vec::new(),
+                    sound: StoryActSound {
+                        music: String::new(),
+                        sfx: String::new(),
+                        ambience: None,
+                    },
+                    keyframes: vec![StoryKeyframe {
+                        id: "frame-1".into(),
+                        title: "Frame".into(),
+                        shot_size: StoryShotSize::Medium,
+                        camera_move: StoryCameraMove::Static,
+                        angle: StoryCameraAngle::EyeLevel,
+                        film_role: StoryFilmRole::Reference,
+                        content: "Content".into(),
+                        motion: None,
+                        dialogue: vec![StoryDialogueLine {
+                            id: Some("line-1".into()),
+                            character_id: None,
+                            speaker: "Narrator".into(),
+                            text: "Words".into(),
+                            tone: None,
+                        }],
+                        duration_ms: 1_000,
+                        art: StorySlot::default(),
+                        art_not_needed: false,
+                        video: StorySlot::default(),
+                        voices: Some(vec![StoryVoiceTake {
+                            line_id: "line-1".into(),
+                            text: "Words".into(),
+                            voice: "velvet".into(),
+                            slot: StorySlot::default(),
+                        }]),
+                        variant_choices: BTreeMap::new(),
+                        image_model: None,
+                        references: None,
+                    }],
+                    video: StorySlot::default(),
+                    transition: None,
+                    shot_granularity: None,
+                    voice: None,
+                    music: None,
+                    video_model: None,
+                    voice_references: None,
+                }],
+                revision: 1,
+                board_revision: None,
+                board_outline: None,
+                outline_locked: false,
+            }],
+            elements: Vec::new(),
+            shot_granularity: StoryShotGranularity::Act,
+            max_reference_images: REFERENCE_IMAGES_DEFAULT,
+            confirmed_steps: Vec::new(),
+            edit: StoryEdit::default(),
+            narrator: None,
+            video_prompt_overrides: None,
+            image_prompt_overrides: None,
+            created_at: NOW.into(),
+            updated_at: NOW.into(),
+        }
+    }
+
+    fn production_link() -> StoryNodeLink {
+        StoryNodeLink {
+            story_id: "story-1".into(),
+            target: line_target(),
+            mode: StoryLinkMode::Production,
+            take_set: None,
+            projected_digest: Some("projection".into()),
+        }
+    }
+
+    fn project() -> MokaFile {
+        let mut node: WorkflowNode = make_node(NodeKind::Audio, "Voice".into(), 0.0, 0.0);
+        node.id = "voice".into();
+        node.story = Some(production_link());
+        let mut canvas = CanvasDocument::empty("canvas-1".into(), "Canvas".into());
+        canvas.story_id = Some("story-1".into());
+        canvas.nodes = vec![node];
+        MokaFile {
+            version: MOKA_FILE_VERSION.into(),
+            metadata: ProjectMetadata {
+                id: "project-1".into(),
+                name: "Project".into(),
+                description: None,
+                cover_path: None,
+                revision: 1,
+                created_at: NOW.into(),
+                updated_at: NOW.into(),
+            },
+            resources: ResourceRegistry::default(),
+            folders: None,
+            timelines: None,
+            stories: Some(vec![story()]),
+            director_scenes: None,
+            canvas: vec![canvas],
+        }
+    }
+
+    fn live_mode(moka: &MokaFile) -> StoryLinkMode {
+        let link = moka.canvas[0].nodes[0].story.as_ref().unwrap();
+        effective_link_mode(
+            moka.stories
+                .iter()
+                .flatten()
+                .find(|story| story.id == link.story_id),
+            link,
+        )
+    }
+
+    #[test]
+    fn deleting_a_story_only_derives_draft_and_undo_restores_production() {
+        let moka = project();
+        let original = moka.canvas[0].nodes[0].story.clone();
+        assert_eq!(live_mode(&moka), StoryLinkMode::Production);
+
+        let (removed, inverse) = apply_story_command(
+            &moka,
+            &DocumentCommand::RemoveStory {
+                story_id: "story-1".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(removed.canvas[0].nodes[0].story, original);
+        assert_eq!(live_mode(&removed), StoryLinkMode::Draft);
+
+        let (restored, _) = apply_story_command(&removed, &inverse[0]).unwrap();
+        assert_eq!(restored, moka);
+        assert_eq!(live_mode(&restored), StoryLinkMode::Production);
+    }
+
+    #[test]
+    fn deleting_a_chapter_restores_its_board_on_undo() {
+        let moka = project();
+        let (removed, inverse) = apply_story_command(
+            &moka,
+            &DocumentCommand::SetStoryChapters {
+                story_id: "story-1".into(),
+                chapters: Vec::new(),
+            },
+        )
+        .unwrap();
+        assert!(removed.stories.as_ref().unwrap()[0].chapters.is_empty());
+        assert_eq!(live_mode(&removed), StoryLinkMode::Draft);
+
+        let mut restored = removed;
+        for command in inverse {
+            restored = apply_story_command(&restored, &command).unwrap().0;
+        }
+        assert_eq!(restored, moka);
+        assert_eq!(live_mode(&restored), StoryLinkMode::Production);
+    }
+
+    #[test]
+    fn strict_line_voice_requires_the_dialogue_line_not_just_its_old_take() {
+        let mut moka = project();
+        let keyframe = &mut moka.stories.as_mut().unwrap()[0].chapters[0].acts[0].keyframes[0];
+        assert!(!keyframe.voices.as_ref().unwrap().is_empty());
+        keyframe.dialogue.clear();
+
+        let valid = story();
+        let story = &moka.stories.as_ref().unwrap()[0];
+        assert_eq!(
+            story.strict_target(&line_target()).unwrap_err().code,
+            "STORY_TARGET_INVALID"
+        );
+        assert_eq!(live_mode(&moka), StoryLinkMode::Draft);
+        assert_eq!(
+            moka.canvas[0].nodes[0].story.as_ref().unwrap().mode,
+            StoryLinkMode::Production,
+            "deriving an effective mode never rewrites the stored link"
+        );
+
+        let mut draft = production_link();
+        draft.mode = StoryLinkMode::Draft;
+        assert_eq!(
+            effective_link_mode(Some(&valid), &draft),
+            StoryLinkMode::Draft,
+            "a draft is not promoted merely because its target is live"
         );
     }
 }

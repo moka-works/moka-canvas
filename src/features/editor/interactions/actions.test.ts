@@ -3,8 +3,10 @@ import { assetsApi } from "../../../api";
 import {
   batchNodeIds,
   buildBatchMokaFile,
+  buildCanvasStoryMokaFile,
   buildGenerationMokaFile,
   buildGoldenMokaFile,
+  canvasStoryIds,
   goldenNodeIds,
 } from "../../../shared/domain/fixtures";
 import {
@@ -22,7 +24,7 @@ import { useAppStore } from "../stores/appStore";
 import { useEditorStore } from "../stores/editorStore";
 import { useHistoryStore } from "../stores/historyStore";
 import { useProjectStore } from "../stores/projectStore";
-import { buildFragment } from "./clipboard";
+import { buildFragment, readMemoryFragment } from "./clipboard";
 import {
   addNodeAt,
   alignNodes,
@@ -31,7 +33,9 @@ import {
   choosableResults,
   connectPorts,
   copySelection,
+  cutSelection,
   distributeNodes,
+  duplicateSelection,
   editTextContent,
   equalizeNodes,
   fileNodeAsAsset,
@@ -410,6 +414,67 @@ describe("copy/paste fragment round trip", () => {
     expect(
       useAppStore.getState().toasts.some((toast) => toast.kind === "error"),
     ).toBe(true);
+  });
+});
+
+describe("story-card clipboard safety", () => {
+  it("duplicates a linked result as an ordinary card with the same asset", async () => {
+    hydrate(buildCanvasStoryMokaFile());
+    const before = useProjectStore.getState().moka!.canvas[0];
+    const image = before.nodes.find(
+      (node) => node.story?.target.kind === "element",
+    )!;
+    useEditorStore.getState().setSelection({
+      nodeIds: [image.id],
+      edgeIds: [],
+    });
+
+    await duplicateSelection();
+
+    const after = useProjectStore.getState().moka!.canvas[0];
+    expect(after.nodes).toHaveLength(before.nodes.length + 1);
+    const copy = after.nodes.find(
+      (node) => node.id !== image.id && node.title === image.title,
+    )!;
+    expect(copy.story).toBeUndefined();
+    expect(copy.run).toBeUndefined();
+    expect(copy.runDismissed).toBeUndefined();
+    expect(copy.data).toEqual({
+      assetId: "asset-hero-main",
+      resultSlots: [],
+    });
+    expect(findNode(after, image.id)?.story).toEqual(image.story);
+  });
+
+  it("rejects a mixed script cut without deleting or replacing the clipboard", async () => {
+    hydrate(buildCanvasStoryMokaFile());
+    const canvas = useProjectStore.getState().moka!.canvas[0];
+    const image = canvas.nodes.find(
+      (node) => node.story?.target.kind === "element",
+    )!;
+    useEditorStore.getState().setSelection({
+      nodeIds: [image.id],
+      edgeIds: [],
+    });
+    await copySelection();
+    const clipboard = readMemoryFragment();
+    const nodeIds = canvas.nodes.map((node) => node.id);
+    const history = useHistoryStore.getState().undoStack.length;
+
+    useEditorStore.getState().setSelection({
+      nodeIds: [canvasStoryIds().script, image.id],
+      edgeIds: [],
+    });
+    await cutSelection();
+
+    expect(readMemoryFragment()).toBe(clipboard);
+    expect(
+      useProjectStore.getState().moka!.canvas[0].nodes.map((node) => node.id),
+    ).toEqual(nodeIds);
+    expect(useHistoryStore.getState().undoStack).toHaveLength(history);
+    expect(useAppStore.getState().toasts.at(-1)?.message).toContain(
+      "clipboard was left unchanged",
+    );
   });
 });
 

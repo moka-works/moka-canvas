@@ -34,6 +34,8 @@ import type {
   StoryElementVariant,
   StoryKeyframeReference,
   StoryKeyframe,
+  StoryLinkMode,
+  StoryNodeLink,
   StoryPictureReference,
   StorySlot,
   StorySlotTarget,
@@ -42,6 +44,7 @@ import type {
   StoryPromptOverride,
   StoryVoiceProfile,
   StoryVoiceTake,
+  MokaFile,
 } from "./types";
 
 // -----------------------------------------------------------------------------
@@ -1854,6 +1857,111 @@ export function keyframeAt(
   return actAt(story, target.chapterId, target.actId)?.keyframes.find(
     (keyframe) => keyframe.id === target.keyframeId,
   );
+}
+
+/** Why a persistent story target cannot be written at this moment. */
+export type StoryTargetInvalidReason =
+  | "chapterMissing"
+  | "actMissing"
+  | "keyframeMissing"
+  | "elementMissing"
+  | "variantMissing"
+  | "turnaroundMissing"
+  | "lineMissing";
+
+export type StrictStoryTarget =
+  { ok: true } | { ok: false; reason: StoryTargetInvalidReason };
+
+/**
+ * Checks the live object named by a target, not merely the slot at its address.
+ *
+ * In particular, an orphaned voice take deliberately survives a dialogue-line
+ * deletion as history. That take must not make the deleted line look adoptable.
+ */
+export function strictStoryTarget(
+  story: StoryDocument,
+  target: StorySlotTarget,
+): StrictStoryTarget {
+  if (target.kind === "element") {
+    const element = elementOf(story, target.elementId);
+    if (element === undefined) {
+      return { ok: false, reason: "elementMissing" };
+    }
+    const form =
+      target.variantId === undefined
+        ? undefined
+        : elementForm(element, target.variantId);
+    if (target.variantId !== undefined && form === undefined) {
+      return { ok: false, reason: "variantMissing" };
+    }
+    if (target.view === "turnaround") {
+      const turnaround =
+        form === undefined ? element.turnaround : form.turnaround;
+      if (turnaround === undefined && element.kind !== "character") {
+        return { ok: false, reason: "turnaroundMissing" };
+      }
+    }
+    return { ok: true };
+  }
+
+  const chapter = story.chapters.find((held) => held.id === target.chapterId);
+  if (chapter === undefined) return { ok: false, reason: "chapterMissing" };
+  const act = chapter.acts.find((held) => held.id === target.actId);
+  if (act === undefined) return { ok: false, reason: "actMissing" };
+  if (
+    target.kind === "actVideo" ||
+    target.kind === "actVoice" ||
+    target.kind === "actMusic"
+  ) {
+    return { ok: true };
+  }
+  const keyframe = act.keyframes.find((held) => held.id === target.keyframeId);
+  if (keyframe === undefined) {
+    return { ok: false, reason: "keyframeMissing" };
+  }
+  if (
+    target.kind === "lineVoice" &&
+    !keyframe.dialogue.some((line) => line.id === target.lineId)
+  ) {
+    return { ok: false, reason: "lineMissing" };
+  }
+  return { ok: true };
+}
+
+export type StoryLinkInvalidReason = "storyMissing" | StoryTargetInvalidReason;
+
+/** A persistent link plus its mode against the live project. */
+export interface EffectiveStoryLink extends StoryNodeLink {
+  /** Present when the original target cannot currently accept a write. */
+  invalidReason?: StoryLinkInvalidReason;
+}
+
+/**
+ * Resolves a link without rewriting it. A production card whose target was
+ * deleted behaves as a draft until an undo restores that exact target.
+ */
+export function effectiveStoryLink(
+  moka: Pick<MokaFile, "stories">,
+  link: StoryNodeLink | undefined,
+): EffectiveStoryLink | undefined {
+  if (link === undefined) return undefined;
+  const story = moka.stories?.find((held) => held.id === link.storyId);
+  let invalidReason: StoryLinkInvalidReason | undefined;
+  if (story === undefined) {
+    invalidReason = "storyMissing";
+  } else {
+    const checked = strictStoryTarget(story, link.target);
+    invalidReason = checked.ok ? undefined : checked.reason;
+  }
+  const mode: StoryLinkMode =
+    invalidReason !== undefined && link.mode === "production"
+      ? "draft"
+      : link.mode;
+  return {
+    ...link,
+    mode,
+    ...(invalidReason === undefined ? {} : { invalidReason }),
+  };
 }
 
 /**

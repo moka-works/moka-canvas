@@ -27,6 +27,7 @@ import { nodeRunViews, useRunStore } from "../stores/runStore";
 import { useModelStore } from "../../settings/modelStore";
 import { MASK_PORT, imageNodeTakesMask } from "../modelCapabilities";
 import { buildIssueIndex, buildResourceIndex } from "./mediaCards";
+import { storyLinkVisual, type NodeStoryVisual } from "./storyVisual";
 
 /** How often words arriving from a run may redraw the scene, at the most. */
 const RUN_REDRAW_MS = 100;
@@ -214,6 +215,13 @@ export function CanvasSurface() {
           if (!takes) maskBlocked.add(node.id);
           if (!takes && !wornMasks.has(node.id)) maskHidden.add(node.id);
         }
+        const storyLinks = new Map<NodeId, NodeStoryVisual>();
+        if (moka) {
+          for (const node of canvas.nodes) {
+            const visual = storyLinkVisual(moka, node.story);
+            if (visual) storyLinks.set(node.id, visual);
+          }
+        }
         instance.render({
           canvasId: canvas.id,
           camera,
@@ -230,6 +238,7 @@ export function CanvasSurface() {
           issues: buildIssueIndex(selfCheck),
           maskHidden,
           maskBlocked,
+          storyLinks,
           pick: editor.inputPick
             ? {
                 ...editor.inputPick,

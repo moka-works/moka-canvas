@@ -438,6 +438,23 @@
     "didNotFinishOneWith": "Run did not finish: {{reason}}",
     "didNotFinishManyWith": "{{count}} runs did not finish: {{reason}}"
   },
+  "storyLink": {
+    "title": "Story link",
+    "target": "Original target",
+    "production": "Production",
+    "draft": "Draft",
+    "cardInvalid": "Draft · {{reason}}",
+    "menuInvalid": "Draft · {{target}} — {{reason}}",
+    "invalid": "This card behaves as a draft because its original story target is unavailable: {{reason}}. The link is kept so undo can restore it.",
+    "storyMissing": "the story is missing",
+    "chapterMissing": "the chapter was deleted",
+    "actMissing": "the act was deleted",
+    "keyframeMissing": "the shot was deleted",
+    "elementMissing": "the element was deleted",
+    "variantMissing": "the element variant was deleted",
+    "turnaroundMissing": "the turnaround view does not exist",
+    "lineMissing": "the dialogue line was deleted"
+  },
   "menu": {
     "contextMenu": "Context menu",
     "generate": "Generate…",
@@ -851,6 +868,8 @@
     "selectedAll": "Selected all {{count}} nodes",
     "deleted": "Deleted {{nodes}} nodes, {{edges}} edges",
     "copied": "Copied {{count}} nodes",
+    "scriptCopyRejected": "Script cards cannot be copied. Copy the other cards separately.",
+    "scriptCutRejected": "A selection containing a script cannot be cut. Nothing was deleted and the clipboard was left unchanged.",
     "pasted": "Pasted {{count}} nodes",
     "pastedMissingOne": "1 asset reference missing in this project",
     "pastedMissingMany": "{{count}} asset references missing in this project",

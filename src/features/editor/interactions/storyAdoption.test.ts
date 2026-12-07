@@ -82,6 +82,48 @@ describe("story adoption presentation", () => {
     ]);
     expect(view?.takeSetParts).toBe(2);
   });
+  it("does not offer adoption for a deleted line with an orphaned voice take", () => {
+    const moka = buildCanvasStoryMokaFile();
+    const ids = storyIds();
+    const canvas = moka.canvas[0];
+    const audio = canvas.nodes.find(
+      (node) => node.story?.target.kind === "element",
+    )!;
+    const frame = moka.stories![0].chapters[0].acts[0].keyframes[0];
+    frame.voices = [
+      {
+        lineId: ids.lineFirst,
+        text: "old words",
+        voice: "voice-1",
+        slot: {
+          takes: [
+            {
+              assetIds: [ids.heroMain],
+              createdAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        },
+      },
+    ];
+    audio.kind = "audio";
+    audio.story = {
+      storyId: ids.story,
+      target: {
+        kind: "lineVoice",
+        chapterId: ids.chapterFirst,
+        actId: ids.act,
+        keyframeId: ids.frameFirst,
+        lineId: ids.lineFirst,
+      },
+      mode: "production",
+    };
+    expect(storyAdoptionView(moka, canvas, [audio.id])).not.toBeNull();
+
+    frame.dialogue = [];
+
+    expect(frame.voices[0].slot.takes).toHaveLength(1);
+    expect(storyAdoptionView(moka, canvas, [audio.id])).toBeNull();
+  });
 });
 
 describe("story adoption transaction", () => {

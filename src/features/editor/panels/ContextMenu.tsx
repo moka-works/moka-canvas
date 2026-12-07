@@ -2,6 +2,7 @@ import { Fragment, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   findNode,
+  effectiveStoryLink,
   generationCapabilityFor,
   type GenerationSpec,
 } from "../../../shared/domain";
@@ -189,6 +190,20 @@ export function ContextMenu() {
         });
       }
       const moka = useProjectStore.getState().moka;
+      const storyLink =
+        moka && targetNode.story
+          ? effectiveStoryLink(moka, targetNode.story)
+          : undefined;
+      if (storyLink?.invalidReason !== undefined) {
+        items.push({
+          label: t("editor:storyLink.menuInvalid", {
+            target: targetNode.title,
+            reason: t(`editor:storyLink.${storyLink.invalidReason}`),
+          }),
+          disabled: true,
+          action: () => undefined,
+        });
+      }
       const adoptionIds =
         selectedCount > 1 && editor.selection.nodeIds.includes(targetId)
           ? editor.selection.nodeIds

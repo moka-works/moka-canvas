@@ -366,6 +366,15 @@ export function deleteSelection() {
   }
 }
 
+function selectionHasScript(
+  canvas: CanvasDocument,
+  selection: Selection,
+): boolean {
+  return selection.nodeIds.some(
+    (nodeId) => findNode(canvas, nodeId)?.kind === "script",
+  );
+}
+
 export async function copySelection(): Promise<void> {
   const canvas = activeCanvas();
   if (!canvas) return;
@@ -375,7 +384,12 @@ export async function copySelection(): Promise<void> {
     selection.nodeIds,
     useProjectStore.getState().moka ?? undefined,
   );
-  if (!fragment) return;
+  if (!fragment) {
+    if (selectionHasScript(canvas, selection)) {
+      toastError(i18n.t("editor:interactions.scriptCopyRejected"));
+    }
+    return;
+  }
   await writeFragment(fragment);
   announce(
     i18n.t("editor:interactions.copied", { count: fragment.nodes.length }),
@@ -386,6 +400,15 @@ export async function cutSelection(): Promise<void> {
   const canvas = activeCanvas();
   if (!canvas) return;
   const selection = selectionWithMembers(canvas);
+  // A script is not a portable card. Reject the whole cut before touching the
+  // clipboard so a mixed selection can neither lose the script nor delete the
+  // ordinary cards while copying only part of what the reader selected.
+  if (selectionHasScript(canvas, selection)) {
+    const message = i18n.t("editor:interactions.scriptCutRejected");
+    toastError(message);
+    announce(message);
+    return;
+  }
   const fragment = buildFragment(
     canvas,
     selection.nodeIds,

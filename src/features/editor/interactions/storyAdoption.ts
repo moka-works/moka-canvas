@@ -2,6 +2,7 @@ import { agentApi } from "../../../api/agent";
 import { ApiError, errorText } from "../../../api/client";
 import {
   currentTake,
+  effectiveStoryLink,
   findNode,
   newId,
   slotAt,
@@ -102,6 +103,16 @@ export function storyAdoptionView(
 ): StoryAdoptionView | null {
   const nodes = requestedIds.map((id) => findNode(canvas, id));
   if (nodes.length === 0 || !nodes.every(linkedMedia)) return null;
+  // Presentation follows the same live-target rule as the server preflight. In
+  // particular slotAt alone would resurrect a deleted dialogue line's old take.
+  if (
+    nodes.some(
+      (node) =>
+        effectiveStoryLink(moka, node.story)?.invalidReason !== undefined,
+    )
+  ) {
+    return null;
+  }
   const statuses = nodes.map((node) => statusOf(moka, canvas, node));
   const status = statuses.every((held) => held === "current")
     ? "current"

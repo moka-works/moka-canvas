@@ -3,10 +3,11 @@ use axum::http::{header, Request, StatusCode};
 use base64::Engine;
 use moka_canvas::api::ApiState;
 use moka_canvas::config::{parse_test_config, AppConfig, RuntimeMode};
+use moka_canvas::domain::story::{StoryDocument, StorySlotTarget};
 use moka_canvas::domain::{
     derive_ports, AssetGeneration, AssetProvenance, AssistantMessage, AssistantRole,
-    AssistantSession, DocumentCommand, MokaFile, NodeData, NodeKind, Rect, WorkflowNode,
-    PACKAGE_MANIFEST_VERSION,
+    AssistantSession, CanvasDocument, DocumentCommand, MokaFile, NodeData, NodeKind, Rect,
+    RunStamp, StoryLinkMode, StoryNodeLink, StoryTakeSet, WorkflowNode, PACKAGE_MANIFEST_VERSION,
 };
 use moka_canvas::metadata::{crypto, docs};
 use moka_canvas::project::codec::decode_moka_file;
@@ -762,6 +763,140 @@ async fn stage_generated_project(root: &Path) -> StagedProject {
     }
 }
 
+fn story_document(asset_id: &str) -> StoryDocument {
+    serde_json::from_value(json!({
+        "id": "story-1",
+        "name": "Story",
+        "schemaVersion": 1,
+        "brief": {
+            "idea": "A filmed idea",
+            "totalDurationMs": 60000,
+            "chapterMs": 60000,
+            "aspect": "16:9",
+            "genre": "",
+            "style": ""
+        },
+        "chapters": [{
+            "id": "chapter-1",
+            "title": "Chapter",
+            "synopsis": "Synopsis",
+            "targetDurationMs": 60000,
+            "acts": [{
+                "id": "act-1",
+                "title": "Act",
+                "summary": "",
+                "characterIds": [],
+                "propIds": [],
+                "sound": {"music": "", "sfx": ""},
+                "keyframes": [],
+                "video": {"takes": [{
+                    "assetIds": [asset_id],
+                    "createdAt": "2026-01-01T00:00:00Z"
+                }]}
+            }]
+        }],
+        "elements": [],
+        "shotGranularity": "act",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z"
+    }))
+    .unwrap()
+}
+
+/// Adds a linked production board and a second story take that no canvas node
+/// displays. The latter is the reference a small package must not mistake for
+/// shelf material.
+async fn stage_story_project(root: &Path) -> (StagedProject, String) {
+    let staged = stage_generated_project(root).await;
+    let mut videos = Vec::new();
+    for name in ["placed-story.mp4", "story-only.mp4"] {
+        let source = root.join(name);
+        std::fs::write(&source, include_bytes!("../../../fixtures/tiny.mp4")).unwrap();
+        let added = staged
+            .store
+            .add_asset(StagedAsset {
+                name: name.to_string(),
+                tmp_path: source,
+                declared_mime: Some("video/mp4".to_string()),
+                category_hint: None,
+                provenance: None,
+            })
+            .await
+            .unwrap();
+        videos.push(added.entry.id);
+    }
+
+    let now = "2026-01-01T00:00:00Z".to_string();
+    let node = WorkflowNode {
+        id: "story-node".to_string(),
+        kind: NodeKind::Video,
+        title: "Act".to_string(),
+        bounds: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 180.0,
+        },
+        z_index: 0,
+        ports: derive_ports(NodeKind::Video),
+        data: NodeData {
+            asset_id: Some(videos[0].clone()),
+            ..NodeData::default()
+        },
+        story: Some(StoryNodeLink {
+            story_id: "story-1".to_string(),
+            target: StorySlotTarget::ActVideo {
+                chapter_id: "chapter-1".to_string(),
+                act_id: "act-1".to_string(),
+            },
+            mode: StoryLinkMode::Production,
+            take_set: Some(StoryTakeSet {
+                id: "take-set-1".to_string(),
+                expected_parts: 1,
+                part: 0,
+            }),
+            projected_digest: Some("projection".to_string()),
+        }),
+        run: Some(RunStamp {
+            digest: "normalized-input".to_string(),
+            at: now.clone(),
+        }),
+        run_dismissed: Some("dismissed-input".to_string()),
+        created_at: now.clone(),
+        updated_at: now,
+    };
+    let mut canvas = CanvasDocument::empty("story-canvas".to_string(), "Production".to_string());
+    canvas.story_id = Some("story-1".to_string());
+    canvas.nodes = vec![node];
+    let revision = staged
+        .store
+        .current()
+        .await
+        .unwrap()
+        .expect("a project is open")
+        .moka
+        .metadata
+        .revision;
+    staged
+        .store
+        .apply_commands(
+            revision,
+            vec![
+                DocumentCommand::AddStory {
+                    story: story_document(&videos[1]),
+                    index: None,
+                },
+                DocumentCommand::AddCanvas {
+                    canvas,
+                    index: None,
+                },
+            ],
+        )
+        .await
+        .unwrap();
+    (staged, videos[1].clone())
+}
+
 fn document_in(archive: &Path) -> MokaFile {
     let (_, bytes) = read_zip_entries(archive)
         .into_iter()
@@ -994,6 +1129,75 @@ async fn a_small_package_leaves_the_shelf_behind_entry_and_file_together() {
         "what arrives opens as whole: {:?}",
         imported.self_check.issues
     );
+}
+
+#[tokio::test]
+async fn a_whole_project_package_keeps_story_links_runs_and_story_only_media() {
+    let temp = tempfile::tempdir().unwrap();
+    let (staged, story_only) = stage_story_project(temp.path()).await;
+    let package = temp.path().join("story.mokapkg.zip");
+    staged
+        .store
+        .export_package(
+            &package,
+            false,
+            PackageScope {
+                personal_history: false,
+                referenced_assets_only: true,
+            },
+        )
+        .await
+        .unwrap();
+
+    let document = document_in(&package);
+    let original = staged
+        .store
+        .current()
+        .await
+        .unwrap()
+        .expect("a project is open")
+        .moka;
+    let expected = original.canvas[1].nodes[0].clone();
+    let node = &document.canvas[1].nodes[0];
+    assert_eq!(node.story, expected.story);
+    assert_eq!(node.run, expected.run);
+    assert_eq!(node.run_dismissed, expected.run_dismissed);
+    assert_eq!(document.stories, original.stories);
+    assert!(
+        document.resources.find(&story_only).is_some(),
+        "referencedAssetsOnly keeps media named only by a story take"
+    );
+    assert!(document.resources.find(&staged.shelf).is_none());
+    assert_eq!(
+        provenance_of(&document, &staged.placed).run_id,
+        None,
+        "cleaning personal history clears provenance, not WorkflowNode.run"
+    );
+
+    let story_only_path = original.resources.find(&story_only).unwrap().path.clone();
+    let shelf_path = original.resources.find(&staged.shelf).unwrap().path.clone();
+    let names: Vec<String> = read_zip_entries(&package)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert!(names.contains(&story_only_path));
+    assert!(!names.contains(&shelf_path));
+
+    let (_imported, imported) = staged
+        .registry
+        .import_package(&package, &temp.path().join("imports").join("Story"))
+        .await
+        .unwrap();
+    assert!(
+        imported.self_check.issues.is_empty(),
+        "the linked story package opens whole: {:?}",
+        imported.self_check.issues
+    );
+    let imported_node = &imported.moka.canvas[1].nodes[0];
+    assert_eq!(imported_node.story, expected.story);
+    assert_eq!(imported_node.run, expected.run);
+    assert_eq!(imported_node.run_dismissed, expected.run_dismissed);
+    assert!(imported.moka.resources.find(&story_only).is_some());
 }
 
 /// A record of a run, written where an export asked to carry everything will

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import {
   buildCanvasStoryMokaFile,
   canvasStoryIds,
@@ -11,6 +11,7 @@ import { useEditorStore } from "../stores/editorStore";
 import { useHistoryStore } from "../stores/historyStore";
 import { useProjectStore } from "../stores/projectStore";
 import { ContextMenu } from "./ContextMenu";
+import { InspectorPanel } from "./InspectorPanel";
 
 let moka: MokaFile;
 
@@ -71,6 +72,41 @@ describe("linked media context menu", () => {
         name: "Set current in story (historical take)",
       }),
     ).toHaveProperty("disabled", false);
+  });
+
+  it("keeps a deleted target visible as a draft and hides adoption", () => {
+    const image = moka.canvas[0].nodes.find(
+      (node) => node.story?.target.kind === "element",
+    )!;
+    const link = structuredClone(image.story);
+    const target = image.story!.target;
+    if (target.kind !== "element") throw new Error("expected element target");
+    moka.stories![0].elements = moka.stories![0].elements.filter(
+      (element) => element.id !== target.elementId,
+    );
+    openMenu([image.id]);
+    render(
+      <>
+        <ContextMenu />
+        <InspectorPanel />
+      </>,
+    );
+
+    expect(image.story).toEqual(link);
+    expect(
+      screen.getByRole("menuitem", {
+        name: `Draft · ${image.title} — the element was deleted`,
+      }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.queryByRole("menuitem", { name: "Adopt into story" }),
+    ).toBeNull();
+    const section = screen.getByTestId("story-link-section");
+    expect(within(section).getByText(image.title)).toBeTruthy();
+    expect(within(section).getByText("Draft")).toBeTruthy();
+    expect(within(section).getByRole("alert").textContent).toContain(
+      "the element was deleted",
+    );
   });
 
   it("offers whole-take and linked multi-selection adoption", () => {

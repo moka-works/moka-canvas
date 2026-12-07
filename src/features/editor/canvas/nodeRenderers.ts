@@ -34,6 +34,8 @@ import {
   type MediaCardInfo,
 } from "./mediaCards";
 
+import type { NodeStoryVisual } from "./storyVisual";
+
 /** The strokes of a running card's ring, and how they are cut. */
 export interface HaloView {
   /** The wide, soft aura under everything, which is what breathes loudest. */
@@ -71,6 +73,8 @@ export interface NodeVisualState {
   dimmed: boolean;
   /** What this node's own run says about it; null while no run covers it. */
   run: NodeRunView | null;
+  /** Draft/invalid story state; null for an ordinary or healthy production card. */
+  story: NodeStoryVisual | null;
 }
 
 export interface NodeView {
@@ -84,6 +88,8 @@ export interface NodeView {
   hideMask: boolean;
   node: WorkflowNode;
   visual: NodeVisualState;
+  /** Short draft/target-invalid notice; null for an ordinary production card. */
+  storyBadge: Text | null;
   /** Run-status dot in the header corner; null while no run covers the node. */
   statusDot: Ellipse | null;
   /** The mark standing in for the dot where a run gave up: circle and its "!". */
@@ -444,6 +450,7 @@ export function createNodeView(
     hideMask,
     node,
     visual,
+    storyBadge: null,
     statusDot: null,
     failMark: null,
     progress: null,
@@ -961,6 +968,32 @@ export function haloLeaves(view: NodeView): Array<Rect | Group> {
   ];
 }
 
+function syncStoryBadge(view: NodeView, visual: NodeVisualState) {
+  const story = visual.story;
+  if (story === null) {
+    view.storyBadge?.remove();
+    view.storyBadge = null;
+    return;
+  }
+  if (view.storyBadge === null) {
+    view.storyBadge = new Text({
+      fontSize: 11,
+      fontFamily: canvasTheme.fontFamily,
+      textOverflow: "…",
+      hittable: false,
+    });
+    view.group.add(view.storyBadge);
+  }
+  view.storyBadge.set({
+    x: 14,
+    y: NODE_HEADER_HEIGHT + 4,
+    width: view.node.bounds.width - 28,
+    text: story.label,
+    fill: story.invalid ? canvasTheme.portRejected : canvasTheme.nodeMuted,
+    visible: !visual.lowDetail,
+  });
+}
+
 function applyVisual(view: NodeView, visual: NodeVisualState) {
   const { frame, title, summary, group } = view;
   frame.strokeWidth = visual.selected ? 2 : visual.hovered ? 1.5 : 1;
@@ -970,7 +1003,13 @@ function applyVisual(view: NodeView, visual: NodeVisualState) {
       ? canvasTheme.nodeMuted
       : canvasTheme.nodeStroke;
   const hasMedia = view.media.signature !== "";
+  const storyOffset = visual.story === null ? 0 : 24;
+  summary.set({
+    y: NODE_HEADER_HEIGHT + 12 + storyOffset,
+    height: view.node.bounds.height - NODE_HEADER_HEIGHT - 20 - storyOffset,
+  });
   summary.visible = !visual.lowDetail && !hasMedia;
+  syncStoryBadge(view, visual);
   title.width = view.node.bounds.width - 52;
   if (view.media.thumb) view.media.thumb.visible = !visual.lowDetail;
   if (view.media.badge) view.media.badge.visible = !visual.lowDetail;

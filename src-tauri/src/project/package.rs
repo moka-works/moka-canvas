@@ -694,11 +694,12 @@ pub fn asset_categories() -> &'static [&'static str] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::story::{StoryDocument, StorySlotTarget};
     use crate::domain::{
         derive_ports, AssetGeneration, AssetGenerationInput, AssetProvenance, AssistantMessage,
         AssistantReference, AssistantRole, AssistantSession, AssistantToolCall, CanvasDocument,
-        NodeData, NodeKind, ProjectMetadata, Rect, ResourceEntry, ResourceRegistry, WorkflowNode,
-        MOKA_FILE_VERSION,
+        NodeData, NodeKind, ProjectMetadata, Rect, ResourceEntry, ResourceRegistry, RunStamp,
+        StoryLinkMode, StoryNodeLink, StoryTakeSet, WorkflowNode, MOKA_FILE_VERSION,
     };
 
     /// The package an export makes unless it is asked for more.
@@ -992,6 +993,103 @@ mod tests {
         }
     }
 
+    fn story_document(asset_id: &str) -> StoryDocument {
+        serde_json::from_value(serde_json::json!({
+            "id": "story-1",
+            "name": "Story",
+            "schemaVersion": 1,
+            "brief": {
+                "idea": "A filmed idea",
+                "totalDurationMs": 60000,
+                "chapterMs": 60000,
+                "aspect": "16:9",
+                "genre": "",
+                "style": ""
+            },
+            "chapters": [{
+                "id": "chapter-1",
+                "title": "Chapter",
+                "synopsis": "Synopsis",
+                "targetDurationMs": 60000,
+                "acts": [{
+                    "id": "act-1",
+                    "title": "Act",
+                    "summary": "",
+                    "characterIds": [],
+                    "propIds": [],
+                    "sound": {"music": "", "sfx": ""},
+                    "keyframes": [],
+                    "video": {"takes": [{
+                        "assetIds": [asset_id],
+                        "createdAt": "2026-01-01T00:00:00Z"
+                    }]}
+                }]
+            }],
+            "elements": [],
+            "shotGranularity": "act",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }))
+        .unwrap()
+    }
+
+    /// The ordinary fixture plus a production canvas and a story whose only
+    /// media reference is not placed on the original board.
+    fn story_fixture() -> MokaFile {
+        let mut document = fixture();
+        let mut story_asset = entry("asset-story", "story.mp4", None);
+        story_asset.mime = Some("video/mp4".into());
+        let mut story_only = entry("asset-story-only", "story-only.mp4", None);
+        story_only.mime = Some("video/mp4".into());
+        document.resources.videos.extend([story_asset, story_only]);
+        document.stories = Some(vec![story_document("asset-story-only")]);
+
+        let now = now_iso();
+        let node = WorkflowNode {
+            id: "story-node".into(),
+            kind: NodeKind::Video,
+            title: "Act".into(),
+            bounds: Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 320.0,
+                height: 180.0,
+            },
+            z_index: 0,
+            ports: derive_ports(NodeKind::Video),
+            data: NodeData {
+                asset_id: Some("asset-story".into()),
+                ..NodeData::default()
+            },
+            story: Some(StoryNodeLink {
+                story_id: "story-1".into(),
+                target: StorySlotTarget::ActVideo {
+                    chapter_id: "chapter-1".into(),
+                    act_id: "act-1".into(),
+                },
+                mode: StoryLinkMode::Production,
+                take_set: Some(StoryTakeSet {
+                    id: "take-set-1".into(),
+                    expected_parts: 1,
+                    part: 0,
+                }),
+                projected_digest: Some("projection".into()),
+            }),
+            run: Some(RunStamp {
+                digest: "normalized-input".into(),
+                at: "2026-01-01T00:00:00Z".into(),
+            }),
+            run_dismissed: Some("dismissed-input".into()),
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        let mut canvas = CanvasDocument::empty("story-canvas".into(), "Production".into());
+        canvas.story_id = Some("story-1".into());
+        canvas.nodes = vec![node];
+        document.canvas.push(canvas);
+        document
+    }
+
     /// Whether a name reaches the bytes a package writes.
     ///
     /// Read off the encoding rather than off the fields: what is not in the
@@ -1171,6 +1269,50 @@ mod tests {
         assert_eq!(
             provenance.run_id, None,
             "asking for a small package does not ask for anybody's history"
+        );
+    }
+
+    #[test]
+    fn whole_project_packages_keep_story_links_and_story_media() {
+        let fixture = story_fixture();
+        let original = fixture.canvas[1].nodes[0].clone();
+        for scope in [&WORK, &BACKUP, &PLACED_ONLY] {
+            let carried = carried_document(&fixture, scope);
+            let node = &carried.canvas[1].nodes[0];
+            assert_eq!(node.story, original.story, "link and take set survive");
+            assert_eq!(node.run, original.run, "node run is work, not a run record");
+            assert_eq!(node.run_dismissed, original.run_dismissed);
+            assert_eq!(carried.stories, fixture.stories);
+        }
+
+        let small = carried_document(&fixture, &PLACED_ONLY);
+        assert!(
+            small.resources.find("asset-story-only").is_some(),
+            "story takes count as references even without a canvas placement"
+        );
+        assert!(small.resources.find("asset-story").is_some());
+        assert!(small.resources.find("asset-made").is_some());
+        assert!(
+            small.resources.find("asset-brought").is_none(),
+            "the genuinely unreferenced shelf is still left behind"
+        );
+        assert_eq!(
+            left_behind(&fixture, &small)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            vec!["assets/brought.png".to_string()]
+        );
+        assert_eq!(
+            small
+                .resources
+                .find("asset-made")
+                .unwrap()
+                .provenance
+                .as_ref()
+                .unwrap()
+                .run_id,
+            None,
+            "personal-history cleaning does not require clearing WorkflowNode.run"
         );
     }
 

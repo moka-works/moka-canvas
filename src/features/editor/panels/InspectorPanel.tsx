@@ -24,6 +24,7 @@ import {
   assetHolders,
   createDirectorScene,
   directorSceneOf,
+  effectiveStoryLink,
   executorKeyForNode,
   generationSpecFromSnapshot,
 } from "../../../shared/domain";
@@ -905,6 +906,34 @@ function JsonSection({ node }: { node: WorkflowNode }) {
   );
 }
 
+function StoryLinkSection({ node }: { node: WorkflowNode }) {
+  const { t } = useTranslation();
+  const moka = useProjectStore((state) => state.moka);
+  const link = moka ? effectiveStoryLink(moka, node.story) : undefined;
+  if (!link) return null;
+  return (
+    <section className="inspector-section" data-testid="story-link-section">
+      <h3>{t("editor:storyLink.title")}</h3>
+      <Row label={t("editor:storyLink.target")} value={node.title} />
+      <Row
+        label={t("editor:field.mode")}
+        value={t(
+          link.mode === "production"
+            ? "editor:storyLink.production"
+            : "editor:storyLink.draft",
+        )}
+      />
+      {link.invalidReason !== undefined && (
+        <p className="inspector-error" role="alert">
+          {t("editor:storyLink.invalid", {
+            reason: t(`editor:storyLink.${link.invalidReason}`),
+          })}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function NodeInspector({
   canvas,
   node,
@@ -933,6 +962,7 @@ function NodeInspector({
           storyId={(node.data as { storyId?: string }).storyId ?? ""}
         />
       )}
+      <StoryLinkSection node={node} />
       <PortsSection canvas={canvas} node={node} />
       {node.kind === "text" && <TextSection node={node} />}
       {node.kind === "operation" && <OperationSection node={node} />}

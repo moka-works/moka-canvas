@@ -197,7 +197,7 @@ pub fn plan(
         }
         // A deleted element, act, shot, or dialogue line is a live preflight
         // failure, even when an older take remains filed at that address.
-        story.strict_slot(&candidate.target).map_err(|_| {
+        story.strict_target(&candidate.target).map_err(|_| {
             AdoptError::new(
                 CANVAS_ADOPT_TARGET_INVALID,
                 format!(

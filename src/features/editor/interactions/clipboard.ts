@@ -38,17 +38,38 @@ export interface CanvasFragment {
 
 let memory: CanvasFragment | null = null;
 
+/**
+ * A fragment card is an ordinary, unrun draft. Script controllers are document
+ * structure rather than portable cards, so neither fragment entry point carries
+ * one. Result files already held by assetId stay; result-picker snapshots do not.
+ */
+function detachedNodeCopy(node: WorkflowNode): WorkflowNode | null {
+  if (node.kind === "script") return null;
+  const copy = structuredClone(node);
+  delete copy.story;
+  delete copy.run;
+  delete copy.runDismissed;
+  const data = copy.data as Record<string, unknown>;
+  if ("resultSlots" in data) data.resultSlots = [];
+  if ("resultNodeIds" in data) data.resultNodeIds = [];
+  return copy;
+}
+
 export function buildFragment(
   canvas: CanvasDocument,
   nodeIds: NodeId[],
   moka?: MokaFile,
 ): CanvasFragment | null {
   const included = new Set(nodeIds);
-  const nodes = canvas.nodes.filter((node) => included.has(node.id));
+  const nodes = canvas.nodes.flatMap((node) => {
+    if (!included.has(node.id)) return [];
+    const copy = detachedNodeCopy(node);
+    return copy === null ? [] : [copy];
+  });
   if (nodes.length === 0) return null;
+  const copied = new Set(nodes.map((node) => node.id));
   const edges = canvas.edges.filter(
-    (edge) =>
-      included.has(edge.source.nodeId) && included.has(edge.target.nodeId),
+    (edge) => copied.has(edge.source.nodeId) && copied.has(edge.target.nodeId),
   );
   const origin = {
     x: Math.min(...nodes.map((node) => node.bounds.x)),
@@ -230,8 +251,14 @@ export function instantiateFragment(
   moka: MokaFile,
   anchor: Point,
 ): FragmentInstantiation {
+  // parseFragment accepts JSON from outside this window, so enforce the same
+  // exclusions and detach rules here even when buildFragment was not involved.
+  const sourceNodes = fragment.nodes.flatMap((node) => {
+    const copy = detachedNodeCopy(node);
+    return copy === null ? [] : [copy];
+  });
   const idMap = new Map<NodeId, NodeId>();
-  for (const node of fragment.nodes) idMap.set(node.id, newId());
+  for (const node of sourceNodes) idMap.set(node.id, newId());
   const dx = anchor.x - fragment.origin.x;
   const dy = anchor.y - fragment.origin.y;
 
@@ -248,7 +275,7 @@ export function instantiateFragment(
   }
   const sceneMap = new Map<string, string>();
   const scenes: DirectorScene[] = [];
-  for (const node of fragment.nodes) {
+  for (const node of sourceNodes) {
     if (node.kind !== "director") continue;
     const sceneId = (node.data as { director?: { sceneId?: string } }).director
       ?.sceneId;
@@ -261,7 +288,7 @@ export function instantiateFragment(
   }
 
   let missingAssets = 0;
-  const nodes = fragment.nodes.map((node) => {
+  const nodes = sourceNodes.map((node) => {
     const data = { ...(node.data as Record<string, unknown>) };
     for (const key of ["assetId", "posterAssetId"] as const) {
       const assetId = data[key] as string | undefined;

@@ -3811,6 +3811,12 @@ function applyOne(
       const held = new Map(
         story.chapters.map((chapter) => [chapter.id, chapter]),
       );
+      const removed = story.chapters.filter(
+        (chapter) =>
+          !command.chapters.some(
+            (heldChapter) => heldChapter.id === chapter.id,
+          ),
+      );
       // A chapter that stands where it stood keeps its board: re-writing an
       // outline is not a reason to throw away what was shot from it.
       const chapters = command.chapters.map((chapter) => {
@@ -3827,6 +3833,20 @@ function applyOne(
             storyId: command.storyId,
             chapters: story.chapters,
           },
+          // Re-adding an outline chapter normally starts with no board. Undo
+          // must additionally restore the board that the delete removed.
+          ...removed.flatMap((chapter) =>
+            chapter.acts.length === 0
+              ? []
+              : [
+                  {
+                    type: "setStoryActs",
+                    storyId: command.storyId,
+                    chapterId: chapter.id,
+                    acts: chapter.acts,
+                  } as const,
+                ],
+          ),
         ],
       };
     }

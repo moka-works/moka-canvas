@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCanvasStoryMokaFile,
   buildGenerationMokaFile,
   buildGoldenMokaFile,
+  canvasStoryIds,
   generationNodeIds,
   goldenNodeIds,
 } from "../../../shared/domain/fixtures";
@@ -103,6 +105,121 @@ describe("what a copy is pointed at", () => {
     expect(copyOf(nodes, "Brief").data).toEqual(
       findNode(moka.canvas[0], golden.text)?.data,
     );
+  });
+});
+
+describe("detached story fragments", () => {
+  it("copies ordinary cards from a mixed selection but never a script", () => {
+    const moka = buildCanvasStoryMokaFile();
+    const canvas = moka.canvas[0];
+    const image = canvas.nodes.find(
+      (node) => node.story?.target.kind === "element",
+    )!;
+    image.data = {
+      ...image.data,
+      resultNodeIds: ["old-result-card"],
+    };
+    const original = structuredClone(image);
+
+    const fragment = buildFragment(canvas, [
+      canvasStoryIds().script,
+      image.id,
+    ])!;
+
+    expect(fragment.nodes).toHaveLength(1);
+    const copy = fragment.nodes[0];
+    expect(copy.id).toBe(image.id);
+    expect(copy.story).toBeUndefined();
+    expect(copy.run).toBeUndefined();
+    expect(copy.runDismissed).toBeUndefined();
+    expect(copy.data).toEqual({
+      assetId: (original.data as { assetId?: string }).assetId,
+      resultSlots: [],
+      resultNodeIds: [],
+    });
+    // Building a clipboard fragment must not detach the card left on canvas.
+    expect(image).toEqual(original);
+  });
+
+  it("defensively strips scripts, links, runs and result snapshots on paste", () => {
+    const source = buildCanvasStoryMokaFile();
+    const canvas = source.canvas[0];
+    const image = canvas.nodes.find(
+      (node) => node.story?.target.kind === "element",
+    )!;
+    const script = canvas.nodes.find((node) => node.kind === "script")!;
+    const fragment = buildFragment(canvas, [image.id])!;
+    // Simulate an old or hand-authored clipboard payload. Instantiation is a
+    // security boundary too, not only a consumer of this session's buildFragment.
+    fragment.nodes[0].story = structuredClone(image.story);
+    fragment.nodes[0].run = structuredClone(image.run);
+    fragment.nodes[0].runDismissed = image.runDismissed;
+    fragment.nodes[0].data = {
+      ...fragment.nodes[0].data,
+      resultSlots: [
+        {
+          id: "result",
+          status: "succeeded" as const,
+          assetId: "asset-hero-main",
+          isPrimary: true,
+        },
+      ],
+      resultNodeIds: ["old-result-card"],
+    };
+    fragment.nodes.push(structuredClone(script));
+
+    const target = buildCanvasStoryMokaFile();
+    const made = instantiateFragment(fragment, target, { x: 0, y: 0 });
+
+    expect(made.nodes).toHaveLength(1);
+    expect(made.nodes[0].kind).toBe("image");
+    expect(made.nodes[0].story).toBeUndefined();
+    expect(made.nodes[0].run).toBeUndefined();
+    expect(made.nodes[0].runDismissed).toBeUndefined();
+    // The primary file is portable; the result-picker history is not.
+    expect(made.nodes[0].data).toEqual({
+      assetId: "asset-hero-main",
+      resultSlots: [],
+      resultNodeIds: [],
+    });
+  });
+
+  it("keeps the extension bindings but none of its delivered snapshots", () => {
+    const moka = buildGoldenMokaFile();
+    const node = structuredClone(moka.canvas[0].nodes[0]);
+    node.id = "extension-copy";
+    node.kind = "extension";
+    node.data = {
+      extension: {
+        extensionId: "example",
+        definitionVersion: 1,
+        apiVersion: 1,
+        contractHash: "contract",
+        bindings: { model: "local-model" },
+        outputs: { out: [{ type: "text", text: "old answer" }] },
+        runId: "old-run",
+        outputsUpdatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      parameters: {},
+      resultSlots: [],
+      resultNodeIds: ["old-result-card"],
+    };
+    moka.canvas[0].nodes.push(node);
+
+    const made = instantiate(moka, [node.id]);
+
+    expect(made.nodes[0].data).toEqual({
+      extension: {
+        extensionId: "example",
+        definitionVersion: 1,
+        apiVersion: 1,
+        contractHash: "contract",
+        bindings: { model: "local-model" },
+      },
+      parameters: {},
+      resultSlots: [],
+      resultNodeIds: [],
+    });
   });
 });
 
