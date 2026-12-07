@@ -969,6 +969,11 @@ impl RunManager {
         // upstream work. A requested downstream digest is provisional until
         // those upstream answers land; the driver replaces it with the actual
         // digest before placing the step.
+        //
+        // A node that cannot be prepared right now is left out of the
+        // reservation rather than failing the whole start: the driver walks it
+        // like any other step and records the reason on the run, where the
+        // card can keep showing it long after a toast would have gone.
         let preflight_outputs = snapshot_outputs(&snapshot);
         let mut input_digests = BTreeMap::new();
         for node_id in &snapshot.order {
@@ -977,11 +982,19 @@ impl RunManager {
             if executor_key_for(node).is_none() || !is_asked(node, requested) {
                 continue;
             }
-            let StepPlan::Scheduled { input_digest, .. } = self
+            let planned = match self
                 .prepare_scheduled("", &snapshot, node, &preflight_outputs, false)
                 .await
-                .map_err(StartRunError::Execution)?
-            else {
+            {
+                Ok(planned) => planned,
+                Err(error) => {
+                    tracing::debug!(
+                        "node {node_id} has no digest before start, so the run will record its refusal: {error:?}"
+                    );
+                    continue;
+                }
+            };
+            let StepPlan::Scheduled { input_digest, .. } = planned else {
                 continue;
             };
             input_digests.insert(node_id.clone(), input_digest);
