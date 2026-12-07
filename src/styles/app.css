@@ -618,6 +618,81 @@ h2 {
   justify-content: flex-end;
 }
 
+/* The list a bulk press reads before it is made: every picture it would draw,
+   a row each, scrolling inside the dialog so the actions stay beneath it. */
+.bulk-draw {
+  max-width: 560px;
+  width: min(92vw, 560px);
+}
+
+.bulk-draw-lead {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.bulk-draw-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.bulk-draw-row {
+  align-items: center;
+  background: var(--canvas);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  text-align: left;
+  width: 100%;
+}
+
+.bulk-draw-row:hover,
+.bulk-draw-row:focus-visible {
+  border-color: var(--primary);
+}
+
+.bulk-draw-thumb {
+  border-radius: var(--radius-sm);
+  flex: none;
+  height: 40px;
+  object-fit: cover;
+  width: 40px;
+}
+
+.bulk-draw-kind {
+  color: var(--muted);
+  flex: none;
+  font-size: 12px;
+}
+
+.bulk-draw-name {
+  flex: 1 1 auto;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-draw-form {
+  color: var(--muted);
+  flex: none;
+  font-size: 12px;
+}
+
+.bulk-draw-go {
+  color: var(--muted);
+  flex: none;
+  font-size: 16px;
+}
+
 /* The batch plan: what would run, what would not, and what the server said
    about what cannot. Read rather than answered, so the lists keep their own
    words — a refusal's detail is shown whole. */

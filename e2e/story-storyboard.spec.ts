@@ -186,10 +186,12 @@ async function toTheBoard(
     );
 
     await page.getByTestId("story-elements-draw-all").click();
+    await page.getByTestId("story-bulk-draw-confirm").click();
     await expect(page.getByTestId("story-elements-views-all")).toBeEnabled({
       timeout: 60_000,
     });
     await page.getByTestId("story-elements-views-all").click();
+    await page.getByTestId("story-bulk-views-confirm").click();
     // The four views have to be back before the step settles: an element drawn
     // only halfway is an element whose views are not part of the answer, and
     // the press reads the document rather than the spinners.

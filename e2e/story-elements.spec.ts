@@ -243,6 +243,7 @@ test("the chapters are read for their cast, drawn, and the step confirmed", asyn
 
     // Drawing them all includes the second coat as a separate generation.
     await page.getByTestId("story-elements-draw-all").click();
+    await page.getByTestId("story-bulk-draw-confirm").click();
     await expect(card(page, "character", "Keeper").locator("img")).toBeVisible({
       timeout: 60_000,
     });
@@ -252,6 +253,7 @@ test("the chapters are read for their cast, drawn, and the step confirmed", asyn
       "Four views for every character (3)",
     );
     await page.getByTestId("story-elements-views-all").click();
+    await page.getByTestId("story-bulk-views-confirm").click();
     await expect(
       card(page, "character", "Keeper")
         .getByTestId("story-slot-turnaround")
@@ -281,6 +283,70 @@ test("the chapters are read for their cast, drawn, and the step confirmed", asyn
         { name: "Last carriage", described: true, drawn: true },
         { name: "Old ticket", described: true, drawn: true },
       ]);
+  } finally {
+    forgetHome(home);
+  }
+});
+
+test("a bulk press lists what it will draw before it pays for any of it", async ({
+  page,
+}) => {
+  const home = projectHome("story-bulk-draw");
+  await forgetProjects();
+  await configureWordsAndPictures();
+  try {
+    await page.goto("/");
+    await createProject(page, join(home, "project"), "Story Bulk Draw");
+    await openStoryRoom(page);
+    await newStory(page, "Rain at Night");
+    await page
+      .getByTestId("story-idea-input")
+      .fill("Eleven at night, and the last train stops where it should not.");
+    await page.getByTestId("story-idea-duration-3").click();
+    await page.getByTestId("story-confirm-idea").click();
+    await page.getByTestId("story-outline-start").click();
+    await expect(page.locator(".story-chapter")).toHaveCount(3, {
+      timeout: 30_000,
+    });
+    await page.getByTestId("story-confirm-outline").click();
+    await page.getByTestId("story-step-elements").click();
+    await page.getByTestId("story-elements-recognise").click();
+    await expect(page.locator(".story-element")).toHaveCount(4, {
+      timeout: 30_000,
+    });
+
+    // The press opens the list of every picture it would draw, and nothing is
+    // asked of a provider while the list is only being read.
+    const before = (await providerCalls()).length;
+    await page.getByTestId("story-elements-draw-all").click();
+    const dialog = page.getByTestId("story-bulk-draw");
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.locator('[data-testid^="story-bulk-draw-item-"]'),
+    ).toHaveCount(4);
+    await expect(dialog).toContainText("Places still without a picture: 4");
+    await expect(page.getByTestId("story-slot-main-candidates")).toHaveCount(0);
+    expect((await providerCalls()).length).toBe(before);
+
+    // A row is a way to its card rather than a drawing: the list closes, the
+    // card is brought into view, and no picture is asked for.
+    await dialog.getByText("Old ticket").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card(page, "prop", "Old ticket")).toHaveClass(/is-focused/);
+    await expect(page.getByTestId("story-slot-main-candidates")).toHaveCount(0);
+    expect((await providerCalls()).length).toBe(before);
+
+    // The confirm beneath the list is what pays: the pictures are drawn, and
+    // the list stands empty afterwards.
+    await page.getByTestId("story-elements-draw-all").click();
+    await page.getByTestId("story-bulk-draw-confirm").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      card(page, "prop", "Old ticket").getByTestId("story-slot-main-again"),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(async () => (await providerCalls()).length)
+      .toBeGreaterThan(before);
   } finally {
     forgetHome(home);
   }

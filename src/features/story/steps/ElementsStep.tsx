@@ -36,6 +36,7 @@ import {
   modelOptionsFor,
   useModelStore,
 } from "../../settings/modelStore";
+import { BulkDrawDialog } from "../components/BulkDrawDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DrawCountButton } from "../components/DrawCountButton";
 import { StoryModelPicks } from "../components/StoryModelPicks";
@@ -198,6 +199,8 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
     cancel: stopRewriting,
   } = usePromptRewrite();
   const [removingPicked, setRemovingPicked] = useState(false);
+  // The bulk press whose list of pictures is being read before it is made.
+  const [bulkPlan, setBulkPlan] = useState<"main" | "turnaround" | null>(null);
   // The page each kind was last standing on, so going back to a kind goes
   // back to what the reader was looking at rather than to its first page.
   const [pageOf, setPageOf] = useState(FIRST_PAGES);
@@ -250,29 +253,38 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
   // A picture looked at from the board, or a card opened from a reference row,
   // lands on its own card rather than on the first page of the cast: the kind
   // is widened to the whole cast, the page that holds it is turned to, and the
-  // card is marked so that the reader sees where they were put.
+  // card is marked so that the reader sees where they were put. The same walk
+  // is what a row of a bulk press's list does when it is picked.
+  const showCard = useCallback(
+    (elementId: string): boolean => {
+      const index = story.elements.findIndex(
+        (element) => element.id === elementId,
+      );
+      if (index === -1) return false;
+      setKind("all");
+      setQuery("");
+      setSorting(false);
+      setPicked(new Set());
+      setBulkAction("");
+      setPageOf((held) => ({
+        ...held,
+        all: Math.floor(index / perPage) + 1,
+      }));
+      setFocused(elementId);
+      return true;
+    },
+    [story.elements, perPage],
+  );
+
   useEffect(() => {
     if (focusElementId === null) return;
-    const index = story.elements.findIndex(
-      (element) => element.id === focusElementId,
-    );
     // Read before the place is cleared: clearing it takes the voice form's
     // request with it.
     const wantedVoice = focusVoiceId === focusElementId;
     useStoryStore.getState().focusElement(null);
-    if (index === -1) return;
-    setKind("all");
-    setQuery("");
-    setSorting(false);
-    setPicked(new Set());
-    setBulkAction("");
-    setPageOf((held) => ({
-      ...held,
-      all: Math.floor(index / perPage) + 1,
-    }));
-    setFocused(focusElementId);
+    if (!showCard(focusElementId)) return;
     if (wantedVoice) setVoiceOpen(focusElementId);
-  }, [focusElementId, focusVoiceId, perPage, story.elements]);
+  }, [focusElementId, focusVoiceId, showCard]);
 
   // The card is drawn on the page the effect above turned to, so the scroll
   // waits for that paint: what a jump promises is the card in the middle of
@@ -400,6 +412,25 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
   const viewable = viewsMissing.filter(
     ({ element, form }) => !drawing(element, "turnaround", form),
   );
+  // The pictures the bulk press being read is about, one row each. A row shows
+  // the drawing the element already has, or the stand-in of its kind, so the
+  // reader can tell the cards apart before paying for any of them.
+  const bulkPlaces =
+    bulkPlan === "main" ? drawable : bulkPlan === "turnaround" ? viewable : [];
+  const bulkItems = bulkPlaces.map(({ element, form }) => {
+    const take =
+      currentTake(mainSlot(element, form)) ?? currentTake(element.main);
+    return {
+      elementId: element.id,
+      name: element.name,
+      kind: element.kind,
+      ...(form === undefined ? {} : { form: form.name }),
+      thumbnail:
+        take === undefined
+          ? elementPlaceholderUrl(element.kind)
+          : assetThumbUrl(take.assetIds[0], 96),
+    };
+  });
   const spoken = story.elements.some(elementDescribed);
   // The reading itself, rather than one of the drawings that follow it: a
   // chapter's worth of words takes a while, and the button that asked for it
@@ -859,16 +890,7 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
                 label={t("story:elements.drawAll", { count: drawable.length })}
                 onCount={setImageCount}
                 onRewrite={setRewritePrompts}
-                onRun={() =>
-                  void drawPlaces(
-                    drawable.map(({ element, form }) => ({
-                      elementId: element.id,
-                      view: "main",
-                      count: imageCount,
-                      ...(form === undefined ? {} : { variantId: form.id }),
-                    })),
-                  )
-                }
+                onRun={() => setBulkPlan("main")}
                 rewrite={rewritePrompts}
                 testId="story-elements-draw-all"
               />
@@ -880,16 +902,7 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
                 label={t("story:elements.viewsAll", { count: viewable.length })}
                 onCount={setImageCount}
                 onRewrite={setRewritePrompts}
-                onRun={() =>
-                  void drawPlaces(
-                    viewable.map(({ element, form }) => ({
-                      elementId: element.id,
-                      view: "turnaround",
-                      count: imageCount,
-                      ...(form === undefined ? {} : { variantId: form.id }),
-                    })),
-                  )
-                }
+                onRun={() => setBulkPlan("turnaround")}
                 rewrite={rewritePrompts}
                 testId="story-elements-views-all"
               />
@@ -1207,6 +1220,42 @@ export function ElementsStep({ story }: { story: StoryDocument }) {
         )}
       </div>
 
+      {bulkPlan !== null && (
+        <BulkDrawDialog
+          confirm={t("story:elements.bulkDrawConfirm")}
+          items={bulkItems}
+          lead={t(
+            bulkPlan === "main"
+              ? "story:elements.bulkDrawLead"
+              : "story:elements.bulkViewsLead",
+            { count: bulkItems.length },
+          )}
+          onCancel={() => setBulkPlan(null)}
+          onConfirm={() => {
+            const view = bulkPlan;
+            const places = view === "main" ? drawable : viewable;
+            setBulkPlan(null);
+            void drawPlaces(
+              places.map(({ element, form }) => ({
+                elementId: element.id,
+                view,
+                count: imageCount,
+                ...(form === undefined ? {} : { variantId: form.id }),
+              })),
+            );
+          }}
+          onPick={(elementId) => {
+            setBulkPlan(null);
+            showCard(elementId);
+          }}
+          testId={bulkPlan === "main" ? "story-bulk-draw" : "story-bulk-views"}
+          title={t(
+            bulkPlan === "main"
+              ? "story:elements.bulkDrawTitle"
+              : "story:elements.bulkViewsTitle",
+          )}
+        />
+      )}
       {asking && (
         <ConfirmDialog
           body={t("story:elements.recogniseBody", {

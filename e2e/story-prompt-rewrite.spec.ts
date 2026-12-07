@@ -121,6 +121,7 @@ test("one press rewrites each place once, then draws its set", async ({
     await rewrite.check();
     const before = await wordsAsked();
     await page.getByTestId("story-elements-draw-all").click();
+    await page.getByTestId("story-bulk-draw-confirm").click();
 
     // Four places, two pictures each: every set waits whole in its place, and
     // the words the text model was asked for are four rather than eight.
