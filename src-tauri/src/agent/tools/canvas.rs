@@ -5,6 +5,7 @@
 //! the same way. A run is external work and is only started here.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -15,6 +16,7 @@ use crate::domain::{
     now_iso, DocumentCommand, EdgeEndpoint, GenerationSpec, MokaFile, NodeData, NodeKind,
     NodePatch, PointValue, Rect, WorkflowEdge, WorkflowNode,
 };
+use crate::workflow::batch::{BatchMode, BatchScope};
 
 use super::super::error::ToolError;
 use super::{Args, TaskRef, ToolOutcome};
@@ -201,6 +203,7 @@ pub async fn command(
         "canvas.ungroup" => ungroup(moka, &args),
         "canvas.duplicate_nodes" => duplicate_nodes(moka, &args),
         "canvas.dismiss_node_stale" => dismiss_node_stale(moka, &args),
+        "canvas.run_plan" => run_plan(state, moka, &args).await,
         "canvas.story_diff" => crate::story::tool::diff(state, moka, &args).await,
         "canvas.project_story" => crate::story::tool::project(state, moka, &args).await,
         "canvas.adopt_story" => {
@@ -337,6 +340,61 @@ fn dismiss_node_stale(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, T
             current_digest: Some(current_digest),
         }],
     ))
+}
+
+/// What a batch over one canvas would do, read by the same planner the
+/// interface's own batch dialog asks.
+///
+/// A reading and nothing else: nothing is reserved, nothing is started and no
+/// provider is asked anything. The plan comes back whole — including the id,
+/// digest and document revision — because those three are what
+/// `canvas.run_batch` checks before it spends anything.
+async fn run_plan(
+    state: &ApiState,
+    moka: &MokaFile,
+    args: &Args<'_>,
+) -> Result<ToolOutcome, ToolError> {
+    let canvas_id = args.req_str("canvasId")?;
+    let scope: BatchScope = serde_json::from_value(
+        args.raw("scope")
+            .cloned()
+            .ok_or_else(|| ToolError::validation("canvas.run_plan requires 'scope'"))?,
+    )
+    .map_err(|error| ToolError::validation(format!("scope is not valid: {error}")))?;
+    let mode: BatchMode = serde_json::from_value(
+        args.raw("mode")
+            .cloned()
+            .ok_or_else(|| ToolError::validation("canvas.run_plan requires 'mode'"))?,
+    )
+    .map_err(|error| ToolError::validation(format!("mode is not valid: {error}")))?;
+    let mut plan = state
+        .runs
+        .canvas_batch_plan(moka, canvas_id, scope, mode)
+        .await
+        .map_err(start_run_error)?;
+    // A plan whose nodes never reach a model still answers with the model
+    // configuration's revision, so a caller can tell an answer computed before
+    // a settings change from one computed after it — the same answer the route
+    // gives.
+    if plan.models_revision.is_none() {
+        plan.models_revision = Some(
+            state
+                .models
+                .snapshot()
+                .await
+                .map_err(ToolError::from)?
+                .revision,
+        );
+    }
+    let summary = format!(
+        "{} node(s) to run, {} skipped, {} blocked",
+        plan.items.len(),
+        plan.skipped.len(),
+        plan.blocked.len()
+    );
+    let data = serde_json::to_value(&plan)
+        .map_err(|error| ToolError::internal(format!("the plan could not be written: {error}")))?;
+    Ok(ToolOutcome::read(summary, data))
 }
 
 fn add_node(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, ToolError> {
@@ -839,9 +897,29 @@ fn duplicate_nodes(moka: &MokaFile, args: &Args<'_>) -> Result<ToolOutcome, Tool
     ))
 }
 
+/// The canvas effects: starting work outside the document.
+pub async fn effect(
+    state: &ApiState,
+    session: &ProjectSession,
+    name: &str,
+    input: &Value,
+    moka: &MokaFile,
+    session_id: Option<&str>,
+) -> Result<ToolOutcome, ToolError> {
+    match name {
+        "canvas.run" => run_nodes(state, session, input, session_id).await,
+        "canvas.run_batch" => run_batch(state, session, moka, input, session_id).await,
+        "canvas.cancel_batch" => cancel_batch(state, session, input).await,
+        other => Err(ToolError::new(
+            "TOOL_NOT_FOUND",
+            format!("tool {other} is not a canvas effect"),
+        )),
+    }
+}
+
 /// Starts a run. External work, so an effect: no commands, one audit, and a
 /// handle the caller waits on itself.
-pub async fn effect(
+async fn run_nodes(
     state: &ApiState,
     session: &ProjectSession,
     input: &Value,
@@ -868,6 +946,177 @@ pub async fn effect(
         }),
         ..ToolOutcome::default()
     })
+}
+
+/// Runs a plan the caller confirmed.
+///
+/// The plan is named by what `canvas.run_plan` answered with, and it is
+/// computed again here: a plan id this server never handed out, a digest that
+/// no longer describes the document, or a revision the document has left all
+/// mean the list that was confirmed is not the list that would run, and the
+/// money would be spent on the list. Nothing is started in any of those cases.
+///
+/// What it starts is ordinary runs, one per node, through the same
+/// [`RunManager::start`] a window calls — a batch is a scheduler and never a
+/// second executor. The answer is immediate: the nodes that can start now are
+/// started before it, the ones waiting on a node they read are started as that
+/// answer lands, and every run is read with `task.get` afterwards.
+async fn run_batch(
+    state: &ApiState,
+    session: &ProjectSession,
+    moka: &MokaFile,
+    input: &Value,
+    session_id: Option<&str>,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new("canvas.run_batch", input)?;
+    let canvas_id = args.req_str("canvasId")?.to_string();
+    let plan_id = args.req_str("planId")?.to_string();
+    let plan_digest = args.req_str("planDigest")?.to_string();
+    let document_revision = args.req_i64("documentRevision")?;
+    let current_revision = i64::from(moka.metadata.revision);
+
+    let issued = state
+        .runs
+        .issued_plan(&plan_id)
+        .ok_or_else(|| stale_plan(&plan_id, &canvas_id, "this server has no plan by that id"))?;
+    let stale = |why: &str| stale_plan(&plan_id, &canvas_id, why);
+    if issued.canvas_id != canvas_id {
+        return Err(stale("the plan was computed for another canvas"));
+    }
+    if issued.plan_digest != plan_digest {
+        return Err(stale(
+            "the digest named is not the one the plan was answered with",
+        ));
+    }
+    if document_revision != current_revision
+        || i64::from(issued.document_revision) != current_revision
+    {
+        return Err(stale(&format!(
+            "the document has moved: planned={} stored={current_revision}",
+            issued.document_revision
+        )));
+    }
+
+    let plan = state
+        .runs
+        .canvas_batch_plan(moka, &canvas_id, issued.scope.clone(), issued.mode)
+        .await
+        .map_err(start_run_error)?;
+    if plan.plan_digest != plan_digest {
+        return Err(stale(
+            "the plan computed from the current document is a different plan",
+        ));
+    }
+    if plan.items.is_empty() {
+        return Err(
+            ToolError::new("CANVAS_BATCH_EMPTY", "There is nothing to run in this plan").details(
+                json!({
+                    "planId": plan.plan_id,
+                    "canvasId": canvas_id,
+                    "mode": plan.mode,
+                    "blocked": plan.blocked,
+                    "skipped": plan.skipped,
+                }),
+            ),
+        );
+    }
+
+    let asked_by = args
+        .opt_str("sessionId")
+        .map(str::to_string)
+        .or_else(|| session_id.map(str::to_string));
+    let record = state.runs.begin_batch(&plan);
+    // What can start now is started before the answer, so the caller is handed
+    // the runs rather than a promise of runs; the rest waits only on nodes it
+    // reads, and this call never waits for a run to end.
+    crate::workflow::batch_run::submit_ready(
+        &state.runs,
+        &session.0,
+        &record,
+        &plan,
+        asked_by.as_ref(),
+    )
+    .await;
+    tokio::spawn(crate::workflow::batch_run::drive(
+        Arc::clone(&state.runs),
+        Arc::clone(&session.0),
+        Arc::clone(&record),
+        plan.clone(),
+        asked_by.clone(),
+    ));
+
+    let snapshot = record
+        .lock()
+        .expect("a batch record is not held across a call")
+        .clone();
+    let queued = snapshot.queued();
+    let started = snapshot.runs();
+    Ok(ToolOutcome {
+        summary: format!(
+            "Started {} run(s) from the confirmed plan; {} node(s) wait on what they read",
+            started.len(),
+            queued.len()
+        ),
+        data: json!({
+            "batchId": snapshot.batch_id,
+            "canvasId": plan.canvas_id,
+            "plan": plan,
+            "runs": started,
+            "queued": queued,
+            "items": snapshot.items,
+        }),
+        ..ToolOutcome::default()
+    })
+}
+
+/// Cancels the runs of a batch this server started.
+async fn cancel_batch(
+    state: &ApiState,
+    session: &ProjectSession,
+    input: &Value,
+) -> Result<ToolOutcome, ToolError> {
+    let args = Args::new("canvas.cancel_batch", input)?;
+    let batch_id = args.req_str("batchId")?;
+    let record = state.runs.batch(batch_id).ok_or_else(|| {
+        ToolError::new(
+            "CANVAS_BATCH_NOT_FOUND",
+            format!("batch {batch_id} is not one this server started"),
+        )
+        .details(json!({"batchId": batch_id}))
+    })?;
+    let runs = crate::workflow::batch_run::cancel(&state.runs, &session.0, &record).await;
+    let snapshot = record
+        .lock()
+        .expect("a batch record is not held across a call")
+        .clone();
+    let cancelled = snapshot
+        .items
+        .iter()
+        .filter(|item| item.status == crate::workflow::batch_run::BatchItemStatus::Cancelled)
+        .count();
+    Ok(ToolOutcome::effect(
+        format!(
+            "Cancelled {cancelled} node(s) of batch {batch_id}; {} run(s) were asked to stop",
+            runs.len()
+        ),
+        json!({
+            "batchId": snapshot.batch_id,
+            "canvasId": snapshot.canvas_id,
+            "runs": runs,
+            "items": snapshot.items,
+        }),
+    ))
+}
+
+/// A plan that no longer describes what would run. One code, so a caller
+/// re-plans rather than deciding which of three refusals it got.
+fn stale_plan(plan_id: &str, canvas_id: &str, why: &str) -> ToolError {
+    ToolError::new(
+        "CANVAS_BATCH_PLAN_STALE",
+        format!("The confirmed plan no longer describes what would run: {why}"),
+    )
+    .details(json!({"planId": plan_id, "canvasId": canvas_id}))
+    .retryable(true)
 }
 
 /// What a refused start says to a caller that is not the interface's own

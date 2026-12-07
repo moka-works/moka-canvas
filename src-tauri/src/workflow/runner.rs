@@ -170,6 +170,11 @@ pub struct RunManager {
     /// the deployment has a renderer. Best effort: a preview the machine
     /// cannot make is a preview drawn another way.
     frames: Option<Arc<crate::assets::frames::Frames>>,
+    /// The plans this server has handed out, so a confirmed plan can be
+    /// executed by the id its caller was given.
+    plans: super::batch_run::BatchPlans,
+    /// The batches started from those plans, so a cancel can find its runs.
+    batches: super::batch_run::CanvasBatches,
 }
 
 #[derive(Debug)]
@@ -709,6 +714,8 @@ impl RunManager {
             active_nodes: Arc::new(ActiveNodeRuns::default()),
             events: RunEvents::default(),
             frames,
+            plans: super::batch_run::BatchPlans::default(),
+            batches: super::batch_run::CanvasBatches::default(),
         })
     }
 
@@ -861,7 +868,30 @@ impl RunManager {
         scope: super::batch::BatchScope,
         mode: super::batch::BatchMode,
     ) -> Result<super::batch::CanvasBatchPlan, StartRunError> {
-        super::batch::plan(self, moka, canvas_id, scope, mode).await
+        let plan = super::batch::plan(self, moka, canvas_id, scope, mode).await?;
+        // Remembered under the id it is answered with, so a caller that
+        // confirmed this reading can have it executed without repeating what
+        // it asked for.
+        self.plans.remember(&plan);
+        Ok(plan)
+    }
+
+    /// The plan this server handed out under an id, while it still remembers it.
+    pub fn issued_plan(&self, plan_id: &str) -> Option<super::batch_run::IssuedPlan> {
+        self.plans.find(plan_id)
+    }
+
+    /// Opens the record of a batch driven from a confirmed plan.
+    pub fn begin_batch(
+        &self,
+        plan: &super::batch::CanvasBatchPlan,
+    ) -> Arc<Mutex<super::batch_run::CanvasBatchRecord>> {
+        self.batches.begin(plan)
+    }
+
+    /// The record of a batch this server started, while it still holds it.
+    pub fn batch(&self, batch_id: &str) -> Option<Arc<Mutex<super::batch_run::CanvasBatchRecord>>> {
+        self.batches.find(batch_id)
     }
 
     /// What one step says about how far along it is.

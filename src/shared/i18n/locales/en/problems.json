@@ -120,5 +120,18 @@
   "canvasAdoptSlotInvalid": "That result is not on this card, or it did not succeed",
   "canvasAdoptStale": "That result was made from inputs this card no longer has",
   "canvasAdoptDigestUnknown": "This card's current inputs cannot be resolved, so the result cannot be shown to be current",
-  "canvasArchiveNotClaimed": "Another run has stamped this card since, so this result is not what it shows"
+  "canvasArchiveNotClaimed": "Another run has stamped this card since, so this result is not what it shows",
+  "nodeRunInProgress": "That card is already being generated with different inputs",
+  "canvasAdoptSourceGone": "That candidate was made from a picture this card no longer holds",
+  "canvasLocalNoAsset": "This card holds no picture for the tool to work on",
+  "frameOutOfRange": "That moment is outside the film",
+  "frameDurationUnknown": "The length of this film is unknown, so no frame can be taken from it",
+  "frameExtractionFailed": "The renderer could not take that frame",
+  "segmentRangeInvalid": "That window is not inside the film",
+  "segmentModelUnsupported": "This model declares no way to repaint a stretch of a film",
+  "segmentDurationMismatch": "The repainted window came back a different length",
+  "storyTargetBusy": "That line is already being read by another job",
+  "canvasBatchPlanStale": "The canvas changed since this plan was made",
+  "canvasBatchEmpty": "There is nothing in this plan to run",
+  "canvasBatchNotFound": "That batch is not one this window started"
 }

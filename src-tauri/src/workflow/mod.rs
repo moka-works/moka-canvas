@@ -7,6 +7,7 @@
 //! anybody watching.
 
 pub mod batch;
+pub mod batch_run;
 pub mod digest;
 pub mod events;
 pub mod executor;

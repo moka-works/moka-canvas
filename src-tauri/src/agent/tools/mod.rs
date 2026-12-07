@@ -234,6 +234,7 @@ pub async fn run_command(
         | "canvas.ungroup"
         | "canvas.duplicate_nodes"
         | "canvas.dismiss_node_stale"
+        | "canvas.run_plan"
         | "canvas.adopt_story"
         | "canvas.story_diff"
         | "canvas.project_story" => canvas::command(state, root, moka, name, input).await,
@@ -333,11 +334,13 @@ pub async fn run_effect(
         | "project.remove_recent"
         | "project.export"
         | "task.cancel" => core::effect(state, session, name, input).await,
-        "canvas.run" => {
+        "canvas.run" | "canvas.run_batch" | "canvas.cancel_batch" => {
             canvas::effect(
                 state,
                 session.ok_or_else(|| ToolError::new("PROJECT_NOT_OPEN", "No project is open"))?,
+                name,
                 input,
+                moka,
                 session_id,
             )
             .await

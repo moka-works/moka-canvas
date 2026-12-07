@@ -1,5 +1,6 @@
 //! Generation, models and picture tooling tests.
 
+mod canvas_batch_tools;
 mod generate_api;
 mod generate_gateway;
 mod generate_media;

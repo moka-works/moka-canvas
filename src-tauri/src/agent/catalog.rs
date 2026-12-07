@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-pub const CATALOG_VERSION: &str = "2026-12-07.2";
+pub const CATALOG_VERSION: &str = "2026-12-07.3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -707,11 +707,45 @@ fn canvas_tools() -> Vec<ToolSpec> {
             ]);
             spec
         },
+        {
+            let mut spec = command("canvas.run_plan", "canvas", ToolRisk::Read, "Read what a batch over a canvas would run: the nodes in dependency order, the model calls they would make, what is skipped and what is blocked and why. A reading: nothing is reserved, nothing is started and no provider is asked anything. Execute the plan it answers with canvas.run_batch.", schema(&["canvasId", "scope", "mode"], &[
+                ("canvasId", "string", "Canvas id"),
+                ("scope", "object", "{kind:\"nodes\",nodeIds:[...]} | {kind:\"group\",groupId} | {kind:\"act\",storyId,chapterId,actId} | {kind:\"chapter\",storyId,chapterId}"),
+                ("mode", "string", "missing, stale, all, or downstream"),
+            ]));
+            spec.error_codes.extend([
+                "CANVAS_NOT_FOUND".into(),
+                "NODE_NOT_FOUND".into(),
+                "STORY_NOT_FOUND".into(),
+            ]);
+            spec
+        },
         effect("canvas.run", "canvas", ToolRisk::Spend, "Start generation for one or more nodes and return a run task. Check the node's generation settings first; does not wait.", schema(&["canvasId", "nodeIds"], &[
             ("canvasId", "string", "Canvas id"),
             ("nodeIds", "array", "Nodes to run"),
             ("sessionId", "string", "Agent session to record on generated assets"),
         ])),
+        {
+            let mut spec = effect("canvas.run_batch", "canvas", ToolRisk::Spend, "Run a plan the user confirmed. Names the plan by the id, digest and document revision canvas.run_plan answered with; the server computes it again and refuses when the document has moved since. One ordinary run is started per node, in dependency order, and the answer names the runs started and the plan used. It returns at once and never waits: read each run with task.get. Never split a batch into one call per node.", schema(&["canvasId", "planId", "planDigest", "documentRevision"], &[
+                ("canvasId", "string", "Canvas id the plan was computed for"),
+                ("planId", "string", "The plan id canvas.run_plan answered with"),
+                ("planDigest", "string", "The plan digest canvas.run_plan answered with"),
+                ("documentRevision", "integer", "The document revision the plan was computed from"),
+            ]));
+            spec.error_codes.extend([
+                "CANVAS_BATCH_PLAN_STALE".into(),
+                "CANVAS_BATCH_EMPTY".into(),
+                "NODE_RUN_IN_PROGRESS".into(),
+            ]);
+            spec
+        },
+        {
+            let mut spec = effect("canvas.cancel_batch", "canvas", ToolRisk::Write, "Cancel a batch canvas.run_batch started. A node that was never submitted is cancelled outright and costs nothing; a node already generating goes through the ordinary run's own cancel, and a job the provider has taken may still run. Nothing already finished is rolled back.", schema(&["batchId"], &[
+                ("batchId", "string", "The batch id canvas.run_batch answered with"),
+            ]));
+            spec.error_codes.extend(["CANVAS_BATCH_NOT_FOUND".into()]);
+            spec
+        },
         app("canvas.export_image", "canvas", ToolRisk::Export, "Render the open canvas to a PNG the user chooses where to save.", schema(&["canvasId"], &[
             ("canvasId", "string", "Canvas id"),
             ("suggestedName", "string", "Suggested file name"),
@@ -1438,6 +1472,69 @@ mod tests {
             .iter()
             .any(|tool| tool.name == "canvas.export_image"));
         assert!(visible.iter().any(|tool| tool.name == "project.open"));
+    }
+
+    #[test]
+    fn the_batch_tools_carry_the_risk_they_actually_have() {
+        let catalog = catalog();
+
+        let plan = catalog
+            .find("canvas.run_plan")
+            .expect("the plan tool exists");
+        assert_eq!(plan.kind, ToolKind::Command);
+        assert_eq!(plan.risk, ToolRisk::Read);
+        assert!(!plan.mutates, "a plan is a reading");
+        assert!(
+            !plan.risk.needs_acknowledgement(),
+            "reading what a batch would do costs nothing"
+        );
+        assert_eq!(plan.pack, "canvas");
+
+        let batch = catalog
+            .find("canvas.run_batch")
+            .expect("the batch tool exists");
+        assert_eq!(batch.kind, ToolKind::Effect);
+        assert_eq!(batch.risk, ToolRisk::Spend);
+        assert!(
+            batch.risk.needs_acknowledgement(),
+            "a batch spends, so it is acknowledged before it runs"
+        );
+        assert!(!batch.supports_dry_run, "an effect cannot be dry-run");
+        for code in ["CANVAS_BATCH_PLAN_STALE", "CANVAS_BATCH_EMPTY"] {
+            assert!(
+                batch.error_codes.iter().any(|held| held == code),
+                "{code} is declared"
+            );
+        }
+        assert_eq!(
+            batch.input["required"],
+            json!(["canvasId", "planId", "planDigest", "documentRevision"])
+        );
+
+        let cancel = catalog
+            .find("canvas.cancel_batch")
+            .expect("the cancel tool exists");
+        assert_eq!(cancel.kind, ToolKind::Effect);
+        assert_eq!(cancel.risk, ToolRisk::Write);
+        assert!(
+            !cancel.risk.needs_acknowledgement(),
+            "stopping a batch is not a spend of its own"
+        );
+        assert!(cancel
+            .error_codes
+            .iter()
+            .any(|held| held == "CANVAS_BATCH_NOT_FOUND"));
+    }
+
+    #[test]
+    fn nothing_the_server_cannot_do_is_advertised() {
+        let catalog = catalog();
+        for name in ["canvas.extract_frame", "canvas.repaint_segment"] {
+            assert!(
+                catalog.find(name).is_none(),
+                "{name} is not built; the catalog must not offer it"
+            );
+        }
     }
 
     #[test]

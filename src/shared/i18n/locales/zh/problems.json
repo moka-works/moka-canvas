@@ -142,5 +142,18 @@
   "canvasAdoptSlotInvalid": "该结果不在这张卡上，或并未成功",
   "canvasAdoptStale": "该结果由这张卡已经不再具备的输入生成",
   "canvasAdoptDigestUnknown": "无法解析这张卡当前的输入，因此无法证明该结果仍然是最新的",
-  "canvasArchiveNotClaimed": "期间已有其他运行给这张卡盖了戳，本次结果不是它当前展示的内容"
+  "canvasArchiveNotClaimed": "期间已有其他运行给这张卡盖了戳，本次结果不是它当前展示的内容",
+  "nodeRunInProgress": "该卡片正在以不同的输入生成中",
+  "canvasAdoptSourceGone": "该候选来自这张卡已不再持有的图片",
+  "canvasLocalNoAsset": "这张卡没有可供工具处理的图片",
+  "frameOutOfRange": "该时间点超出影片范围",
+  "frameDurationUnknown": "该影片时长未知，无法从中截取帧",
+  "frameExtractionFailed": "渲染器无法截取该帧",
+  "segmentRangeInvalid": "该窗口不在影片范围内",
+  "segmentModelUnsupported": "该模型未声明可重拍影片片段的能力",
+  "segmentDurationMismatch": "重拍片段返回的长度与原窗口不一致",
+  "storyTargetBusy": "该台词正由另一个作业朗读",
+  "canvasBatchPlanStale": "自生成该计划以来画布已发生变化",
+  "canvasBatchEmpty": "该计划中没有可运行的内容",
+  "canvasBatchNotFound": "该批量不是本窗口发起的"
 }

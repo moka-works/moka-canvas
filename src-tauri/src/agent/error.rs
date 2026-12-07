@@ -99,9 +99,18 @@ impl From<crate::generate::ProviderError> for ToolError {
 
 pub fn status_for(code: &str) -> u16 {
     match code {
-        "NOT_FOUND" | "TOOL_NOT_FOUND" | "ASSET_NOT_FOUND" | "CANVAS_NOT_FOUND"
-        | "NODE_NOT_FOUND" | "TIMELINE_NOT_FOUND" | "TRACK_NOT_FOUND" | "CLIP_NOT_FOUND"
-        | "STORY_NOT_FOUND" | "SESSION_NOT_FOUND" | "TASK_NOT_FOUND" => 404,
+        "NOT_FOUND"
+        | "TOOL_NOT_FOUND"
+        | "ASSET_NOT_FOUND"
+        | "CANVAS_NOT_FOUND"
+        | "NODE_NOT_FOUND"
+        | "TIMELINE_NOT_FOUND"
+        | "TRACK_NOT_FOUND"
+        | "CLIP_NOT_FOUND"
+        | "STORY_NOT_FOUND"
+        | "SESSION_NOT_FOUND"
+        | "TASK_NOT_FOUND"
+        | "CANVAS_BATCH_NOT_FOUND" => 404,
         "VALIDATION_FAILED"
         | "DRY_RUN_UNSUPPORTED"
         | "SESSION_TOO_LARGE"
@@ -113,11 +122,13 @@ pub fn status_for(code: &str) -> u16 {
         | "CANVAS_ADOPT_MEDIA_MISMATCH"
         | "CANVAS_ADOPT_INCOMPLETE"
         | "CANVAS_STORY_LINK_INVALID"
+        | "CANVAS_BATCH_EMPTY"
         | "STORY_TARGET_INVALID" => 422,
         "TOOLS_VERSION_MISMATCH"
         | "PROJECT_NOT_OPEN"
         | "REVISION_CONFLICT"
         | "CANVAS_PROJECTION_CONFLICT"
+        | "CANVAS_BATCH_PLAN_STALE"
         | "NODE_RUN_IN_PROGRESS"
         | "AGENT_RISK_UNACKNOWLEDGED"
         | "CHANGE_STALE"
