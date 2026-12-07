@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./fixtures";
+import { designPoints, designX } from "./clip-pointer";
 import {
   createProject,
   forgetHome,
@@ -90,7 +91,8 @@ test("the ruler places the playhead, and the wheel moves the view under it", asy
   const canvas = page.locator(".clip-tl-canvas");
   // A locator click waits for the element to hold still, where a raw mouse
   // click would race the layout the room is still settling into.
-  await canvas.click({ position: { x: 300, y: 10 } });
+  const [fiveX, sevenX] = await designPoints(page, [300, 420]);
+  await canvas.click({ position: { x: fiveX, y: 10 } });
 
   // 300px at 60px/s is five seconds, give or take the frame the pointer lands on.
   await expect.poll(() => readPlayhead(page)).toBeGreaterThan(0);
@@ -100,9 +102,9 @@ test("the ruler places the playhead, and the wheel moves the view under it", asy
 
   // A drag on the ruler carries the playhead along with it.
   const box = (await canvas.boundingBox())!;
-  await canvas.hover({ position: { x: 300, y: 10 } });
+  await canvas.hover({ position: { x: fiveX, y: 10 } });
   await page.mouse.down();
-  await page.mouse.move(box.x + 420, box.y + 10, { steps: 4 });
+  await page.mouse.move(box.x + sevenX, box.y + 10, { steps: 4 });
   await page.mouse.up();
   const dragged = await readPlayhead(page);
   expect(dragged).toBeGreaterThan(6_000);
@@ -125,7 +127,12 @@ test("the ruler places the playhead, and the wheel moves the view under it", asy
     String(dragged),
   );
 
-  // A wheel held under Ctrl is a zoom about the pointer, not a scroll.
+  // A wheel held under Ctrl is a zoom about the pointer, not a scroll: the
+  // scale moves up from wherever the room was, not from a fixed 60px/s (the
+  // strip may already have been zoomed out to bring the far ruler on screen).
+  const beforeZoom = Number(
+    await timeline(page).getAttribute("data-px-per-sec"),
+  );
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -120);
   await page.keyboard.up("Control");
@@ -133,7 +140,7 @@ test("the ruler places the playhead, and the wheel moves the view under it", asy
     .poll(async () =>
       Number(await timeline(page).getAttribute("data-px-per-sec")),
     )
-    .toBeGreaterThan(60);
+    .toBeGreaterThan(beforeZoom);
 
   forgetHome(home);
 });
@@ -146,13 +153,13 @@ test("a click on a blank row places the playhead, not only the ruler", async ({
 
   const canvas = page.locator(".clip-tl-canvas");
   // The text row sits just under the ruler and holds nothing on a new cut.
-  await canvas.click({ position: { x: 300, y: 46 } });
+  await canvas.click({ position: { x: await designX(page, 300), y: 46 } });
   await expect
     .poll(async () => Math.abs((await readPlayhead(page)) - 5_000))
     .toBeLessThanOrEqual(1_000 / 30 + 1);
 
   // A deeper row is the same hand-hold: there is no trip back to the ruler.
-  await canvas.click({ position: { x: 420, y: 150 } });
+  await canvas.click({ position: { x: await designX(page, 420), y: 150 } });
   await expect
     .poll(async () => Math.abs((await readPlayhead(page)) - 7_000))
     .toBeLessThanOrEqual(1_000 / 30 + 1);

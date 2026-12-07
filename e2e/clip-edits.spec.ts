@@ -2,6 +2,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { expect, test, type Page } from "./fixtures";
 import { RULER_H, TRACK_HEIGHT } from "../src/features/clip/timeline/geometry";
+import { designX } from "./clip-pointer";
 import {
   createProject,
   forgetHome,
@@ -32,6 +33,7 @@ const VIDEO_ROW_Y =
   RULER_H + TRACK_HEIGHT.text + TRACK_HEIGHT.audio + TRACK_HEIGHT.video / 2;
 
 /** Where a file was dropped, and where the piece it made begins on screen. */
+// Written at the room's design scale (60px/s), converted where used.
 const DROP_X = 300;
 const MID_CLIP_X = 420;
 
@@ -177,7 +179,10 @@ test("a picture dropped on the video row lands a clip, and undo takes it away", 
   const assetId = await filedId(page, "one.png");
   expect(assetId).not.toBe("");
 
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: VIDEO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: VIDEO_ROW_Y,
+  });
 
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
   await expect.poll(() => selectedClipIds(page)).not.toBe("");
@@ -199,7 +204,10 @@ test("a picture dropped on the audio row is refused, and the room says why", asy
   await importPicture(page);
   const assetId = await filedId(page, "one.png");
 
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: AUDIO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: AUDIO_ROW_Y,
+  });
 
   await expect(page.locator(".toast")).toContainText(
     "A video or an image goes on a video track",
@@ -216,12 +224,17 @@ test("the toolbar's scissors cuts the clip the playhead stands in", async ({
   await newTimeline(page, "Timeline 1");
   await importPicture(page);
   const assetId = await filedId(page, "one.png");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: VIDEO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: VIDEO_ROW_Y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
 
   // The ruler carries the playhead into the middle of the piece.
   const canvas = page.locator(".clip-tl-canvas");
-  await canvas.click({ position: { x: MID_CLIP_X, y: 10 } });
+  await canvas.click({
+    position: { x: await designX(page, MID_CLIP_X), y: 10 },
+  });
   const split = page.getByTestId("clip-split");
   await expect(split).toBeEnabled();
 
@@ -236,7 +249,9 @@ test("the toolbar's scissors cuts the clip the playhead stands in", async ({
   // so every read waits for the draw rather than asking at the instant — and
   // the click that takes the left piece is waited for as a *change* of the
   // selection, since the split had left the right piece chosen already.
-  await canvas.click({ position: { x: 360, y: VIDEO_ROW_Y } });
+  await canvas.click({
+    position: { x: await designX(page, 360), y: VIDEO_ROW_Y },
+  });
   await expect
     .poll(async () => {
       const ids = await selectedIds(page);
@@ -247,14 +262,14 @@ test("the toolbar's scissors cuts the clip the playhead stands in", async ({
 
   await canvas.click({
     modifiers: ["Shift"],
-    position: { x: 480, y: VIDEO_ROW_Y },
+    position: { x: await designX(page, 480), y: VIDEO_ROW_Y },
   });
   await expect.poll(async () => (await selectedIds(page)).length).toBe(2);
   expect(await selectedIds(page)).toContain(leftId);
 
   await canvas.click({
     modifiers: [TOGGLE_MODIFIER],
-    position: { x: 480, y: VIDEO_ROW_Y },
+    position: { x: await designX(page, 480), y: VIDEO_ROW_Y },
   });
   await expect.poll(() => selectedIds(page)).toEqual([leftId]);
 
@@ -271,11 +286,16 @@ test("a click on a clip chooses it, and Delete takes it off the cut", async ({
   await newTimeline(page, "Timeline 1");
   await importPicture(page);
   const assetId = await filedId(page, "one.png");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: VIDEO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: VIDEO_ROW_Y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
 
   const canvas = page.locator(".clip-tl-canvas");
-  await canvas.click({ position: { x: DROP_X + 10, y: VIDEO_ROW_Y } });
+  await canvas.click({
+    position: { x: await designX(page, DROP_X + 10), y: VIDEO_ROW_Y },
+  });
   await expect.poll(() => selectedClipIds(page)).not.toBe("");
 
   await page.keyboard.press("Delete");
@@ -294,11 +314,16 @@ test("Ctrl+D lays the chosen clip down again on its own tail", async ({
   await newTimeline(page, "Timeline 1");
   await importPicture(page);
   const assetId = await filedId(page, "one.png");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: VIDEO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: VIDEO_ROW_Y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
 
   const canvas = page.locator(".clip-tl-canvas");
-  await canvas.click({ position: { x: DROP_X + 10, y: VIDEO_ROW_Y } });
+  await canvas.click({
+    position: { x: await designX(page, DROP_X + 10), y: VIDEO_ROW_Y },
+  });
   await page.keyboard.press("Control+d");
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
 
@@ -333,7 +358,10 @@ test("the edits reach the document on disk, and the badge says Saved", async ({
   await newTimeline(page, "Timeline 1");
   await importPicture(page);
   const assetId = await filedId(page, "one.png");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: VIDEO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: VIDEO_ROW_Y,
+  });
 
   // The command rides the same pipeline everything else does, so it is on the
   // server's copy by the time the badge settles.

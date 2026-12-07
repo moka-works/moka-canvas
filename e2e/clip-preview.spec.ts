@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./fixtures";
 import { RULER_H, TRACK_HEIGHT } from "../src/features/clip/timeline/geometry";
+import { designPoints, designX } from "./clip-pointer";
 import {
   createProject,
   forgetHome,
@@ -34,7 +35,8 @@ const ASSET_DRAG_MIME = "application/x-moka-asset";
 const VIDEO_ROW_Y =
   RULER_H + TRACK_HEIGHT.text + TRACK_HEIGHT.audio + TRACK_HEIGHT.video / 2;
 
-/** Where the shelf asset is dropped: five seconds into the cut at the default scale. */
+// Written at the room's design scale (60px/s), converted where used.
+/** Where the shelf asset is dropped: five seconds into the cut. */
 const DROP_X = 300;
 /** Inside the piece it made (60px a second, four seconds long). */
 const INSIDE_X = 420;
@@ -130,7 +132,10 @@ async function pictureOnTheCut(page: Page): Promise<void> {
   });
   const assetId = await filedId(page, "red.png");
   expect(assetId).not.toBe("");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: VIDEO_ROW_Y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: VIDEO_ROW_Y,
+  });
   await expect(page.locator(".clip-timeline")).toHaveAttribute(
     "data-clip-count",
     "1",
@@ -192,7 +197,7 @@ test("the picture under the playhead shows, and the frame outside it is the back
 
   // Five seconds of cut, four seconds of piece: a moment inside it shows the
   // picture, and a moment before it shows the timeline's own black.
-  await seek(page, INSIDE_X);
+  await seek(page, await designX(page, INSIDE_X));
   const preview = page.locator(".clip-preview");
   await expect(preview).toHaveAttribute("data-frame-ms", "7000");
   await expect(preview).toHaveAttribute("data-engine", "image");
@@ -202,7 +207,7 @@ test("the picture under the playhead shows, and the frame outside it is the back
     )
     .toBe(true);
 
-  await seek(page, BEFORE_X);
+  await seek(page, await designX(page, BEFORE_X));
   await expect(preview).toHaveAttribute("data-frame-ms", "1000");
   await expect
     .poll(async () =>
@@ -225,15 +230,16 @@ test("the timecode reads the playhead, on the frame's own clock", async ({
   const timecode = page.getByTestId("preview-timecode");
   await expect(timecode).toHaveText("00:00:00:00");
 
-  await seek(page, INSIDE_X);
+  const [insideX, afterX] = await designPoints(page, [INSIDE_X, 480]);
+  await seek(page, insideX);
   await expect(timecode).toHaveText("00:00:07:00");
 
   // A drag along the ruler carries the timecode with it, frame by frame.
   const canvas = page.locator(".clip-tl-canvas");
   const box = (await canvas.boundingBox())!;
-  await canvas.hover({ position: { x: INSIDE_X, y: 10 } });
+  await canvas.hover({ position: { x: insideX, y: 10 } });
   await page.mouse.down();
-  await page.mouse.move(box.x + 480, box.y + 10, { steps: 4 });
+  await page.mouse.move(box.x + afterX, box.y + 10, { steps: 4 });
   await page.mouse.up();
   await expect(timecode).toHaveText("00:00:08:00");
 

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./fixtures";
+import { designPoints, designX } from "./clip-pointer";
 import {
   createProject,
   forgetHome,
@@ -34,14 +35,16 @@ const BLUE_PNG = Buffer.from(
 const ASSET_DRAG_MIME = "application/x-moka-asset";
 
 /**
- * Pixel positions the gestures are measured in.
+ * Positions the gestures are measured in, at the room's design scale.
  *
- * The scale is the room's default 60px/s and the canvas is only as wide as
- * the window leaves it, so the cut is placed early: the first picture dropped
- * at 120 starts at 2,000 and ends at 6,000 (the 360th pixel), the second
- * dropped at 420 starts at 7,000, and the third — once the first seam has
- * pulled the second block back — lands at 9,500 (the 570th pixel). A press in
- * the middle of the second block is clear of its own edges' six pixels.
+ * The scale is 60px/s and the canvas is only as wide as the window leaves it,
+ * so the cut is placed early: the first picture dropped at 120 starts at
+ * 2,000 and ends at 6,000 (the 360th pixel), the second dropped at 420 starts
+ * at 7,000, and the third — once the first seam has pulled the second block
+ * back — lands at 9,500 (the 570th pixel). A press in the middle of the
+ * second block is clear of its own edges' six pixels. Every position is run
+ * through `designX` before it becomes a pointer coordinate; a moment past a
+ * narrow canvas is brought into view by zooming out first.
  */
 const PX_PER_SEC = 60;
 const DROP_X = 120;
@@ -248,21 +251,28 @@ async function twoButted(page: Page) {
   const first = await filedId(page, "one.png");
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
-  await dropAssetOnTimeline(page, first, { x: DROP_X, y: video.y - box.y });
+  await dropAssetOnTimeline(page, first, {
+    x: await designX(page, DROP_X),
+    y: video.y - box.y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
 
   await importPicture(page, "two.png");
   const second = await filedId(page, "two.png");
   await dropAssetOnTimeline(page, second, {
-    x: SECOND_DROP_X,
+    x: await designX(page, SECOND_DROP_X),
     y: video.y - box.y,
   });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
   const shiftPx = (SNAP_SHIFT_MS / 1_000) * PX_PER_SEC;
+  const [snapFrom, snapTo] = await designPoints(page, [
+    SECOND_BODY_X,
+    SECOND_BODY_X - shiftPx,
+  ]);
   await drag(
     page,
-    { x: box.x + SECOND_BODY_X, y: video.y },
-    { x: box.x + SECOND_BODY_X - shiftPx, y: video.y },
+    { x: box.x + snapFrom, y: video.y },
+    { x: box.x + snapTo, y: video.y },
   );
   await expect.poll(async () => (await pair(page)).b.startMs).toBe(6_000);
 }
@@ -274,7 +284,7 @@ async function thirdButted(page: Page) {
   await importPicture(page, "three.png");
   const third = await filedId(page, "three.png");
   await dropAssetOnTimeline(page, third, {
-    x: THIRD_DROP_X,
+    x: await designX(page, THIRD_DROP_X),
     y: video.y - box.y,
   });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "3");
@@ -287,9 +297,10 @@ async function thirdButted(page: Page) {
 }
 
 /** Clicks a seam or a badge with the real mouse. */
-async function clickAt(page: Page, x: number) {
+async function clickAt(page: Page, designXValue: number) {
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
+  const x = await designX(page, designXValue);
   await page.mouse.move(box.x + x, video.y);
   await page.mouse.click(box.x + x, video.y);
 }
@@ -459,10 +470,11 @@ test("dragging the badge reshapes the window with the pointer", async ({
   // 120px at 60px/s wants two seconds; the document's own ceiling is 2,000.
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
+  const [seamX, widerX] = await designPoints(page, [SEAM_X, SEAM_X + 120]);
   await drag(
     page,
-    { x: box.x + SEAM_X, y: video.y },
-    { x: box.x + SEAM_X + 120, y: video.y },
+    { x: box.x + seamX, y: video.y },
+    { x: box.x + widerX, y: video.y },
   );
   await expect.poll(async () => (await seams(page))[0]?.windowMs).toBe(2_000);
   const after = await pair(page);
@@ -481,10 +493,16 @@ test("the frame inside a crossfade is the two pictures mixed", async ({
   // One pixel of pure red, one of pure blue, butted at 9,000ms exactly.
   await importPicture(page, "red.png", RED_PNG);
   const red = await filedId(page, "red.png");
-  await dropAssetOnTimeline(page, red, { x: DROP_X, y: video.y - box.y });
+  await dropAssetOnTimeline(page, red, {
+    x: await designX(page, DROP_X),
+    y: video.y - box.y,
+  });
   await importPicture(page, "blue.png", BLUE_PNG);
   const blue = await filedId(page, "blue.png");
-  await dropAssetOnTimeline(page, blue, { x: SEAM_X, y: video.y - box.y });
+  await dropAssetOnTimeline(page, blue, {
+    x: await designX(page, SEAM_X),
+    y: video.y - box.y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
   const butted = await pair(page);
   expect(butted.b.startMs).toBe(butted.a.startMs + butted.a.durationMs);
@@ -494,7 +512,7 @@ test("the frame inside a crossfade is the two pictures mixed", async ({
 
   // Halfway into the window: p = 0.5, so the frame is the two half and half.
   await page.locator(".clip-tl-canvas").click({
-    position: { x: (5_750 / 1_000) * PX_PER_SEC, y: 10 },
+    position: { x: await designX(page, (5_750 / 1_000) * PX_PER_SEC), y: 10 },
   });
   const preview = page.locator(".clip-preview");
   await expect(preview).toHaveAttribute("data-frame-ms", "5750");

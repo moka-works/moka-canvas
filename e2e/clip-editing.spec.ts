@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "./fixtures";
+import { designPoints, designX } from "./clip-pointer";
 import {
   createProject,
   forgetHome,
@@ -21,12 +22,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ASSET_DRAG_MIME = "application/x-moka-asset";
 
 /**
- * Pixel positions the gestures are measured in.
+ * Positions the gestures are measured in, at the room's design scale.
  *
- * The scale is the room's default 60px/s, so a hundred pixels is five
- * seconds of cut and the arithmetic in the assertions reads straight off
- * them: a picture dropped at 300 starts at 5,000ms and is four seconds long,
- * and one dropped at 600 starts at 10,000ms — two seconds past its tail.
+ * The scale is 60px/s, so a hundred pixels is five seconds of cut and the
+ * arithmetic in the assertions reads straight off them: a picture dropped at
+ * 300 starts at 5,000ms and is four seconds long, and one dropped at 600
+ * starts at 10,000ms — two seconds past its tail. The room draws at whatever
+ * scale and scroll it has, so every position is run through `designX` before
+ * it becomes a pointer coordinate; a moment past a narrow canvas is brought
+ * into view by zooming out first.
  */
 const PX_PER_SEC = 60;
 const DROP_X = 300;
@@ -204,7 +208,7 @@ async function dropOne(page: Page, name: string, canvasX: number) {
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
   await dropAssetOnTimeline(page, assetId, {
-    x: canvasX,
+    x: await designX(page, canvasX),
     y: video.y - box.y,
   });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
@@ -223,10 +227,12 @@ test("a block dragged along its row moves by the pointer's own distance", async 
   // 120px at 60px/s is two seconds; the magnet has nothing to catch on, so
   // the block lands on the frame the pointer's distance names. A pointer
   // coordinate rounds to a device pixel, hence the frame's own tolerance.
+  const toX = await designX(page, CLIP_BODY_X + 120);
+  const fromX = await designX(page, CLIP_BODY_X);
   await drag(
     page,
-    { x: box.x + CLIP_BODY_X, y: video.y },
-    { x: box.x + CLIP_BODY_X + 120, y: video.y },
+    { x: box.x + fromX, y: video.y },
+    { x: box.x + toX, y: video.y },
   );
   await expect
     .poll(async () => atStart(await spans(page), 7_000))
@@ -252,10 +258,11 @@ test("the right edge pulled left shortens the block", async ({ page }) => {
   // The margin inside the tail: a press exactly on the edge reads as the
   // empty space past it, so the grab is a few pixels in from it. 120px at
   // 60px/s takes two of the four seconds away, within a frame.
+  const [edgeX, shorterX] = await designPoints(page, [endX, endX - 120]);
   await drag(
     page,
-    { x: box.x + endX - 4, y: video.y },
-    { x: box.x + endX - 4 - 120, y: video.y },
+    { x: box.x + edgeX - 4, y: video.y },
+    { x: box.x + shorterX - 4, y: video.y },
   );
   await expect
     .poll(async () => {
@@ -372,25 +379,37 @@ test("a sound block is trimmed to a piece of its own file", async ({
   expect(assetId).not.toBe("");
   const box = await canvasBox(page);
   const audio = await rowCenter(page, "Audio 1");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: audio.y - box.y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: audio.y - box.y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
 
   // Dropped whole: the block reads its file from head to tail.
   await expectWindow(page, { inPointMs: 0, outPointMs: 5_000 });
   const dropped = (await clipWindow(page))!;
   expect(dropped.startMs).toBe(5_000);
-  const tailX = (window: ClipWindow) =>
-    box.x + ((window.startMs + window.durationMs) / 1_000) * PX_PER_SEC - 4;
-  const headX = (window: ClipWindow) =>
-    box.x + (window.startMs / 1_000) * PX_PER_SEC + 4;
+  // Both edges are written at the design scale; a shift is another place on
+  // that scale, converted together with the edge so the drag's two ends
+  // always come from one view.
+  const tailDesign = (window: ClipWindow) =>
+    ((window.startMs + window.durationMs) / 1_000) * PX_PER_SEC;
+  const headDesign = (window: ClipWindow) =>
+    (window.startMs / 1_000) * PX_PER_SEC;
 
   // The tail pulled left leaves the block reading less of the file: the
   // block shrinks and the window's far end moves in with it.
-  await drag(
-    page,
-    { x: tailX(dropped), y: audio.y },
-    { x: tailX(dropped) - 120, y: audio.y },
-  );
+  {
+    const [from, to] = await designPoints(page, [
+      tailDesign(dropped),
+      tailDesign(dropped) - 120,
+    ]);
+    await drag(
+      page,
+      { x: box.x + from - 4, y: audio.y },
+      { x: box.x + to - 4, y: audio.y },
+    );
+  }
   await expectWindow(page, {
     startMs: 5_000,
     inPointMs: 0,
@@ -400,21 +419,33 @@ test("a sound block is trimmed to a piece of its own file", async ({
   // The same edge pulled right stops at the file's own end, whatever the
   // pointer asks for.
   const shortened = (await clipWindow(page))!;
-  await drag(
-    page,
-    { x: tailX(shortened), y: audio.y },
-    { x: tailX(shortened) + 240, y: audio.y },
-  );
+  {
+    const [from, to] = await designPoints(page, [
+      tailDesign(shortened),
+      tailDesign(shortened) + 240,
+    ]);
+    await drag(
+      page,
+      { x: box.x + from - 4, y: audio.y },
+      { x: box.x + to - 4, y: audio.y },
+    );
+  }
   await expectWindow(page, { outPointMs: 5_000, durationMs: 5_000 });
 
   // The head pulled right skips into the file: the block starts later on
   // the cut and reads from further in...
   const whole = (await clipWindow(page))!;
-  await drag(
-    page,
-    { x: headX(whole), y: audio.y },
-    { x: headX(whole) + 60, y: audio.y },
-  );
+  {
+    const [from, to] = await designPoints(page, [
+      headDesign(whole),
+      headDesign(whole) + 60,
+    ]);
+    await drag(
+      page,
+      { x: box.x + from + 4, y: audio.y },
+      { x: box.x + to + 4, y: audio.y },
+    );
+  }
   await expectWindow(page, {
     startMs: 6_000,
     durationMs: 4_000,
@@ -424,11 +455,17 @@ test("a sound block is trimmed to a piece of its own file", async ({
 
   // ...and pulled left it stops where the file's own head is.
   const skipped = (await clipWindow(page))!;
-  await drag(
-    page,
-    { x: headX(skipped), y: audio.y },
-    { x: headX(skipped) - 120, y: audio.y },
-  );
+  {
+    const [from, to] = await designPoints(page, [
+      headDesign(skipped),
+      headDesign(skipped) - 120,
+    ]);
+    await drag(
+      page,
+      { x: box.x + from + 4, y: audio.y },
+      { x: box.x + to + 4, y: audio.y },
+    );
+  }
   await expectWindow(page, { startMs: 5_000, inPointMs: 0 });
 
   forgetHome(home);
@@ -456,10 +493,11 @@ test("a block is dragged onto another row of the same kind", async ({
   const box = await canvasBox(page);
   const first = await rowCenter(page, "Video 1");
   const second = await rowCenter(page, "Video 2");
+  const bodyX = await designX(page, CLIP_BODY_X);
   await drag(
     page,
-    { x: box.x + CLIP_BODY_X, y: first.y },
-    { x: box.x + CLIP_BODY_X, y: second.y },
+    { x: box.x + bodyX, y: first.y },
+    { x: box.x + bodyX, y: second.y },
   );
   await expect.poll(async () => (await spans(page))[0]?.trackId).toBe(secondId);
 
@@ -480,7 +518,7 @@ test("the magnet catches a head on the block ahead, and its absence does not", a
   await importPicture(page, "two.png");
   const second = await filedId(page, "two.png");
   await dropAssetOnTimeline(page, second, {
-    x: SECOND_DROP_X,
+    x: await designX(page, SECOND_DROP_X),
     y: video.y - box.y,
   });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
@@ -491,10 +529,14 @@ test("the magnet catches a head on the block ahead, and its absence does not", a
   // The drag leaves the second head 50ms past the first tail — inside the
   // eight pixels the magnet reaches — so the release lands exactly on it.
   const shiftPx = (SNAP_SHIFT_MS / 1_000) * PX_PER_SEC;
+  const [snapFrom, snapTo] = await designPoints(page, [
+    SECOND_BODY_X,
+    SECOND_BODY_X - shiftPx,
+  ]);
   await drag(
     page,
-    { x: box.x + SECOND_BODY_X, y: video.y },
-    { x: box.x + SECOND_BODY_X - shiftPx, y: video.y },
+    { x: box.x + snapFrom, y: video.y },
+    { x: box.x + snapTo, y: video.y },
   );
   await expect
     .poll(async () =>
@@ -511,8 +553,8 @@ test("the magnet catches a head on the block ahead, and its absence does not", a
   );
   await drag(
     page,
-    { x: box.x + SECOND_BODY_X - shiftPx, y: video.y },
-    { x: box.x + SECOND_BODY_X, y: video.y },
+    { x: box.x + snapTo, y: video.y },
+    { x: box.x + snapFrom, y: video.y },
   );
   await expect
     .poll(async () =>
@@ -600,7 +642,11 @@ test("a file dragged over the rows wears the block it would land as", async ({
   const at = (canvasX: number) => ({ x: canvasX, y: video.y - box.y });
 
   // The pointer's own frame, and the picture's own four seconds.
-  const drawn = await hoverAssetOnTimeline(page, assetId, at(DROP_X));
+  const drawn = await hoverAssetOnTimeline(
+    page,
+    assetId,
+    at(await designX(page, DROP_X)),
+  );
   const [trackId, startMs, durationMs] = drawn.split(":");
   expect(trackId).not.toBe("");
   expect(Math.abs(Number(startMs) - 5_000)).toBeLessThanOrEqual(50);
@@ -608,11 +654,12 @@ test("a file dragged over the rows wears the block it would land as", async ({
 
   // The ghost follows the pointer, and the release lands the very block it
   // wore — not a block a frame away from it.
-  const moved = await hoverAssetOnTimeline(page, assetId, at(SECOND_DROP_X));
+  const secondX = await designX(page, SECOND_DROP_X);
+  const moved = await hoverAssetOnTimeline(page, assetId, at(secondX));
   expect(Math.abs(Number(moved.split(":")[1]) - 10_000)).toBeLessThanOrEqual(
     50,
   );
-  await dropAssetOnTimeline(page, assetId, at(SECOND_DROP_X));
+  await dropAssetOnTimeline(page, assetId, at(secondX));
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
   const landed = (await spans(page))[0];
   expect(`${landed.trackId}:${landed.startMs}:${landed.durationMs}`).toBe(
@@ -634,17 +681,18 @@ test("a marquee catches the blocks it covers, and Delete clears them", async ({
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
   await dropAssetOnTimeline(page, second, {
-    x: SECOND_DROP_X,
+    x: await designX(page, SECOND_DROP_X),
     y: video.y - box.y,
   });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
 
   // From the empty space ahead of the first block, across both of them,
   // staying inside the screenful the canvas holds.
+  const [fromX, toX] = await designPoints(page, [200, 660]);
   await drag(
     page,
-    { x: box.x + 200, y: video.y },
-    { x: box.x + 660, y: video.y },
+    { x: box.x + fromX, y: video.y },
+    { x: box.x + toX, y: video.y },
   );
   await expect
     .poll(
@@ -677,10 +725,14 @@ test("a locked row refuses the drag until it is unlocked", async ({ page }) => {
   await lock.click();
   await expect(lock).toHaveAttribute("aria-pressed", "true");
 
+  const [lockFrom, lockTo] = await designPoints(page, [
+    CLIP_BODY_X,
+    CLIP_BODY_X + 120,
+  ]);
   await drag(
     page,
-    { x: box.x + CLIP_BODY_X, y: video.y },
-    { x: box.x + CLIP_BODY_X + 120, y: video.y },
+    { x: box.x + lockFrom, y: video.y },
+    { x: box.x + lockTo, y: video.y },
   );
   await expect(page.locator(".toast").first()).toContainText(
     "That track is locked",
@@ -691,8 +743,8 @@ test("a locked row refuses the drag until it is unlocked", async ({ page }) => {
   await expect(lock).toHaveAttribute("aria-pressed", "false");
   await drag(
     page,
-    { x: box.x + CLIP_BODY_X, y: video.y },
-    { x: box.x + CLIP_BODY_X + 120, y: video.y },
+    { x: box.x + lockFrom, y: video.y },
+    { x: box.x + lockTo, y: video.y },
   );
   await expect
     .poll(async () => ((await spans(page))[0]?.startMs ?? 0) > 6_500)
@@ -710,7 +762,9 @@ test("the right-click menus duplicate a block and grow the stack", async ({
 
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
-  await page.mouse.click(box.x + CLIP_BODY_X, video.y, { button: "right" });
+  await page.mouse.click(box.x + (await designX(page, CLIP_BODY_X)), video.y, {
+    button: "right",
+  });
   const clipMenu = page.getByRole("menu", { name: "Timeline menu" });
   await expect(clipMenu).toBeVisible();
   await clipMenu
@@ -769,7 +823,7 @@ test("a drop inserts by default, and the toolbar can overwrite instead", async (
   expect(assetId).not.toBe("");
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
-  const at = { x: DROP_X, y: video.y - box.y };
+  const at = { x: await designX(page, DROP_X), y: video.y - box.y };
 
   await dropAssetOnTimeline(page, assetId, at);
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
@@ -812,17 +866,22 @@ test("copy and paste put a second block at the playhead", async ({ page }) => {
   expect(assetId).not.toBe("");
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
-  await dropAssetOnTimeline(page, assetId, { x: DROP_X, y: video.y - box.y });
+  await dropAssetOnTimeline(page, assetId, {
+    x: await designX(page, DROP_X),
+    y: video.y - box.y,
+  });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "1");
 
-  await page
-    .locator(".clip-tl-canvas")
-    .click({ position: { x: CLIP_BODY_X, y: video.y - box.y } });
+  await page.locator(".clip-tl-canvas").click({
+    position: { x: await designX(page, CLIP_BODY_X), y: video.y - box.y },
+  });
   await page.keyboard.press("Control+c");
 
   // The ruler click places the playhead ten seconds along, where the paste
   // lands the copy.
-  await page.locator(".clip-tl-canvas").click({ position: { x: 600, y: 10 } });
+  await page.locator(".clip-tl-canvas").click({
+    position: { x: await designX(page, 600), y: 10 },
+  });
   await page.keyboard.press("Control+v");
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
   const starts = (await spans(page)).map((span) => span.startMs);
@@ -837,14 +896,18 @@ test("M names a moment, and I and O mark the working range", async ({
   const home = await clipRoom(page, "Editing Markers");
   await newTimeline(page, "Timeline 1");
 
-  await page.locator(".clip-tl-canvas").click({ position: { x: 300, y: 10 } });
+  await page.locator(".clip-tl-canvas").click({
+    position: { x: await designX(page, 300), y: 10 },
+  });
   await page.keyboard.press("m");
   await expect
     .poll(() => timeline(page).getAttribute("data-markers"))
     .toContain("@5000:Marker 1:white");
 
   await page.keyboard.press("i");
-  await page.locator(".clip-tl-canvas").click({ position: { x: 600, y: 10 } });
+  await page.locator(".clip-tl-canvas").click({
+    position: { x: await designX(page, 600), y: 10 },
+  });
   await page.keyboard.press("o");
   await expect
     .poll(() => timeline(page).getAttribute("data-range"))
@@ -938,8 +1001,11 @@ test("a fade dot dragged from a clip's head sets its fade in", async ({
   const box = await canvasBox(page);
   const video = await rowCenter(page, "Video 1");
   const at = (x: number) => ({ x, y: video.y - box.y });
-  await dropAssetOnTimeline(page, assetId, at(DROP_X));
-  await page.locator(".clip-tl-canvas").click({ position: at(CLIP_BODY_X) });
+  const [headX, afterX] = await designPoints(page, [DROP_X, DROP_X + 60]);
+  await dropAssetOnTimeline(page, assetId, at(headX));
+  await page.locator(".clip-tl-canvas").click({
+    position: at(await designX(page, CLIP_BODY_X)),
+  });
 
   // The fade dot sits on the clip's head; a drag of a second to the right
   // makes a one-second fade in, and the release is when it is written.
@@ -948,9 +1014,9 @@ test("a fade dot dragged from a clip's head sets its fade in", async ({
     .boundingBox();
   if (!videoHeader) throw new Error("the video header is not there");
   const y = videoHeader.y - box.y + 7;
-  await page.mouse.move(box.x + DROP_X, box.y + y);
+  await page.mouse.move(box.x + headX, box.y + y);
   await page.mouse.down();
-  await page.mouse.move(box.x + DROP_X + 60, box.y + y, { steps: 6 });
+  await page.mouse.move(box.x + afterX, box.y + y, { steps: 6 });
   await page.mouse.up();
   await expect
     .poll(() => timeline(page).getAttribute("data-fades"))
@@ -980,16 +1046,18 @@ test("the right-click menu inserts a video into the nearest gap", async ({
   // Two blocks five and ten seconds in: the gap between them is where the
   // menu's insertion has to land.
   await dropAssetOnTimeline(page, assetId, {
-    x: DROP_X,
+    x: await designX(page, DROP_X),
     y: video.y - box.y,
   });
   await dropAssetOnTimeline(page, assetId, {
-    x: SECOND_DROP_X,
+    x: await designX(page, SECOND_DROP_X),
     y: video.y - box.y,
   });
   await expect(timeline(page)).toHaveAttribute("data-clip-count", "2");
 
-  await page.mouse.click(box.x + 540, video.y, { button: "right" });
+  await page.mouse.click(box.x + (await designX(page, 540)), video.y, {
+    button: "right",
+  });
   const menu = page.getByRole("menu", { name: "Timeline menu" });
   await menu
     .getByRole("menuitem", { name: "Insert video here", exact: true })
@@ -1075,7 +1143,11 @@ test("a folded row is a thin strip that cannot be edited until it opens", async 
   const box = await canvasBox(page);
   const strip = await row.boundingBox();
   if (!strip) throw new Error("the folded row is not there");
-  await page.mouse.click(box.x + CLIP_BODY_X, strip.y + strip.height / 2);
+  const [foldFrom, foldTo] = await designPoints(page, [
+    CLIP_BODY_X,
+    CLIP_BODY_X + 120,
+  ]);
+  await page.mouse.click(box.x + foldFrom, strip.y + strip.height / 2);
   await expect(timeline(page)).toHaveAttribute(
     "data-selected-track-id",
     trackId!,
@@ -1084,8 +1156,8 @@ test("a folded row is a thin strip that cannot be edited until it opens", async 
 
   await drag(
     page,
-    { x: box.x + CLIP_BODY_X, y: strip.y + strip.height / 2 },
-    { x: box.x + CLIP_BODY_X + 120, y: strip.y + strip.height / 2 },
+    { x: box.x + foldFrom, y: strip.y + strip.height / 2 },
+    { x: box.x + foldTo, y: strip.y + strip.height / 2 },
   );
   const held = await spans(page);
   expect(held).toHaveLength(1);
@@ -1096,7 +1168,7 @@ test("a folded row is a thin strip that cannot be edited until it opens", async 
   const opened = await row.boundingBox();
   expect(opened?.height ?? 0).toBeGreaterThan(36);
   const video = await rowCenter(page, "Video 1");
-  await page.mouse.click(box.x + CLIP_BODY_X, video.y);
+  await page.mouse.click(box.x + (await designX(page, CLIP_BODY_X)), video.y);
   await expect(timeline(page)).toHaveAttribute(
     "data-selected-clip-ids",
     held[0].id,
