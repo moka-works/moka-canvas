@@ -1,4 +1,6 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "./fixtures";
@@ -30,7 +32,10 @@ interface Served {
         target: { nodeId: string; portId: string };
       }[];
     }[];
-    resources: Record<string, { id: string; provenance?: unknown }[]>;
+    resources: Record<
+      string,
+      { id: string; path: string; provenance?: unknown }[]
+    >;
   };
 }
 
@@ -215,4 +220,83 @@ test("without a renderer the capture says so in the server's own words", async (
   expect((await served()).moka.canvas[0].nodes).toHaveLength(
     before.moka.canvas[0].nodes.length,
   );
+});
+
+/**
+ * The frame the app files is the frame the renderer itself takes at that
+ * moment, compared pixel for pixel rather than by eye.
+ *
+ * The app and this test ask the same ffmpeg for the same moment in the same
+ * file; a picture that merely looked like a frame would still differ in the
+ * pixels, and the difference is what this measures.
+ */
+test("a captured frame is the frame the renderer takes at that moment", async ({
+  page,
+}) => {
+  test.skip(!HAS_RENDERER, "this run has no renderer for the server to reach");
+  const home = projectHome("canvas-frames-content");
+  await forgetProjects();
+  await page.goto("/");
+  await createProject(page, join(home, "project"), "Frame Content");
+
+  await showAssets(page);
+  await page.getByLabel("Import files", { exact: true }).setInputFiles({
+    name: "clip.mp4",
+    mimeType: "video/mp4",
+    buffer: readFileSync(join(HERE, "fixtures", "clip.mp4")),
+  });
+  await page.getByTestId("asset-kind-video").click();
+  await page.getByTestId("shelf-add-to-canvas").click();
+  await expect
+    .poll(async () => (await served()).moka.canvas[0].nodes.length, {
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(0);
+
+  const film = (await served()).moka.resources.videos[0];
+  const captured = await fetch(
+    `${APP}/api/v1/projects/current/assets/${film.id}/capture`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ at: { ms: 500 } }),
+    },
+  );
+  expect(captured.status, await captured.clone().text()).toBe(201);
+  const filed = (await captured.json()) as { entry: { path: string } };
+
+  // The same moment, taken by this test rather than by the app.
+  const reference = join(tmpdir(), `frame-reference-${Date.now()}.png`);
+  execFileSync("ffmpeg", [
+    "-y",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-ss",
+    "0.5",
+    "-i",
+    join(home, "project", film.path),
+    "-frames:v",
+    "1",
+    reference,
+  ]);
+
+  const comparison = spawnSync("ffmpeg", [
+    "-hide_banner",
+    "-i",
+    join(home, "project", filed.entry.path),
+    "-i",
+    reference,
+    "-lavfi",
+    "psnr",
+    "-f",
+    "null",
+    "-",
+  ]);
+  const said = `${comparison.stderr?.toString() ?? ""}`;
+  const average = /average:([\d.]+|inf)/.exec(said)?.[1];
+  expect(average, said.slice(-400)).toBeTruthy();
+  if (average !== "inf") {
+    expect(Number(average), said.slice(-400)).toBeGreaterThan(38);
+  }
 });

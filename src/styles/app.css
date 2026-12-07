@@ -1947,6 +1947,12 @@ button.room-choice:hover .room-choice-arrow,
   padding: 6px 12px;
   position: relative;
   z-index: 12;
+  /* The row above the canvas may say a great deal — stages, batch, dubbing
+     rows, the assembly entry — and a bar that grew to the whole window would
+     leave the canvas no height at all. It scrolls inside its own limit
+     instead, so the canvas is always there to be worked on. */
+  max-height: 34vh;
+  overflow-y: auto;
 }
 
 .production-stage-row,
@@ -2056,7 +2062,9 @@ button.room-choice:hover .room-choice-arrow,
   display: grid;
   gap: 8px;
   margin-top: 5px;
-  max-height: 45vh;
+  /* With the bar above it, the two together stay well inside a window: the
+     canvas is what the editor is for. */
+  max-height: 26vh;
   overflow: auto;
   padding: 10px;
 }
