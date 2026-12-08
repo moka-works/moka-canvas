@@ -53,6 +53,7 @@ import {
   haloLeaves,
   portAnchorWorld,
   previewNodeBounds,
+  repaintNodeView,
   sameRun,
   setPortHighlight,
   updateNodeView,
@@ -174,6 +175,16 @@ interface EdgeRecord {
 }
 
 type Corner = "nw" | "ne" | "sw" | "se";
+
+/**
+ * How many cards may be selected and still be given resize handles.
+ *
+ * A handle resizes the one card it sits on, so a handle on each of several
+ * hundred selected cards is a thing nobody can aim at and a thing the scene
+ * has to lay out and draw: eight leaves per card. Past this many, the cards
+ * are marked by their frames alone.
+ */
+const HANDLE_SELECTION_MAX = 8;
 
 type Gesture =
   | { kind: "idle" }
@@ -469,7 +480,11 @@ export class LeaferEditorController {
       } else if (
         view.node !== node ||
         view.media.signature !== signature ||
-        view.hideMask !== hideMask ||
+        view.hideMask !== hideMask
+      ) {
+        updateNodeView(view, node, visual, media, hideMask);
+        this.stats.nodeUpdates += 1;
+      } else if (
         view.visual.selected !== visual.selected ||
         view.visual.hovered !== visual.hovered ||
         view.visual.lowDetail !== visual.lowDetail ||
@@ -478,7 +493,7 @@ export class LeaferEditorController {
         !sameStory(view.visual.story, visual.story) ||
         !sameFreshness(view.visual.freshness, visual.freshness)
       ) {
-        updateNodeView(view, node, visual, media, hideMask);
+        repaintNodeView(view, visual);
         this.stats.nodeUpdates += 1;
       }
       view.visual = visual;
@@ -1827,6 +1842,7 @@ export class LeaferEditorController {
     const strokeWidth = 2 / zoom;
     const handleHit = HANDLE_HIT_PX / zoom;
     const handleVisual = HANDLE_VISUAL_PX / zoom;
+    const withHandles = selected.length <= HANDLE_SELECTION_MAX;
     for (const { node, x, y } of selected) {
       this.selectionLayer.add(
         new Rect({
@@ -1842,12 +1858,18 @@ export class LeaferEditorController {
           hittable: false,
         }),
       );
-      const corners: { corner: Corner; cx: number; cy: number }[] = [
-        { corner: "nw", cx: x, cy: y },
-        { corner: "ne", cx: x + node.bounds.width, cy: y },
-        { corner: "sw", cx: x, cy: y + node.bounds.height },
-        { corner: "se", cx: x + node.bounds.width, cy: y + node.bounds.height },
-      ];
+      const corners: { corner: Corner; cx: number; cy: number }[] = withHandles
+        ? [
+            { corner: "nw", cx: x, cy: y },
+            { corner: "ne", cx: x + node.bounds.width, cy: y },
+            { corner: "sw", cx: x, cy: y + node.bounds.height },
+            {
+              corner: "se",
+              cx: x + node.bounds.width,
+              cy: y + node.bounds.height,
+            },
+          ]
+        : [];
       for (const { corner, cx, cy } of corners) {
         this.selectionLayer.add(
           new Rect({

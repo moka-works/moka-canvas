@@ -1026,6 +1026,19 @@ function syncFreshnessBadge(view: NodeView, visual: NodeVisualState) {
   });
 }
 
+/**
+ * Repaints what the scene says about a card whose own content has not moved:
+ * its selection, hover, dimming, run and notices. The words, ports and picture
+ * are left as they are, which is most of what an update costs.
+ */
+export function repaintNodeView(view: NodeView, visual: NodeVisualState) {
+  // The body's words are the one thing a card says that a run changes.
+  if (!sameRun(view.visual.run, visual.run)) {
+    view.summary.set({ text: wordsFor(view.node, visual.run) });
+  }
+  applyVisual(view, visual);
+}
+
 function applyVisual(view: NodeView, visual: NodeVisualState) {
   const { frame, title, summary, group } = view;
   frame.strokeWidth = visual.selected ? 2 : visual.hovered ? 1.5 : 1;
