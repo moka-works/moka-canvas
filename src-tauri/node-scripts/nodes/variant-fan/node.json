@@ -1,0 +1,88 @@
+{
+  "apiVersion": 1,
+  "version": 1,
+  "displayName": "Variant fan",
+  "labels": { "zh": "多变体出图" },
+  "description": "Draws a variant of one prompt for each line of direction, or a set number of variants when no directions are given.",
+  "descriptionLabels": {
+    "zh": "按每行方向各画一张变体图；未填写方向时按数量生成同题变体。"
+  },
+  "script": "main.lua",
+  "order": 20,
+  "icon": "panels",
+  "accent": "blue",
+  "inputs": [
+    {
+      "id": "prompt",
+      "dataTypes": ["text"],
+      "required": true,
+      "cardinality": "one",
+      "label": "Prompt",
+      "labels": { "zh": "提示词" },
+      "description": "The base prompt every variant shares.",
+      "descriptionLabels": { "zh": "所有变体共用的基础提示词。" }
+    },
+    {
+      "id": "references",
+      "dataTypes": ["image"],
+      "required": false,
+      "cardinality": "many",
+      "label": "References",
+      "labels": { "zh": "参考图" },
+      "description": "Pictures sent to the model with every variant.",
+      "descriptionLabels": { "zh": "每张变体都会带上的参考图。" }
+    }
+  ],
+  "outputs": [
+    {
+      "id": "images",
+      "dataTypes": ["image"],
+      "required": true,
+      "cardinality": "many",
+      "primary": true,
+      "label": "Variants",
+      "labels": { "zh": "变体图" },
+      "description": "One picture per direction, in order.",
+      "descriptionLabels": { "zh": "每行方向一张，按顺序排列。" }
+    }
+  ],
+  "models": [
+    {
+      "id": "painter",
+      "capability": "image",
+      "required": true,
+      "label": "Painter",
+      "labels": { "zh": "绘图模型" },
+      "description": "The image model called once per variant.",
+      "descriptionLabels": { "zh": "每张变体调用一次的图像模型。" }
+    }
+  ],
+  "parameters": [
+    {
+      "key": "directions",
+      "type": "string",
+      "label": "Directions",
+      "labels": { "zh": "变体方向" },
+      "description": "One extra direction per line; each line becomes one picture.",
+      "descriptionLabels": { "zh": "每行一个额外方向，每行生成一张图。" },
+      "multiline": true,
+      "maxLength": 2000
+    },
+    {
+      "key": "count",
+      "type": "integer",
+      "label": "Count",
+      "labels": { "zh": "变体数量" },
+      "description": "Variants made from the prompt when Directions is empty.",
+      "descriptionLabels": { "zh": "方向为空时生成的同题变体数量。" },
+      "default": 2,
+      "min": 1,
+      "max": 4
+    }
+  ],
+  "limits": {
+    "timeoutSeconds": 600,
+    "maxModelCalls": 4,
+    "maxOutputItemsPerPort": 4
+  }
+}

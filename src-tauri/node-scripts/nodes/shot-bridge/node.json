@@ -1,0 +1,115 @@
+{
+  "apiVersion": 1,
+  "version": 1,
+  "displayName": "Shot bridge",
+  "labels": { "zh": "镜头衔接" },
+  "description": "Films one bridging clip from the previous shot's last frame into the next shot's first frame, with a named transition and an optional action beat.",
+  "descriptionLabels": {
+    "zh": "以上一镜尾帧为起点、下一镜首帧为落点，按指定衔接方式与动作拍出一条过渡镜头。"
+  },
+  "script": "main.lua",
+  "order": 40,
+  "icon": "storyboard",
+  "accent": "amber",
+  "inputs": [
+    {
+      "id": "tailFrame",
+      "dataTypes": ["image"],
+      "required": true,
+      "cardinality": "one",
+      "label": "Tail frame",
+      "labels": { "zh": "上一镜尾帧" },
+      "description": "The last picture of the previous shot; the clip opens on it.",
+      "descriptionLabels": { "zh": "上一镜的最后一帧，衔接镜头从它开始。" }
+    },
+    {
+      "id": "headFrame",
+      "dataTypes": ["image"],
+      "required": false,
+      "cardinality": "one",
+      "label": "Head frame",
+      "labels": { "zh": "下一镜首帧" },
+      "description": "The first picture of the next shot; the clip lands on it.",
+      "descriptionLabels": { "zh": "下一镜的第一帧，衔接镜头落到它上。" }
+    },
+    {
+      "id": "beat",
+      "dataTypes": ["text"],
+      "required": false,
+      "cardinality": "many",
+      "label": "Action beat",
+      "labels": { "zh": "动作描述" },
+      "description": "What happens during the transition.",
+      "descriptionLabels": { "zh": "过渡期间发生的动作或事件。" }
+    }
+  ],
+  "outputs": [
+    {
+      "id": "clip",
+      "dataTypes": ["video"],
+      "required": true,
+      "cardinality": "one",
+      "primary": true,
+      "label": "Bridging clip",
+      "labels": { "zh": "衔接镜头" },
+      "description": "The video that joins the two shots.",
+      "descriptionLabels": { "zh": "连接两镜的视频。" }
+    }
+  ],
+  "models": [
+    {
+      "id": "camera",
+      "capability": "video",
+      "required": true,
+      "label": "Motion model",
+      "labels": { "zh": "视频模型" },
+      "description": "The video model that films the bridging clip.",
+      "descriptionLabels": { "zh": "拍摄衔接镜头的视频模型。" }
+    }
+  ],
+  "parameters": [
+    {
+      "key": "transition",
+      "type": "enum",
+      "label": "Transition",
+      "labels": { "zh": "衔接方式" },
+      "description": "The move that carries the first frame into the last.",
+      "descriptionLabels": { "zh": "把首帧带入尾帧的运动方式。" },
+      "default": "match cut",
+      "options": [
+        "match cut",
+        "whip pan",
+        "push in",
+        "pull out",
+        "orbit",
+        "drift",
+        "dissolve"
+      ]
+    },
+    {
+      "key": "motion",
+      "type": "string",
+      "label": "Camera direction",
+      "labels": { "zh": "运镜补充" },
+      "description": "Extra camera or staging direction appended to the prompt.",
+      "descriptionLabels": { "zh": "追加到提示词里的运镜或调度要求。" },
+      "multiline": true,
+      "maxLength": 1000
+    },
+    {
+      "key": "seconds",
+      "type": "integer",
+      "label": "Duration (s)",
+      "labels": { "zh": "时长（秒）" },
+      "description": "Length sent to the video model; empty uses the model's own default.",
+      "descriptionLabels": { "zh": "传给视频模型的时长；留空则用模型默认值。" },
+      "min": 1,
+      "max": 30
+    }
+  ],
+  "limits": {
+    "timeoutSeconds": 900,
+    "maxModelCalls": 1,
+    "maxOutputItemsPerPort": 1
+  }
+}

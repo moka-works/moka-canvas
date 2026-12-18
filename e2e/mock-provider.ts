@@ -134,6 +134,8 @@ export interface ProviderCall {
   count: number;
   /** How many images travelled in the chat content parts. */
   images: number;
+  /** Which ends a video ask labelled: "first" and "last", when present. */
+  frames: string[];
   /** Whether a request arrived carrying a credential, never what it was. */
   credentialed: boolean;
 }
@@ -325,6 +327,25 @@ function inPieces(text: string): { text: string; pieces: string[] } {
 }
 
 /**
+ * The stand-in's music brief: one paragraph for the whole cue and one prompt
+ * per requested segment, so a test can tell the list arrived whole and in
+ * order rather than as one paragraph repeated.
+ */
+export function musicBrief(segments: number): {
+  brief: string;
+  segments: string[];
+} {
+  return {
+    brief: `A ${segments}-segment cue that rises from a held drone to a full swell.`,
+    segments: Array.from(
+      { length: segments },
+      (_, index) =>
+        `Segment ${index + 1}: ${index === 0 ? "quiet opening" : "building continuation"} in the same key.`,
+    ),
+  };
+}
+
+/**
  * What an ask that wants json is answered with, or none when it wants words.
  *
  * The story room asks for the chapters of a telling as a table, with the count
@@ -334,6 +355,13 @@ function inPieces(text: string): { text: string; pieces: string[] } {
  * answers in the shape the prompt asked for.
  */
 function jsonAnswer(prompt: string): string | undefined {
+  // The music-brief extension node asks for one prompt per segment; the
+  // stand-in answers with the count the ask named.
+  if (prompt.includes("Write the music brief as JSON")) {
+    const asked = /Segments:\s*(\d+)/.exec(prompt);
+    const count = Math.max(1, Number(asked?.[1] ?? 3));
+    return JSON.stringify(musicBrief(count));
+  }
   const table = /as (\d+) chapters/.exec(prompt);
   if (table !== null) {
     const count = Math.max(1, Number(table[1]));
@@ -715,6 +743,14 @@ export async function startMockProvider(): Promise<MockProvider> {
       voice: multipart ? "" : String(body.voice ?? ""),
       count: multipart ? 1 : Number(body.n ?? 1),
       images: multipart ? 0 : imageParts(body),
+      frames: [
+        ...(typeof body.first_frame === "string" && body.first_frame !== ""
+          ? ["first"]
+          : []),
+        ...(typeof body.last_frame === "string" && body.last_frame !== ""
+          ? ["last"]
+          : []),
+      ],
       credentialed: Boolean(request.headers.authorization),
     });
 

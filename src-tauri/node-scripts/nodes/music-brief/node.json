@@ -1,0 +1,127 @@
+{
+  "apiVersion": 1,
+  "version": 1,
+  "displayName": "Music brief",
+  "labels": { "zh": "配乐提示词" },
+  "description": "Turns a scene into one overall music prompt and a short sequence of prompts along its emotional curve.",
+  "descriptionLabels": {
+    "zh": "把场景改写成一条总配乐提示词，以及按情绪曲线分段的若干条提示词。"
+  },
+  "script": "main.lua",
+  "order": 30,
+  "icon": "compose",
+  "accent": "rose",
+  "inputs": [
+    {
+      "id": "scene",
+      "dataTypes": ["text"],
+      "required": true,
+      "cardinality": "one",
+      "label": "Scene",
+      "labels": { "zh": "场景" },
+      "description": "The scene, beat or mood the music has to carry.",
+      "descriptionLabels": { "zh": "配乐需要承载的场景、情节或情绪。" }
+    }
+  ],
+  "outputs": [
+    {
+      "id": "prompt",
+      "dataTypes": ["text"],
+      "required": true,
+      "cardinality": "one",
+      "primary": true,
+      "label": "Music prompt",
+      "labels": { "zh": "配乐提示词" },
+      "description": "One prompt for the whole cue.",
+      "descriptionLabels": { "zh": "整段配乐的一条提示词。" }
+    },
+    {
+      "id": "segments",
+      "dataTypes": ["text"],
+      "required": false,
+      "cardinality": "many",
+      "label": "Segment prompts",
+      "labels": { "zh": "分段提示词" },
+      "description": "One prompt per consecutive segment, in order.",
+      "descriptionLabels": { "zh": "按顺序排列的分段提示词，每段一条。" }
+    }
+  ],
+  "models": [
+    {
+      "id": "composer",
+      "capability": "text",
+      "required": true,
+      "label": "Music writer",
+      "labels": { "zh": "配乐改写模型" },
+      "description": "Turns the scene and settings into the music prompts.",
+      "descriptionLabels": { "zh": "把场景与设置改写成配乐提示词。" }
+    }
+  ],
+  "parameters": [
+    {
+      "key": "segments",
+      "type": "integer",
+      "label": "Segments",
+      "labels": { "zh": "分段数" },
+      "description": "How many consecutive cues the piece is split into.",
+      "descriptionLabels": { "zh": "整段配乐切分为几段连续提示词。" },
+      "default": 3,
+      "min": 1,
+      "max": 6
+    },
+    {
+      "key": "durationSeconds",
+      "type": "integer",
+      "label": "Total length (s)",
+      "labels": { "zh": "总时长（秒）" },
+      "description": "Length the cue has to fit.",
+      "descriptionLabels": { "zh": "配乐需要覆盖的总时长。" },
+      "default": 30,
+      "min": 5,
+      "max": 300
+    },
+    {
+      "key": "genre",
+      "type": "enum",
+      "label": "Genre",
+      "labels": { "zh": "曲风" },
+      "description": "The style the music has to sit in.",
+      "descriptionLabels": { "zh": "配乐所属的曲风。" },
+      "default": "cinematic",
+      "options": [
+        "cinematic",
+        "orchestral",
+        "suspense",
+        "romantic",
+        "traditional",
+        "electronic",
+        "lo-fi",
+        "pop"
+      ]
+    },
+    {
+      "key": "mood",
+      "type": "string",
+      "label": "Mood notes",
+      "labels": { "zh": "情绪或配器补充" },
+      "description": "Instrumentation, tempo or mood the brief has to keep.",
+      "descriptionLabels": { "zh": "必须保留的配器、速度或情绪。" },
+      "multiline": true,
+      "maxLength": 600
+    },
+    {
+      "key": "instrumental",
+      "type": "boolean",
+      "label": "Instrumental",
+      "labels": { "zh": "纯音乐" },
+      "description": "Keep vocals and lyrics out of the prompts.",
+      "descriptionLabels": { "zh": "提示词不要人声或歌词。" },
+      "default": true
+    }
+  ],
+  "limits": {
+    "timeoutSeconds": 300,
+    "maxModelCalls": 1,
+    "maxOutputItemsPerPort": 6
+  }
+}
