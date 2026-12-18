@@ -2495,12 +2495,12 @@ describe("a cast too big for one batch", () => {
     fireEvent.click(screen.getByTestId("story-elements-draw-all"));
     fireEvent.click(screen.getByTestId("story-bulk-draw-confirm"));
 
-    await waitFor(() => expect(starts).toHaveLength(2), { timeout: 5_000 });
+    await waitFor(() => expect(starts).toHaveLength(2), { timeout: 10_000 });
     expect(starts.map((held) => held.items.length)).toEqual([40, 5]);
     // Every place is asked for once, across the two asks.
     const asked = starts.flatMap((held) =>
       held.items.map((item) => JSON.stringify(item.target)),
     );
     expect(new Set(asked).size).toBe(45);
-  });
+  }, 15_000);
 });

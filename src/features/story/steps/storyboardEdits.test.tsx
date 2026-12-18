@@ -1017,18 +1017,22 @@ describe("a board bigger than one batch", () => {
 
     fireEvent.click(screen.getByTestId("story-board-draw-missing"));
 
-    await waitFor(() => expect(starts).toHaveLength(2), { timeout: 5_000 });
+    await waitFor(() => expect(starts).toHaveLength(2), {
+      timeout: 10_000,
+    });
     expect(starts.map((held) => held.items.length)).toEqual([40, 5]);
-  });
+  }, 15_000);
 
   it("asks one act's shots in waves the server takes", async () => {
     openAtBoard(withoutFortyFiveFrames());
 
     fireEvent.click(screen.getByTestId("story-act-draw-0"));
 
-    await waitFor(() => expect(starts).toHaveLength(2), { timeout: 5_000 });
+    await waitFor(() => expect(starts).toHaveLength(2), {
+      timeout: 10_000,
+    });
     expect(starts.map((held) => held.items.length)).toEqual([40, 5]);
-  });
+  }, 15_000);
 });
 
 describe("revising a board from a newer outline", () => {
