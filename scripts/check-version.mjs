@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,17 +32,40 @@ if (!cargoTomlVersion) {
 }
 sources.push({ path: "src-tauri/Cargo.toml", version: cargoTomlVersion });
 
-const cargoLock = await readFile(join(root, "src-tauri", "Cargo.lock"), "utf8");
-const cargoLockVersion = /name = "moka-canvas"\nversion = "([^"]*)"/.exec(
-  cargoLock,
-)?.[1];
-if (!cargoLockVersion) {
-  console.error(
-    "Could not read the moka-canvas entry from src-tauri/Cargo.lock.",
+// Every workspace crate shares Cargo.toml's workspace version, so every one of
+// them carries a version of its own in Cargo.lock; checking only the root
+// package lets the member entries drift and then get rewritten by the next
+// cargo run.
+const crateNames = ["moka-canvas"];
+for (const entry of await readdir(join(root, "src-tauri", "crates"), {
+  withFileTypes: true,
+})) {
+  if (!entry.isDirectory()) continue;
+  const toml = await readFile(
+    join(root, "src-tauri", "crates", entry.name, "Cargo.toml"),
+    "utf8",
   );
-  process.exit(1);
+  const name = /^name = "([^"]*)"/m.exec(toml)?.[1];
+  if (name) crateNames.push(name);
 }
-sources.push({ path: "src-tauri/Cargo.lock", version: cargoLockVersion });
+
+const cargoLock = await readFile(join(root, "src-tauri", "Cargo.lock"), "utf8");
+for (const name of crateNames) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const lockVersion = new RegExp(
+    `name = "${escaped}"\nversion = "([^"]*)"`,
+  ).exec(cargoLock)?.[1];
+  if (!lockVersion) {
+    console.error(
+      `Could not read the ${name} entry from src-tauri/Cargo.lock.`,
+    );
+    process.exit(1);
+  }
+  sources.push({
+    path: `src-tauri/Cargo.lock (${name})`,
+    version: lockVersion,
+  });
+}
 
 const missing = sources.filter((source) => !source.version);
 if (missing.length > 0) {

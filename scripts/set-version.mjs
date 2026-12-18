@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,11 +73,26 @@ await replaceVersion(
   /^version = "[^"]*"$/m,
   `version = "${version}"`,
 );
-await replaceVersion(
-  "src-tauri/Cargo.lock",
-  /(name = "moka-canvas"\nversion = ")[^"]*"/,
-  `$1${version}"`,
-);
+const crateNames = ["moka-canvas"];
+for (const entry of await readdir(join(root, "src-tauri", "crates"), {
+  withFileTypes: true,
+})) {
+  if (!entry.isDirectory()) continue;
+  const toml = await readFile(
+    join(root, "src-tauri", "crates", entry.name, "Cargo.toml"),
+    "utf8",
+  );
+  const name = /^name = "([^"]*)"/m.exec(toml)?.[1];
+  if (name) crateNames.push(name);
+}
+for (const name of crateNames) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await replaceVersion(
+    "src-tauri/Cargo.lock",
+    new RegExp(`(name = "${escaped}"\nversion = ")[^"]*"`),
+    `$1${version}"`,
+  );
+}
 
 console.log(`Version set to ${version} in:`);
 console.log("  package.json");
