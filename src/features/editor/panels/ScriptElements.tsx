@@ -42,7 +42,7 @@ import {
   planCanvasElementArt,
   type CanvasElementArtPreflight,
   type CanvasElementArtScope,
-} from "./scriptElements";
+} from "./canvasElementArt";
 
 const KINDS: StoryElementKind[] = ["character", "scene", "prop"];
 
